@@ -335,7 +335,7 @@ docker/sandbox      the default sandbox image
 
 ## Contribuir
 
-Issues y PRs bienvenidos. Ejecuta `npm run typecheck && npm test` antes de abrir uno. El formato de la caja negra y el esquema del Garufile son las dos cosas que intentamos no romper.
+Issues y PRs bienvenidos; [CONTRIBUTING.md](CONTRIBUTING.md) dice cómo debe venir un cambio, en una página (en inglés). Ejecuta `npm run typecheck && npm test` antes de abrir uno. El formato de la caja negra y el esquema del Garufile son las dos cosas que intentamos no romper.
 
 ## Licencia
 
