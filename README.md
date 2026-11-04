@@ -332,7 +332,7 @@ docker/sandbox      the default sandbox image
 
 ## Contributing
 
-Issues and PRs welcome; [CONTRIBUTING.md](CONTRIBUTING.md) says how a change should come, in a page. Run `npm run typecheck && npm test` before opening one. The flight recorder format and the Garufile schema are the two things we try not to break.
+Issues and PRs welcome; [CONTRIBUTING.md](CONTRIBUTING.md) says how a change should come, in a page; [SECURITY.md](SECURITY.md) says what the design counts on and how to report something. Run `npm run typecheck && npm test` before opening one. The flight recorder format and the Garufile schema are the two things we try not to break.
 
 ## License
 
