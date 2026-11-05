@@ -31,6 +31,11 @@
       t("The pairing code is a key: anyone who scans it can approve as you. If it was ever shown to someone, make a new one from the control room on your computer; every phone then has to pair again."),
       t("Everything lives on your computer as plain files. There is no Garu account and no Garu server."),
     ] },
+    ...(isApp ? [] : [{ title: t("The keyboard"), body: [
+      t("⌘K (Ctrl K on Windows and Linux) opens a box: a few letters of an agent's name or a page, Enter lands there, Esc closes it."),
+      t("In the inbox, j and k move between the cards, a approves the one in view, d declines it."),
+      t("Every button and link takes the keyboard: Tab moves, Enter presses, and a screen reader hears the same words you see."),
+    ] }]),
     { title: t("When something looks wrong"), body: [
       t("\"Schedules are off\": Garu is running without its schedules. On your computer, set Garu to start at login (Settings → Advanced there shows how) and they run from then on."),
       t("\"Needs setup on your computer\": the agent references a key or a sign-in that isn't there yet. Finish it in the control room on that computer."),
