@@ -15,11 +15,13 @@
   let busy = $state(false);
   // What the last bulk action or revoke couldn't do, in a sentence.
   let notice = $state<string | null>(null);
-  async function batch(approve: boolean) {
+  // Agents with more than one ask waiting: each gets its own "all".
+  const crowded = $derived.by(() => { const n = new Map<string, number>(); for (const p of live.pending) n.set(p.agent, (n.get(p.agent) ?? 0) + 1); return [...n.entries()].filter(([, c]) => c > 1).map(([agent, count]) => ({ agent, count })); });
+  async function batch(approve: boolean, agent?: string) {
     if (busy) return;
     busy = true; notice = null;
     try {
-      const { results } = await api.batch(live.pending.map((p) => p.id), approve);
+      const { results } = await api.batch(live.pending.filter((p) => !agent || p.agent === agent).map((p) => p.id), approve);
       const done = new Set(results.filter((r) => r.ok).map((r) => r.id));
       const failed = results.length - done.size;
       if (failed) notice = approve ? t("{failed} of {total} couldn't be approved. They may have expired or been decided elsewhere.", { failed, total: results.length }) : t("{failed} of {total} couldn't be declined. They may have expired or been decided elsewhere.", { failed, total: results.length });
@@ -85,6 +87,17 @@
         <button class="btn btn-bad" disabled={busy} onclick={() => batch(false)}>{t("Decline all")}</button>
         <span class="text-[12px] text-mute">{t("Read them first; \"all\" means all.")}</span>
       </div>
+      {#if crowded.length > 0 && crowded.length < new Set(live.pending.map((p) => p.agent)).size + 1}
+        {#each crowded as c (c.agent)}
+          {#if c.count < live.pending.length}
+            <div class="flex flex-wrap items-center gap-2 text-[13px]">
+              <span class="text-fg-2">{t("{n} from {agent}.", { n: c.count, agent: c.agent })}</span>
+              <button class="btn btn-ok py-1 text-[12.5px]" disabled={busy} onclick={() => batch(true, c.agent)}>{t("Approve all from {agent}", { agent: c.agent })}</button>
+              <button class="btn btn-bad py-1 text-[12.5px]" disabled={busy} onclick={() => batch(false, c.agent)}>{t("Decline all from {agent}", { agent: c.agent })}</button>
+            </div>
+          {/if}
+        {/each}
+      {/if}
     {/if}
     <div class="space-y-3">{#each live.pending as r, i (r.id)}<div data-review-card><ReviewCard req={r} selected={i === selected} bind:this={cards[i]} /></div>{/each}</div>
     {#if hasKeyboard}<p class="text-[11.5px] text-mute"><span class="mono">j</span> / <span class="mono">k</span> {t("to move")} · <span class="mono">a</span> {t("to approve")} · <span class="mono">d</span> {t("to decline")}</p>{/if}
