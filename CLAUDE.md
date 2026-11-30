@@ -281,7 +281,7 @@ kept in `.garu/signin-pings.json`, keyed by agent/server@signedInAt, so a renewa
 "Sign in again" on the agent's page renews one from the control room (`POST /api/agents/<agent>/signin` runs
 `startSignIn` in `kernel/src/signin.ts`, the same loopback flow as `garu auth`, and hands the page the address to open
 in a tab; one at a time, since the callback port is fixed); `garu auth <Garufile> <server>` does the same from a terminal;
-`garu doctor` says each one's age. Last renewed Monday 2026-11-23 (they had died on the 22nd). One after another, never two at once.
+`garu doctor` says each one's age. Last renewed Monday 2026-11-30, from the page with the button (its first real use). One after another, never two at once.
 
 His Mac is a laptop that sleeps after a minute idle, on power too, and spends nights on battery
 napping every quarter hour; runs that fire in a nap are late or cut off, and catch-up, the awake hold
