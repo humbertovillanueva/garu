@@ -5,6 +5,9 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 ## 2026-11-30
 
 - notes: the sign-ins renewed from the page
+- changelog: every commit's title, by day
+- garu share: the README a person installs from
+- inbox: approve or decline all from one agent
 
 ## 2026-11-29
 
