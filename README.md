@@ -326,6 +326,10 @@ examples/           Garufiles to learn from
 docker/sandbox      the default sandbox image
 ```
 
+## What changed when
+
+[CHANGELOG.md](CHANGELOG.md): every commit's title, by day, newest first, written by `node scripts/changelog.mjs` before a push.
+
 ## Contributing
 
 Issues and PRs welcome. Run `npm run typecheck && npm test` before opening one. The flight recorder format and the Garufile schema are the two things we try not to break.

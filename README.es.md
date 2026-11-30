@@ -329,6 +329,10 @@ examples/           Garufiles to learn from
 docker/sandbox      the default sandbox image
 ```
 
+## Qué cambió y cuándo
+
+[CHANGELOG.md](CHANGELOG.md): el título de cada commit, por día, el más reciente primero, escrito por `node scripts/changelog.mjs` antes de cada push (en inglés, como la historia).
+
 ## Contribuir
 
 Issues y PRs bienvenidos. Ejecuta `npm run typecheck && npm test` antes de abrir uno. El formato de la caja negra y el esquema del Garufile son las dos cosas que intentamos no romper.

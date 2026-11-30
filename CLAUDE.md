@@ -22,7 +22,8 @@ Repo: https://github.com/humbertovillanueva/garu · Site: https://garuagents.com
 - Nothing gets posted, published or purchased without Humberto saying so. Launch posts in
   `docs/launch/` are drafts. Pushing to GitHub counts: commit when asked, and before any push show
   Humberto each commit's message and the files it changes, then push only after he says so.
-- `git add -A -- . ':!.github'` (never commit workflow files; the PAT has no workflow scope).
+- `git add -A -- . ':!.github'` (never commit workflow files; the PAT has no workflow scope). Before a push,
+  `node scripts/changelog.mjs` rewrites `CHANGELOG.md` from the history and that goes in the last commit.
   Check `git status` first: untracked files that aren't part of the change stay out of the commit.
 - Edits by script with fail-loud asserts on every anchor, never `sed` for anything structural.
 - Don't delete files you didn't create without asking (e.g. the source clips in `docs/video/`).
