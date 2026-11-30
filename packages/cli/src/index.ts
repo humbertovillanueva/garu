@@ -76,6 +76,7 @@ import { KINDS, SCHEDULES, cronFor, fetchServerPath, isFreeModel, renderGarufile
 import { policyLines } from "./words.js";
 import { describeForInstall, fetchSource, installGarufile, resolveSource } from "./install.js";
 import { garufileMarkdown } from "./garufile-doc.js";
+import { agentReadme } from "./share.js";
 import { launchdLabel, launchdPlist, launchdPlistPath, logPath, serviceEnv, servicePath, serviceName, systemdUnit, systemdUnitPath } from "./service.js";
 
 const DEFAULT_LOG_ROOT = resolve(process.cwd(), ".garu", "runs");
@@ -720,6 +721,23 @@ program
     stdout.write(`✔ ${relative(process.cwd(), r.file)}\n`);
     stdout.write(`  ${t("Edit {file} any time; {command} checks it.", { file: relative(process.cwd(), r.file), command: `npm run garu -- validate ${relative(process.cwd(), r.file)}` })}\n`);
     stdout.write(`  ${t("or open the control room (npm run garu -- ui --up), click {name}, and press Run job.", { name: r.garufile.name })}\n`);
+  });
+
+program
+  .command("share")
+  .argument("<agent>", t("agent name"))
+  .option("--source <source>", t("where the Garufile will live for others, like github:owner/repo/agents/name/Garufile.yaml"))
+  .option("--print", t("print it instead of writing agents/<name>/README.md"))
+  .description(t("A README beside the Garufile for whoever installs it: what it does, what it may do, what it needs, and the install line"))
+  .action((agent: string, opts: { source?: string; print?: boolean }) => {
+    loadDotEnv();
+    const a = discoverGarufiles(process.cwd()).agents.find((x) => x.garufile.name === agent);
+    if (!a) fail(t("no agent called \"{agent}\" under this folder", { agent }));
+    const text = agentReadme(a.garufile, { ...(opts.source ? { source: opts.source } : {}), env: process.env });
+    if (opts.print) { stdout.write(text); return; }
+    const file = join(dirname(resolve(process.cwd(), a.source)), "README.md");
+    writeFileSync(file, text);
+    stdout.write(`✔ ${relative(process.cwd(), file)}\n`);
   });
 
 program
