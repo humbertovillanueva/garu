@@ -67,8 +67,8 @@ export function doctor(f: DoctorFacts): Check[] {
   for (const s of f.signIns) {
     if (!s.at) { say("bad", t("{agent}'s {server} is not signed in; run: {command}", { agent: s.agent, server: s.server, command: `garu auth ${s.source} ${s.server}` })); continue; }
     const days = Math.floor((now.getTime() - s.at.getTime()) / 86_400_000);
-    if (s.google && days >= 7) say("bad", t("{agent}'s {server} sign-in is {days} days old; Google ended it at 7. Sign in again: {command}", { agent: s.agent, server: s.server, days, command: `garu auth ${s.source} ${s.server}` }));
-    else if (s.google && days >= 6) say("warn", t("{agent}'s {server} sign-in is {days} days old; Google ends it at 7. Sign in again: {command}", { agent: s.agent, server: s.server, days, command: `garu auth ${s.source} ${s.server}` }));
+    if (s.google && days >= 7) say("bad", t("{agent}'s {server} sign-in is {days} days old; Google ended it at 7. Sign in again on {agent}'s page, or: {command}", { agent: s.agent, server: s.server, days, command: `garu auth ${s.source} ${s.server}` }));
+    else if (s.google && days >= 6) say("warn", t("{agent}'s {server} sign-in is {days} days old; Google ends it at 7. Sign in again on {agent}'s page, or: {command}", { agent: s.agent, server: s.server, days, command: `garu auth ${s.source} ${s.server}` }));
     else say("ok", s.google ? t("{agent}'s {server} sign-in is {days} days old (Google ends it at 7)", { agent: s.agent, server: s.server, days }) : t("{agent}'s {server} is signed in", { agent: s.agent, server: s.server }));
   }
 

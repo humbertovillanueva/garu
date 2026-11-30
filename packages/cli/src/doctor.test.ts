@@ -54,7 +54,7 @@ describe("garu doctor", () => {
       "the login service is installed but not running; `garu service restart` starts it",
       "Tailscale hasn't served the control room since 5:32 PM; the phone can't reach it. Open Tailscale on this computer.",
     ]);
-    expect(checks.find((c) => c.text.startsWith("bea's"))).toMatchObject({ verdict: "warn", text: "bea's gmail sign-in is 6 days old; Google ends it at 7. Sign in again: garu auth agents/bea/Garufile.yaml gmail" });
+    expect(checks.find((c) => c.text.startsWith("bea's"))).toMatchObject({ verdict: "warn", text: "bea's gmail sign-in is 6 days old; Google ends it at 7. Sign in again on bea's page, or: garu auth agents/bea/Garufile.yaml gmail" });
     expect(checks.filter((c) => c.verdict === "warn").map((c) => c.text)).toContain("1 ask is past its time and will be declined at the next sweep: bea → gmail.create_draft");
     expect(checks.filter((c) => c.verdict === "warn").map((c) => c.text)).toContain("1 ask is waiting for you in the inbox");
     expect(checks.filter((c) => c.verdict === "warn").map((c) => c.text)).toContain("1 run is parked for your answer");
