@@ -294,6 +294,10 @@ Since then the page took over the rest. "New agent" asks what `garu new` asks (w
 | `garu auth <Garufile> <server>` | Sign in to a remote tool server once, in your browser. `--forget` removes it. |
 | `garu sandbox build` | Build the default Docker image for tool servers. |
 
+## Sharing an agent
+
+An agent is one file, so sharing one is giving someone its address. `garu share <agent>` writes a README beside the Garufile (what it does, what it may do in plain words, what it needs, the install line); the other person runs `garu install github:you/repo/agents/<name>/Garufile.yaml`, reads what it would run on their computer and what it may do, says yes, and it lands under their `agents/`. Every agent and example in this repo has that README beside it.
+
 ## Where Garu fits
 
 Be clear about what this is and isn't. Dots and Muse are polished consumer products with thousands of integrations, running on their makers' clouds with their makers' models. OpenDots is a friendly open-source coworker that lives in Slack and voice calls. open-multi-agent is a serious framework for orchestrating teams of agents inside a company, with audit trails to match.
