@@ -816,3 +816,21 @@ describe("bringing a shared agent from the page", () => {
     expect(existsSync(join(root, "agents", "home"))).toBe(false);
   });
 });
+
+describe("searching the runs", () => {
+  it("finds a word in what an agent read, with a snippet, beside the summaries and the asks", async () => {
+    const r = new Recorder({ root: join(root, ".garu", "runs"), agent: "pip" });
+    r.record({ type: "run.start", agent: "pip", model: "fake/any", trigger: "manual" });
+    r.record({ type: "tool.result", callId: "c", ok: true, durationMs: 1, result: "The quarterly invoice from Sara Example arrived." });
+    r.record({ type: "run.end", status: "ok", costUsd: 0, priced: true, summary: "read the notes" });
+    const hits = (await (await get("/api/runs?q=Quarterly%20Invoice")).json()) as { runId: string; match?: string }[];
+    expect(hits.map((h) => h.runId)).toEqual([r.runId]);
+    expect(hits[0]!.match).toContain("quarterly invoice from Sara");
+    const bySummary = (await (await get("/api/runs?q=read%20the%20notes")).json()) as { runId: string; match?: string }[];
+    expect(bySummary.map((h) => h.runId)).toContain(r.runId);
+    // The agent's name is in the summary, not in what it read: found, without a snippet.
+    const byAgent = (await (await get("/api/runs?q=pip")).json()) as { runId: string; match?: string }[];
+    expect(byAgent.some((h) => h.runId === r.runId && h.match === undefined)).toBe(true);
+    expect(((await (await get("/api/runs?q=nowhere-at-all")).json()) as unknown[]).length).toBe(0);
+  });
+});

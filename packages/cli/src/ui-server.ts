@@ -1010,11 +1010,16 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         const limitParam = url.searchParams.get("limit");
         const limit = limitParam !== null && Number(limitParam) > 0 ? Math.floor(Number(limitParam)) : agent ? Infinity : 200;
         let all = agent ? store.runs(agent) : store.allRuns();
-        // A search: the summaries, and the asks' text (a draft's subject or body lives in the inbox, not the summary), so "the run where Bea drafted for Sara" is one word away.
+        // A search: the summaries, the asks' text (a draft's subject or body lives in the inbox, not the summary), and the
+        // last 30 days of what the agents read and wrote, so "the run that mentioned the invoice" is one word away. A hit
+        // in a log carries a snippet (`match`) so the row can show where.
         const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
         if (q) {
           const askedIn = new Set(inbox.all().filter((r) => `${r.tool} ${JSON.stringify(r.args)}`.toLowerCase().includes(q)).map((r) => r.runId));
-          all = all.filter((r) => askedIn.has(r.runId) || `${r.agent} ${r.runId} ${r.trigger} ${r.model} ${r.summary ?? ""} ${(r.blocked ?? []).join(" ")}`.toLowerCase().includes(q));
+          const inLogs = new Map(store.search(q).map((h) => [h.run.runId, h.match]));
+          all = all
+            .filter((r) => askedIn.has(r.runId) || inLogs.has(r.runId) || `${r.agent} ${r.runId} ${r.trigger} ${r.model} ${r.summary ?? ""} ${(r.blocked ?? []).join(" ")}`.toLowerCase().includes(q))
+            .map((r) => (inLogs.has(r.runId) ? { ...r, match: inLogs.get(r.runId) } : r));
         }
         return json(res, all.slice(offset, offset + limit));
       }
