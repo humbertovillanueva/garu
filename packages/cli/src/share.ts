@@ -8,7 +8,7 @@ import { t } from "./i18n.js";
 import { policyLines } from "./words.js";
 
 /** The `${VAR}`s a Garufile reads, wherever they sit. */
-function varsIn(g: Garufile): string[] {
+export function varsIn(g: Garufile): string[] {
   const out = new Set<string>();
   const scan = (v: string) => { for (const m of v.matchAll(/\$\{([A-Z_][A-Z0-9_]*)\}/g)) out.add(m[1]!); };
   for (const tl of g.tools) {

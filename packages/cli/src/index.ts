@@ -75,6 +75,7 @@ import { VERSION } from "./version.js";
 import { KINDS, SCHEDULES, cronFor, fetchServerPath, isFreeModel, renderGarufile, suggestModel, type Kind, type Schedule, type ScaffoldAnswers } from "./scaffold.js";
 import { policyLines } from "./words.js";
 import { describeForInstall, fetchSource, installGarufile, resolveSource } from "./install.js";
+import { CATALOG_URL, catalogLines, catalogOf, fetchCatalog } from "./catalog.js";
 import { garufileMarkdown } from "./garufile-doc.js";
 import { agentReadme } from "./share.js";
 import { launchdLabel, launchdPlist, launchdPlistPath, logPath, serviceEnv, servicePath, serviceName, systemdUnit, systemdUnitPath } from "./service.js";
@@ -697,15 +698,24 @@ program
 
 program
   .command("install")
-  .argument("<source>", t("an https URL, github:owner/repo/path/Garufile.yaml, or a file"))
+  .argument("[source]", t("a name from the catalog, an https URL, github:owner/repo/path/Garufile.yaml, or a file; none lists the catalog"))
+  .option("--from <url>", t("the catalog a name is looked up in"), CATALOG_URL)
   .option("--name <name>", t("install it under another name"))
   .option("--force", t("overwrite an existing agent of that name"))
   .option("-y, --yes", t("don't ask; install it"))
-  .description(t("Bring an agent from a URL or a file: see what it runs and what it may do, then it lands under agents/"))
-  .action(async (source: string, opts: { name?: string; force?: boolean; yes?: boolean }) => {
+  .description(t("Bring an agent by name, from a URL or a file: see what it runs and what it may do, then it lands under agents/"))
+  .action(async (source: string | undefined, opts: { from: string; name?: string; force?: boolean; yes?: boolean }) => {
     loadDotEnv();
+    if (!source) {
+      let c;
+      try { c = await fetchCatalog(opts.from); } catch (e) { fail((e as Error).message); }
+      stdout.write(`${t("Agents in {url}:", { url: opts.from })}\n`);
+      for (const l of catalogLines(c)) stdout.write(`  ${l}\n`);
+      stdout.write(`\n${t("garu install <name> brings one here, after showing what it would do.")}\n`);
+      return;
+    }
     let text: string;
-    try { text = await fetchSource(resolveSource(source)); } catch (e) { fail((e as Error).message); }
+    try { text = await fetchSource(resolveSource(source, opts.from)); } catch (e) { fail((e as Error).message); }
     let g;
     try { g = parseGarufile(text, source); } catch (e) { fail(t("that is not a Garufile Garu accepts: {reason}", { reason: (e as Error).message })); }
     stdout.write(`\n${describeForInstall(g, process.env).map((l) => `  ${l}`).join("\n")}\n\n`);
@@ -721,6 +731,21 @@ program
     stdout.write(`✔ ${relative(process.cwd(), r.file)}\n`);
     stdout.write(`  ${t("Edit {file} any time; {command} checks it.", { file: relative(process.cwd(), r.file), command: `npm run garu -- validate ${relative(process.cwd(), r.file)}` })}\n`);
     stdout.write(`  ${t("or open the control room (npm run garu -- ui --up), click {name}, and press Run job.", { name: r.garufile.name })}\n`);
+  });
+
+program
+  .command("catalog")
+  .argument("[file]", t("where to write it (prints it without one)"))
+  .option("--repo <owner/name>", t("the GitHub repo the Garufiles live in: sources become github:owner/name/<path>"))
+  .option("--base <url>", t("or the URL the files are served under, with the same paths"))
+  .description(t("Every agent under this folder as JSON, for garu install <name> --from"))
+  .action((file: string | undefined, opts: { repo?: string; base?: string }) => {
+    let c;
+    try { c = catalogOf(process.cwd(), { ...(opts.repo ? { repo: opts.repo } : {}), ...(opts.base ? { base: opts.base } : {}) }); } catch (e) { fail((e as Error).message); }
+    const text = JSON.stringify(c, null, 2) + "\n";
+    if (!file) { stdout.write(text); return; }
+    writeFileSync(file, text);
+    stdout.write(`✔ ${t("{file}: {n} agent(s)", { file, n: c.agents.length })}\n`);
   });
 
 program

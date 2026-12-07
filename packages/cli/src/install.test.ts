@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseGarufile } from "@garu/kernel";
-import { describeForInstall, fetchSource, installGarufile, resolveSource } from "./install.js";
+import { describeForInstall, fetchSource, installGarufile, lookUp, resolveSource } from "./install.js";
 
 const FILE = `name: pond
 description: Watches the pond.
@@ -77,5 +77,37 @@ describe("garu install", () => {
     expect(existsSync(join(root, "agents", "lake", "Garufile.yaml"))).toBe(true);
     expect(() => installGarufile(FILE, root, { name: "Bad Name" })).toThrow(/lowercase/);
     expect(() => installGarufile("name: x\nmodel: nope\nprompt: p\n", root)).toThrow();
+  });
+});
+
+describe("a name from the catalog", () => {
+  const CATALOG = JSON.stringify({ agents: [
+    { name: "pond", description: "Watches the pond.", source: "github:someone/agents/pond/Garufile.yaml" },
+    { name: "home", description: "A file on the author's disk.", source: "/Users/someone/Garufile.yaml" },
+  ] });
+  const served = new Map<string, string>([
+    ["https://example.com/agents.json", CATALOG],
+    ["https://raw.githubusercontent.com/someone/agents/main/pond/Garufile.yaml", FILE],
+  ]);
+  const fakeFetch = (async (u: string | URL | Request) => { const text = served.get(String(u)); return text === undefined ? new Response("", { status: 404 }) : new Response(text); }) as typeof fetch;
+
+  it("a bare name is looked up in the catalog; a URL, a github: path and a file are not", () => {
+    expect(resolveSource("pond")).toEqual({ kind: "catalog", name: "pond", catalog: "https://garuagents.com/agents.json" });
+    expect(resolveSource("pond", "https://example.com/agents.json")).toMatchObject({ kind: "catalog", catalog: "https://example.com/agents.json" });
+    expect(resolveSource("./pond.yaml").kind).toBe("file");
+    expect(resolveSource("github:someone/agents/pond/Garufile.yaml").kind).toBe("url");
+  });
+
+  it("fetches the catalog, then the entry's file", async () => {
+    const r = await lookUp({ name: "pond", catalog: "https://example.com/agents.json" }, fakeFetch);
+    expect(r.entry.description).toBe("Watches the pond.");
+    expect(r.source).toEqual({ kind: "url", url: "https://raw.githubusercontent.com/someone/agents/main/pond/Garufile.yaml" });
+    expect(await fetchSource(resolveSource("pond", "https://example.com/agents.json"), fakeFetch)).toBe(FILE);
+  });
+
+  it("says when the name is not there, when the catalog is not, and never follows an entry to a file on this computer", async () => {
+    await expect(fetchSource(resolveSource("lake", "https://example.com/agents.json"), fakeFetch)).rejects.toThrow(/no agent called "lake"/);
+    await expect(fetchSource(resolveSource("pond", "https://example.com/nothing.json"), fakeFetch)).rejects.toThrow(/HTTP 404/);
+    await expect(fetchSource(resolveSource("home", "https://example.com/agents.json"), fakeFetch)).rejects.toThrow(/does not point at a URL/);
   });
 });

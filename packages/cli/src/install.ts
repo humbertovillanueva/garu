@@ -6,16 +6,19 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isRemoteServer, lintPolicy, missingEnv, parseGarufile, type Garufile } from "@garu/kernel";
+import { CATALOG_URL, fetchCatalog, type CatalogEntry } from "./catalog.js";
 import { t } from "./i18n.js";
 import { policyLines } from "./words.js";
 
-export type Source = { kind: "url"; url: string } | { kind: "file"; path: string };
+export type Source = { kind: "url"; url: string } | { kind: "file"; path: string } | { kind: "catalog"; name: string; catalog: string };
 
 /**
  * Where the Garufile is: an https URL (a GitHub "blob" page becomes its raw file), `github:owner/repo/path`
- * (the main branch's raw file; `@branch` after the repo picks another), or a path on this computer.
+ * (the main branch's raw file; `@branch` after the repo picks another), a bare name looked up in a catalog
+ * (Garu's own unless `--from` says another), or a path on this computer.
  */
-export function resolveSource(s: string): Source {
+export function resolveSource(s: string, catalog: string = CATALOG_URL): Source {
+  if (/^[a-z][a-z0-9-]*$/.test(s)) return { kind: "catalog", name: s, catalog };
   const gh = /^github:([^/@]+)\/([^/@]+)(?:@([^/]+))?\/(.+)$/.exec(s);
   if (gh) return { kind: "url", url: `https://raw.githubusercontent.com/${gh[1]}/${gh[2]}/${gh[3] ?? "main"}/${gh[4]}` };
   if (/^https?:\/\//.test(s)) {
@@ -30,11 +33,22 @@ export function resolveSource(s: string): Source {
   return { kind: "file", path: s };
 }
 
+/** A name in a catalog, as its entry; the entry's source must be a URL, never a path on the reader's computer. */
+export async function lookUp(src: { name: string; catalog: string }, fetchFn: typeof fetch = fetch): Promise<{ entry: CatalogEntry; source: Source }> {
+  const c = await fetchCatalog(src.catalog, fetchFn);
+  const entry = c.agents.find((a) => a.name === src.name);
+  if (!entry) throw new Error(t("no agent called \"{name}\" in {catalog}; `garu install` with no name lists them", { name: src.name, catalog: src.catalog }));
+  const source = resolveSource(entry.source, src.catalog);
+  if (source.kind !== "url") throw new Error(t("the catalog's entry for {name} does not point at a URL", { name: src.name }));
+  return { entry, source };
+}
+
 export async function fetchSource(src: Source, fetchFn: typeof fetch = fetch): Promise<string> {
   if (src.kind === "file") {
     if (!existsSync(src.path)) throw new Error(t("no file at {path}", { path: src.path }));
     return readFileSync(src.path, "utf8");
   }
+  if (src.kind === "catalog") return fetchSource((await lookUp(src, fetchFn)).source, fetchFn);
   const res = await fetchFn(src.url);
   if (!res.ok) throw new Error(t("{url} answered HTTP {status}", { url: src.url, status: res.status }));
   const text = await res.text();

@@ -1,0 +1,103 @@
+/**
+ * A catalog: the agents one place offers, as JSON, so `garu install <name>` can find one by name. Garu's own
+ * is docs/agents.json, served at garuagents.com/agents.json and written by `garu catalog`; anyone can host
+ * one and point `garu install --from` at it. Each entry says what the agent is and where its Garufile is,
+ * so a person can pick before anything is fetched. Pure; the commands read and write the files.
+ */
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { discoverGarufiles } from "@garu/kernel";
+import { t } from "./i18n.js";
+import { varsIn } from "./share.js";
+
+export const CATALOG_URL = "https://garuagents.com/agents.json";
+
+export interface CatalogEntry {
+  name: string;
+  kind?: string;
+  tagline?: string;
+  description: string;
+  /** The cron it runs on, or null when it runs when told. */
+  cron: string | null;
+  /** Where its Garufile is: an https URL or github:owner/repo/path, what `garu install` takes. */
+  source: string;
+  readme?: string;
+  /** The `${VAR}`s it reads from .env. */
+  needs: string[];
+  /** The tool servers it signs in for. */
+  signIn: string[];
+}
+export interface Catalog {
+  agents: CatalogEntry[];
+}
+
+export interface CatalogWhere {
+  /** `owner/repo` on GitHub: sources become github:owner/repo/<path>, READMEs their page on github.com. */
+  repo?: string;
+  /** Or a base URL the files are served under, with the same relative paths. */
+  base?: string;
+}
+
+/** Every Garufile under the root (the `.es.yaml` editions are not discovered), newest field order kept stable for the diff. */
+export function catalogOf(root: string, where: CatalogWhere): Catalog {
+  if (!where.repo && !where.base) throw new Error(t("say where the files live: --repo owner/name or --base https://…"));
+  const base = where.base ? where.base.replace(/\/+$/, "") : null;
+  const at = (rel: string) => (base ? `${base}/${rel}` : `github:${where.repo}/${rel}`);
+  const page = (rel: string) => (base ? `${base}/${rel}` : `https://github.com/${where.repo}/blob/main/${rel}`);
+  const agents = discoverGarufiles(root).agents.map((a) => {
+    const g = a.garufile;
+    const rel = a.source.split("\\").join("/");
+    const readme = join(dirname(a.path), "README.md");
+    const entry: CatalogEntry = {
+      name: g.name,
+      ...(g.persona?.kind ? { kind: g.persona.kind } : {}),
+      ...(g.persona?.tagline ? { tagline: g.persona.tagline } : {}),
+      description: g.description,
+      cron: g.triggers.find((tr) => tr.cron)?.cron ?? null,
+      source: at(rel),
+      ...(existsSync(readme) ? { readme: page(`${dirname(rel)}/README.md`.replace(/^\.\//, "")) } : {}),
+      needs: varsIn(g),
+      signIn: g.tools.filter((tl) => tl.auth === "oauth").map((tl) => tl.name),
+    };
+    return entry;
+  });
+  return { agents };
+}
+
+/** The catalog as a file: parsed and checked, so a wrong page says so instead of breaking later. */
+export function parseCatalog(text: string): Catalog {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { throw new Error(t("that is not a catalog: not JSON")); }
+  const list = raw && typeof raw === "object" ? (raw as { agents?: unknown }).agents : undefined;
+  if (!Array.isArray(list)) throw new Error(t("that is not a catalog: no \"agents\" list"));
+  const agents = list.map((e, i) => {
+    const o = e && typeof e === "object" ? (e as Record<string, unknown>) : {};
+    if (typeof o["name"] !== "string" || typeof o["source"] !== "string") throw new Error(t("that is not a catalog: entry {n} has no name or source", { n: i + 1 }));
+    const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    return {
+      name: o["name"],
+      ...(typeof o["kind"] === "string" ? { kind: o["kind"] } : {}),
+      ...(typeof o["tagline"] === "string" ? { tagline: o["tagline"] } : {}),
+      description: typeof o["description"] === "string" ? o["description"] : "",
+      cron: typeof o["cron"] === "string" ? o["cron"] : null,
+      source: o["source"],
+      ...(typeof o["readme"] === "string" ? { readme: o["readme"] } : {}),
+      needs: strings(o["needs"]),
+      signIn: strings(o["signIn"]),
+    } satisfies CatalogEntry;
+  });
+  return { agents };
+}
+
+/** Fetch and parse a catalog; `fetchFn` is for tests. */
+export async function fetchCatalog(url: string, fetchFn: typeof fetch = fetch): Promise<Catalog> {
+  const res = await fetchFn(url);
+  if (!res.ok) throw new Error(t("{url} answered HTTP {status}", { url, status: res.status }));
+  return parseCatalog(await res.text());
+}
+
+/** One line per entry, for the terminal: name, when it runs, its description. */
+export function catalogLines(c: Catalog): string[] {
+  const w = Math.max(4, ...c.agents.map((a) => a.name.length));
+  return c.agents.map((a) => `${a.name.padEnd(w)}  ${a.description || a.tagline || ""}${a.cron ? `  (${a.cron})` : ""}`);
+}
