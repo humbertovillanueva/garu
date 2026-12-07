@@ -38,6 +38,41 @@ export interface RunSummary {
   path: string;
 }
 
+/** The words in a value, without the JSON around them: a tool's result reads like the email or the file it came from. */
+function wordsOf(v: unknown, depth = 0): string {
+  if (typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (!v || typeof v !== "object" || depth > 8) return "";
+  return (Array.isArray(v) ? v : Object.values(v)).map((x) => wordsOf(x, depth + 1)).filter(Boolean).join(" ");
+}
+
+/** What a person could read in a run: the model's words, each call and what came back, the owner's notes, the summary. */
+export function runText(events: Envelope[]): string {
+  const out: string[] = [];
+  const str = (v: unknown) => wordsOf(v);
+  for (const { event: ev } of events) {
+    if (ev.type === "model.turn" && ev.text) out.push(ev.text);
+    else if (ev.type === "tool.request") out.push(`${ev.request.server}.${ev.request.tool} ${str(ev.request.args)}`);
+    else if (ev.type === "tool.result") out.push(ev.error ?? str(ev.result).slice(0, 20_000));
+    else if (ev.type === "approval.resolved") out.push([ev.by, ev.note ?? "", ev.edited ? str(ev.edited) : ""].join(" "));
+    else if (ev.type === "run.end" && ev.summary) out.push(ev.summary);
+    else if (ev.type === "error") out.push(ev.message);
+  }
+  return out.join("\n");
+}
+
+/** Where a word appears in a run, as a few words either side of its first appearance; null when nowhere. Case is ignored. */
+export function findInText(text: string, needle: string): string | null {
+  const n = needle.trim().toLowerCase();
+  if (!n) return null;
+  const at = text.toLowerCase().indexOf(n);
+  if (at < 0) return null;
+  const from = Math.max(0, at - 60);
+  const to = Math.min(text.length, at + n.length + 60);
+  const piece = text.slice(from, to).replace(/\s+/g, " ").trim();
+  return `${from > 0 ? "…" : ""}${piece}${to < text.length ? "…" : ""}`;
+}
+
 /** One agent's newest result, for Home: what it did, and the document it wrote if it wrote one. */
 export interface TodayResult {
   agent: string;
@@ -180,6 +215,33 @@ export class RunStore {
    * about to change anyway. A corrupt log is kept as null, so it isn't parsed again until it changes.
    */
   private readonly summaries = new Map<string, { mtimeMs: number; size: number; summary: RunSummary | null }>();
+  /** A finished run's readable text, kept until its file changes, so a search does not read every log again on each keystroke. */
+  private readonly texts = new Map<string, { mtimeMs: number; size: number; text: string }>();
+
+  /**
+   * The runs of the last `days` where `needle` appears in what the agent read, wrote or was told, newest first, with
+   * a snippet each. At most `max` logs are opened, so a search stays quick however long the history is.
+   */
+  search(needle: string, opts: { days?: number; max?: number; now?: Date } = {}): { run: RunSummary; match: string }[] {
+    const n = needle.trim();
+    if (!n) return [];
+    const since = (opts.now ?? new Date()).getTime() - (opts.days ?? 30) * 86_400_000;
+    const out: { run: RunSummary; match: string }[] = [];
+    for (const run of this.allRuns().filter((r) => Date.parse(r.startedAt) >= since).slice(0, opts.max ?? 400)) {
+      let st: { mtimeMs: number; size: number };
+      try { st = statSync(run.path); } catch { continue; }
+      const kept = this.texts.get(run.path);
+      let text: string;
+      if (kept && kept.mtimeMs === st.mtimeMs && kept.size === st.size) text = kept.text;
+      else {
+        try { text = runText(readRun(run.path)); } catch { continue; }
+        if (run.endedAt) this.texts.set(run.path, { mtimeMs: st.mtimeMs, size: st.size, text });
+      }
+      const match = findInText(text, n);
+      if (match) out.push({ run, match });
+    }
+    return out;
+  }
 
   /** Runs for one agent, newest first. Corrupt logs are skipped, not fatal. */
   runs(agent: string): RunSummary[] {

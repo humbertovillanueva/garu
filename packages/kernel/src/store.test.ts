@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Recorder } from "./recorder.js";
-import { RunStore, localDay, summarizeRun, capReached } from "./store.js";
+import { RunStore, localDay, summarizeRun, capReached, findInText, runText } from "./store.js";
 import { parseGarufile } from "./garufile.js";
 import { readRun } from "./recorder.js";
 
@@ -267,5 +267,41 @@ describe("a parked run", () => {
     ];
     expect(summarizeRun("p", events)).toMatchObject({ status: "ok", parkedMs: 3 * 3_600_000 });
     expect(summarizeRun("p", events.slice(0, 2).concat(line(3, at(1), { type: "run.end", status: "ok", costUsd: 0, priced: true })))).not.toHaveProperty("parkedMs");
+  });
+});
+
+describe("searching what the agents read and wrote", () => {
+  it("finds a word in a call's result or the model's words, with a snippet, and reads each log once", () => {
+    const root = mkdtempSync(join(tmpdir(), "store-"));
+    const r = new Recorder({ root, agent: "bea" });
+    r.record({ type: "run.start", agent: "bea", model: "gemini/x", trigger: "manual" });
+    r.record({ type: "tool.request", callId: "c", request: { server: "gmail", tool: "search_threads", args: { q: "newer_than:1d" } } });
+    r.record({ type: "tool.result", callId: "c", ok: true, durationMs: 3, result: { threads: [{ subject: "The invoice from Sara Example for November" }] } });
+    r.record({ type: "model.turn", turn: 1, text: "One thread needs a reply." });
+    r.record({ type: "run.end", status: "ok", costUsd: 0, priced: true, summary: "sorted 1" });
+    makeRun(root, "bea");
+    const store = new RunStore(root);
+    const hits = store.search("INVOICE");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.run.runId).toBe(r.runId);
+    expect(hits[0]!.match).toContain("invoice from Sara Example");
+    expect(hits[0]!.match).not.toContain('"subject"'); // the words of a result, not its JSON
+    expect(store.search("needs a reply")).toHaveLength(1);
+    expect(store.search("nowhere")).toEqual([]);
+    expect(store.search("  ")).toEqual([]);
+    const before = reads();
+    store.search("sara");
+    expect(reads()).toBe(before); // the texts are kept
+    expect(store.search("sara", { days: 0 })).toEqual([]); // outside the window
+  });
+
+  it("runText is the readable part of a log; findInText cuts a snippet either side", () => {
+    expect(runText([{ seq: 1, ts: "t", runId: "r", agent: "a", event: { type: "tool.result", callId: "c", ok: false, durationMs: 1, error: "HTTP 500" } }])).toBe("HTTP 500");
+    expect(findInText("abc", "")).toBeNull();
+    expect(findInText("a short line", "short")).toBe("a short line");
+    const long = `${"x".repeat(100)} needle ${"y".repeat(100)}`;
+    const cut = findInText(long, "needle")!;
+    expect(cut).toMatch(/^…x+ needle y+…$/);
+    expect(cut.length).toBeLessThan(130);
   });
 });
