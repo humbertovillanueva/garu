@@ -2,12 +2,37 @@
 
 Every change to Garu, by day, newest first: each line is one commit's title, as the history has it. Written by `node scripts/changelog.mjs`.
 
+## 2026-12-05
+
+- readme: sharing an agent
+
+## 2026-11-07
+
+- examples: a README beside each Garufile
+
+## 2026-11-05
+
+- agents: a README beside each Garufile
+
+## 2026-11-04
+
+- help: the keyboard
+
+## 2026-11-03
+
+- security: what the design counts on, and how to report
+
+## 2026-11-02
+
+- contributing: how a change should come
+
 ## 2026-11-30
 
 - notes: the sign-ins renewed from the page
 - changelog: every commit's title, by day
 - garu share: the README a person installs from
 - inbox: approve or decline all from one agent
+- changelog: today
 
 ## 2026-11-29
 

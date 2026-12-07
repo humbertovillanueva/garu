@@ -23,7 +23,7 @@ Repo: https://github.com/humbertovillanueva/garu · Site: https://garuagents.com
   `docs/launch/` are drafts. Pushing to GitHub counts: commit when asked, and before any push show
   Humberto each commit's message and the files it changes, then push only after he says so.
 - `git add -A -- . ':!.github'` (never commit workflow files; the PAT has no workflow scope). Before a push,
-  `node scripts/changelog.mjs` rewrites `CHANGELOG.md` from the history and that goes in the last commit.
+  `npm run changelog` rewrites `CHANGELOG.md` from the history and that goes in the last commit.
   Check `git status` first: untracked files that aren't part of the change stay out of the commit.
 - Edits by script with fail-loud asserts on every anchor, never `sed` for anything structural.
 - Don't delete files you didn't create without asking (e.g. the source clips in `docs/video/`).
@@ -50,7 +50,7 @@ docs/video/remotion the launch video's source (Remotion 4, React); see "Launch v
 
 ```
 npm install && npm run build          # all workspaces
-npm run typecheck && npm test         # tsc -b, vitest (408 tests, one of them over the built CLI); run before every commit
+npm run typecheck && npm test         # tsc -b, vitest (421 tests, one of them over the built CLI); run before every commit
 npx svelte-check --workspace packages/ui
 npm run garu -- <cmd>                 # the CLI from the repo (no global install yet)
 npm run garu -- service install|status|logs|restart|uninstall   # Garu as a login service (launchd)
