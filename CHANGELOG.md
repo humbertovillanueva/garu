@@ -5,10 +5,36 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 ## 2026-12-07
 
 - changelog: npm run changelog, and today
+- changelog: days sorted by date, not by the order of the history
+- deps: the four npm audit findings
+- install: an agent by name, from a catalog
+- install: a name already here is refused wherever its file is
+- new agent: or bring one that exists
+- store: search what the agents read and wrote
+- runs: the search reaches the logs
+- control room: search the runs from ⌘K, and see where the word was
+- docs: install by name, and the search
+- site: the Garufile reference and the changelog in the footer
 
 ## 2026-12-05
 
 - readme: sharing an agent
+
+## 2026-12-04
+
+- mcp-google: a README beside the package
+
+## 2026-12-03
+
+- ui: a README beside the package
+
+## 2026-12-02
+
+- cli: a README beside the package
+
+## 2026-12-01
+
+- kernel: a README beside the package
 
 ## 2026-11-30
 
