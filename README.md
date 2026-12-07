@@ -288,7 +288,8 @@ Since then the page took over the rest. "New agent" asks what `garu new` asks (w
 | `garu status` | Home for the terminal: every agent with what it's doing, when it runs next, how its last run went, and what's waiting on you. |
 | `garu backup [file]` · `garu restore <file> [--yes]` | Everything under `.garu` in one file (runs, inbox, grants, notebooks, sign-ins, the token), and the way back for the day the laptop is replaced. A restore moves the old `.garu` aside, never deletes it. |
 | `garu doctor` | Check the computer in one go: Node, the keys in `.env`, every Garufile, each sign-in and its age, the login service, Tailscale, what's waiting on you. A cross means something to fix, and the command says what. |
-| `garu install <source>` | Bring an agent from an https URL, `github:owner/repo/path/Garufile.yaml` or a file: it shows what the agent runs on your computer, what it may do in plain words, what it needs in `.env` and any rule that never wins, asks, then writes it under `agents/`. `--name` renames it, `--yes` skips the question. |
+| `garu install [source]` | Bring an agent by name from the catalog (`garu install rook`; no name lists it), from an https URL, `github:owner/repo/path/Garufile.yaml` or a file: it shows what the agent runs on your computer, what it may do in plain words, what it needs in `.env` and any rule that never wins, asks, then writes it under `agents/`. `--from` points at another catalog, `--name` renames it, `--yes` skips the question. |
+| `garu catalog [file]` | Every agent under this folder as JSON (`--repo owner/name` or `--base <url>` says where the files live), so `garu install <name> --from <url>` finds them. Garu's own is [docs/agents.json](docs/agents.json). |
 | `garu validate <Garufile>` | Lint policy, cron, budget, sandbox. |
 | `garu schema [file]` · `--markdown <file>` | The Garufile as a JSON Schema, for an editor that validates and completes YAML. The site serves it at [garuagents.com/garufile.schema.json](https://garuagents.com/garufile.schema.json); a Garufile points at it with `# yaml-language-server: $schema=…` on its first line, as the shipped ones do. `--markdown` writes the reference page instead: every key, its type, its default and its line, [docs/garufile.md](docs/garufile.md). |
 | `garu auth <Garufile> <server>` | Sign in to a remote tool server once, in your browser. `--forget` removes it. |
@@ -296,7 +297,7 @@ Since then the page took over the rest. "New agent" asks what `garu new` asks (w
 
 ## Sharing an agent
 
-An agent is one file, so sharing one is giving someone its address. `garu share <agent>` writes a README beside the Garufile (what it does, what it may do in plain words, what it needs, the install line); the other person runs `garu install github:you/repo/agents/<name>/Garufile.yaml`, reads what it would run on their computer and what it may do, says yes, and it lands under their `agents/`. Every agent and example in this repo has that README beside it.
+An agent is one file, so sharing one is giving someone its address. `garu share <agent>` writes a README beside the Garufile (what it does, what it may do in plain words, what it needs, the install line); the other person runs `garu install github:you/repo/agents/<name>/Garufile.yaml`, reads what it would run on their computer and what it may do, says yes, and it lands under their `agents/`. Every agent and example in this repo has that README beside it, and `garu install rook` (or "New agent" in the control room, under "Or bring one that exists") brings one of them by name from [the catalog](docs/agents.json).
 
 ## Where Garu fits
 
@@ -308,7 +309,7 @@ Garu is the layer underneath all of that: *systemd for your agents*. It runs on 
 
 Garu is three weeks old and already runs the author's own agents every day. Expect sharp edges. What's next, in order:
 
-1. **`garu install <url>`**: a registry of Garufiles you can install, fork and publish.
+1. **A registry:** `garu install <name>` already reads Garu's own catalog; next, one anyone can publish to and fork from.
 2. **Hosted Garu:** agents that keep running when your laptop is closed, tap-to-approve from anywhere, EU-friendly by default.
 3. Delegation between agents over A2A; transparent, editable memory.
 

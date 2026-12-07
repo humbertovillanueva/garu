@@ -291,7 +291,8 @@ Desde entonces la página se quedó con el resto. "Nuevo agente" pregunta lo que
 | `garu status` | El inicio, en la terminal: cada agente con qué hace, cuándo corre de nuevo, cómo fue su última ejecución y qué te espera. |
 | `garu backup [file]` · `garu restore <file> [--yes]` | Todo lo que hay bajo `.garu` en un archivo (ejecuciones, bandeja, permisos, libretas, inicios de sesión, el token), y el camino de vuelta para el día que se cambie la laptop. Restaurar aparta el `.garu` anterior, nunca lo borra. |
 | `garu doctor` | Revisa la computadora de una vez: Node, las claves de `.env`, cada Garufile, cada inicio de sesión y su edad, el servicio de inicio, Tailscale, qué te espera. Una cruz es algo por arreglar, y el comando dice qué. |
-| `garu install <origen>` | Trae un agente desde una URL https, `github:dueño/repo/ruta/Garufile.yaml` o un archivo: muestra qué ejecuta el agente en tu computadora, qué puede hacer en palabras sencillas, qué necesita en `.env` y cualquier regla que nunca gane, pregunta, y lo escribe bajo `agents/`. `--name` lo renombra, `--yes` se salta la pregunta. |
+| `garu install [origen]` | Trae un agente por nombre desde el catálogo (`garu install rook`; sin nombre, lo lista), desde una URL https, `github:dueño/repo/ruta/Garufile.yaml` o un archivo: muestra qué ejecuta el agente en tu computadora, qué puede hacer en palabras sencillas, qué necesita en `.env` y cualquier regla que nunca gane, pregunta, y lo escribe bajo `agents/`. `--from` apunta a otro catálogo, `--name` lo renombra, `--yes` se salta la pregunta. |
+| `garu catalog [archivo]` | Cada agente bajo esta carpeta como JSON (`--repo dueño/nombre` o `--base <url>` dice dónde viven los archivos), para que `garu install <nombre> --from <url>` los encuentre. El de Garu es [docs/agents.json](docs/agents.json). |
 | `garu validate <Garufile>` | Revisa política, cron, presupuesto y aislamiento. |
 | `garu schema [archivo]` · `--markdown <archivo>` | El Garufile como JSON Schema, para un editor que valida y completa YAML. El sitio lo sirve en [garuagents.com/garufile.schema.json](https://garuagents.com/garufile.schema.json); un Garufile lo señala con `# yaml-language-server: $schema=…` en su primera línea, como los incluidos. `--markdown` escribe en su lugar la página de referencia: cada clave, su tipo, su valor predeterminado y su línea, [docs/garufile.es.md](docs/garufile.es.md). |
 | `garu auth <Garufile> <server>` | Inicia sesión en un servidor de herramientas remoto una vez, en tu navegador. `--forget` lo elimina. |
@@ -299,7 +300,7 @@ Desde entonces la página se quedó con el resto. "Nuevo agente" pregunta lo que
 
 ## Compartir un agente
 
-Un agente es un archivo, así que compartir uno es dar su dirección. `garu share <agente>` escribe un README junto al Garufile (qué hace, qué puede hacer en palabras sencillas, qué necesita, la línea para instalarlo); la otra persona ejecuta `garu install github:tú/repo/agents/<nombre>/Garufile.yaml`, lee qué ejecutaría en su computadora y qué puede hacer, dice que sí, y queda bajo su `agents/`. Cada agente y ejemplo de este repo tiene ese README al lado.
+Un agente es un archivo, así que compartir uno es dar su dirección. `garu share <agente>` escribe un README junto al Garufile (qué hace, qué puede hacer en palabras sencillas, qué necesita, la línea para instalarlo); la otra persona ejecuta `garu install github:tú/repo/agents/<nombre>/Garufile.yaml`, lee qué ejecutaría en su computadora y qué puede hacer, dice que sí, y queda bajo su `agents/`. Cada agente y ejemplo de este repo tiene ese README al lado, y `garu install rook` (o "Nuevo agente" en la sala de control, bajo "O trae uno que ya existe") trae uno de ellos por nombre desde [el catálogo](docs/agents.json).
 
 ## Dónde encaja Garu
 
@@ -311,7 +312,7 @@ Garu es la capa debajo de todo eso: *systemd para tus agentes*. Corre en tu lapt
 
 Garu tiene tres semanas de vida y ya ejecuta los agentes del autor todos los días. Espera bordes sin pulir. Lo que sigue, en orden:
 
-1. **`garu install <url>`**: un registro de Garufiles que puedes instalar, bifurcar y publicar.
+1. **Un registro:** `garu install <nombre>` ya lee el catálogo de Garu; lo que sigue es uno al que cualquiera pueda publicar y del que pueda bifurcar.
 2. **Garu alojado:** agentes que siguen corriendo con la laptop cerrada, aprobar con un toque desde donde sea, pensado para la UE de forma predeterminada.
 3. Delegación entre agentes por A2A; memoria transparente y editable.
 

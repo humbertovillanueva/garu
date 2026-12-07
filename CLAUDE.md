@@ -192,8 +192,16 @@ temp path hidden); `scripts/play-shots.mjs` makes the Play and App Store cards f
   a test keeps the file equal), every shipped Garufile and `renderGarufile` start with the `yaml-language-server` line; `garu schema
   --markdown` writes `docs/garufile.md` (and the es twin under GARU_LANG=es; a test keeps both equal). `policyWords`
   (`kernel/src/words.ts`, also `@garu/kernel/words` for the browser) says a policy in plain words: the agent page's line above its
-  links, `garu try`, `garu install`. `garu install <source>` (`cli/src/install.ts`: https URL, github:owner/repo[@branch]/path, a
-  GitHub page address, or a file) shows what the file runs here, what it may do and what it needs, asks, then writes agents/<name>/.
+  links, `garu try`, `garu install`. `garu install <source>` (`cli/src/install.ts`: a bare name looked up in the catalog, https URL,
+  github:owner/repo[@branch]/path, a GitHub page address, or a file) shows what the file runs here, what it may do and what it needs,
+  asks, then writes agents/<name>/ (a name discovery already knows is refused). The catalog (`cli/src/catalog.ts`): `garu catalog
+  docs/agents.json --repo humbertovillanueva/garu` writes Garu's own (served at garuagents.com/agents.json; a test keeps the file
+  equal), `--from` on install picks another, `GARU_CATALOG_URL` points the control room at another. "New agent" offers it under
+  "Or bring one that exists" (`GET /api/catalog` cached an hour; `POST /api/install {source}` looks, `{confirm: true}` writes;
+  names and URLs only, never a file).
+- Search: `GET /api/runs?q=` looks in summaries, the asks' text and the last 30 days of what the agents read and wrote
+  (`RunStore.search` over `runText`, `kernel/src/store.ts`; at most 400 logs, texts cached by mtime); a log hit carries `match`,
+  a snippet the Runs page shows. ⌘K's last item searches the runs for the word (`#/runs?q=…`; the router carries `route.query`).
 - Pushes beyond asks (`cli/src/ui-server.ts`): a run that stops on its own (error, cost or turn cap, blocked) is pushed
   once a day per agent with the reason and a link to the run (`pushFailure`; days in `.garu/fail-pings.json`; never offline/busy
   runs, chat replies or the demo). `pushText` takes the path to open. "Try a call" on the agent page is
