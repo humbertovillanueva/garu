@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -77,6 +77,17 @@ describe("garu install", () => {
     expect(existsSync(join(root, "agents", "lake", "Garufile.yaml"))).toBe(true);
     expect(() => installGarufile(FILE, root, { name: "Bad Name" })).toThrow(/lowercase/);
     expect(() => installGarufile("name: x\nmodel: nope\nprompt: p\n", root)).toThrow();
+  });
+});
+
+describe("a name that is already taken", () => {
+  it("refuses one whose Garufile lives elsewhere under the root, with or without --force; --name gets around it", () => {
+    const root = mkdtempSync(join(tmpdir(), "garu-install-"));
+    mkdirSync(join(root, "examples", "pond"), { recursive: true });
+    writeFileSync(join(root, "examples", "pond", "Garufile.yaml"), FILE);
+    expect(() => installGarufile(FILE, root)).toThrow(/already an agent called pond here \(examples\/pond\/Garufile.yaml\)/);
+    expect(() => installGarufile(FILE, root, { force: true })).toThrow(/already an agent called pond/);
+    expect(installGarufile(FILE, root, { name: "pond2" }).garufile.name).toBe("pond2");
   });
 });
 

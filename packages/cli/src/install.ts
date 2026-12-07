@@ -5,7 +5,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isRemoteServer, lintPolicy, missingEnv, parseGarufile, type Garufile } from "@garu/kernel";
+import { discoverGarufiles, isRemoteServer, lintPolicy, missingEnv, parseGarufile, type Garufile } from "@garu/kernel";
 import { CATALOG_URL, fetchCatalog, type CatalogEntry } from "./catalog.js";
 import { t } from "./i18n.js";
 import { policyLines } from "./words.js";
@@ -81,7 +81,7 @@ export function describeForInstall(g: Garufile, env: NodeJS.ProcessEnv): string[
   return out;
 }
 
-/** Write it under agents/<name>/Garufile.yaml; an existing agent is left alone unless `force`. */
+/** Write it under agents/<name>/Garufile.yaml; an existing agent of that name, wherever its file is, is left alone unless `force`. */
 export function installGarufile(text: string, root: string, opts: { name?: string; force?: boolean } = {}): { file: string; garufile: Garufile } {
   const parsed = parseGarufile(text, opts.name ? `${opts.name}/Garufile.yaml` : "Garufile.yaml");
   let out = text;
@@ -93,6 +93,8 @@ export function installGarufile(text: string, root: string, opts: { name?: strin
   const dir = join(root, "agents", garufile.name);
   const file = join(dir, "Garufile.yaml");
   if (existsSync(file) && !opts.force) throw new Error(t("{file} already exists (use --force to overwrite)", { file: join("agents", garufile.name, "Garufile.yaml") }));
+  const elsewhere = discoverGarufiles(root).agents.find((a) => a.garufile.name === garufile.name && a.path !== file);
+  if (elsewhere) throw new Error(t("there is already an agent called {name} here ({file}); --name gives this one another", { name: garufile.name, file: elsewhere.source }));
   mkdirSync(dir, { recursive: true });
   writeFileSync(file, out.endsWith("\n") ? out : `${out}\n`);
   return { file, garufile };
