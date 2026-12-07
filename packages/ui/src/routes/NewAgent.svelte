@@ -6,7 +6,7 @@
   import { isApp } from "../lib/server.svelte";
   import Creature from "../lib/components/Creature.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
-  import type { NewAgentOptions } from "../lib/types";
+  import type { CatalogAgent, InstallPreview, NewAgentOptions } from "../lib/types";
   import { t } from "../lib/i18n.svelte";
 
   let opts = $state<NewAgentOptions | null>(null);
@@ -33,6 +33,44 @@
   let memory = $state(false);
   let saving = $state(false);
   let error = $state("");
+
+  // Or an agent someone shares: Garu's own catalog, or the address of a Garufile. The look before it lands is the
+  // server's (what it runs here, what it may do, what it needs), the same lines `garu install` prints.
+  let catalog = $state<CatalogAgent[] | null>(null);
+  let catalogError = $state("");
+  let loadingCatalog = $state(false);
+  let address = $state("");
+  let looking = $state(false);
+  let preview = $state<InstallPreview | null>(null);
+  let installError = $state("");
+  let installing = $state(false);
+
+  async function showCatalog() {
+    loadingCatalog = true;
+    catalogError = "";
+    try { catalog = (await api.catalog()).agents; } catch (e) { catalogError = errorText(e); } finally { loadingCatalog = false; }
+  }
+  async function look(source: string) {
+    if (!source) return;
+    looking = true;
+    installError = "";
+    preview = null;
+    try { preview = await api.installLook(source); } catch (e) { installError = errorText(e); } finally { looking = false; }
+  }
+  async function install() {
+    if (!preview) return;
+    installing = true;
+    installError = "";
+    try {
+      const r = await api.install(preview.source);
+      await refreshCore();
+      location.hash = href("agent", r.name);
+    } catch (e) {
+      installError = errorText(e);
+    } finally {
+      installing = false;
+    }
+  }
 
   // The suggested name follows the face until the person types one; the folder and the webhook name follow the name.
   $effect(() => { if (opts && !nameTouched) name = opts.kinds.find((k) => k.kind === kind)?.suggested ?? ""; });
@@ -82,6 +120,44 @@
   {:else if !opts}
     <Skeleton rows={6} h={56} />
   {:else}
+    <div class="panel rise space-y-3 p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="label">{t("Or bring one that exists")}</span>
+        {#if !catalog}<button type="button" class="btn" onclick={() => void showCatalog()} disabled={loadingCatalog}>{loadingCatalog ? t("Looking…") : t("Show Garu's own agents")}</button>{/if}
+      </div>
+      <p class="text-[13px] text-mute">{t("An agent is one file. Pick one of ours or paste the address of a Garufile someone shared; you see what it runs and what it may do before it lands.")}</p>
+      {#if catalogError}<p class="text-[13px]" style="color: var(--color-bad)">{catalogError}</p>{/if}
+      {#if catalog}
+        <div class="grid gap-2 sm:grid-cols-2">
+          {#each catalog as c (c.name)}
+            <button type="button" class="tap flex items-start gap-3 rounded-lg border hairline p-3 text-left hover:bg-panel" class:opacity-60={c.here} aria-pressed={preview?.source === c.name} onclick={() => void look(c.name)}>
+              {#if c.kind}<Creature kind={c.kind} size={34} />{/if}
+              <span class="min-w-0">
+                <span class="flex flex-wrap items-center gap-2"><span class="mono text-[13.5px]">{c.name}</span>{#if c.here}<span class="text-[11px] text-mute">{t("already here")}</span>{/if}</span>
+                <span class="block text-[12.5px] text-fg-2">{c.tagline ?? c.description}</span>
+              </span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+      <form class="flex flex-wrap gap-2" onsubmit={(e) => { e.preventDefault(); void look(address.trim()); }}>
+        <input class="field mono min-w-0 flex-1" bind:value={address} placeholder="github:owner/repo/agents/name/Garufile.yaml" spellcheck="false" aria-label={t("The address of a Garufile")} />
+        <button type="submit" class="btn" disabled={!address.trim() || looking}>{looking ? t("Looking…") : t("Look")}</button>
+      </form>
+      {#if preview}
+        <div class="space-y-2 rounded-lg border hairline p-3">
+          <p class="text-[13.5px]"><span class="mono">{preview.name}</span>{#if preview.description} · {preview.description}{/if}</p>
+          <ul class="space-y-0.5 text-[12.5px] text-fg-2">{#each preview.lines.slice(1) as l, i (i)}<li>{l}</li>{/each}</ul>
+          {#if preview.taken}<p class="text-[12px]" style="color: var(--color-ask)">{t("There is already an agent called {name}.", { name: preview.name })}</p>{/if}
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" class="btn btn-primary" disabled={installing || preview.taken} onclick={() => void install()}>{installing ? t("Writing…") : t("Install it")}</button>
+            <span class="text-[12px] text-mute">{t("It writes agents/{name}/Garufile.yaml; edit it any time.", { name: preview.name })}</span>
+          </div>
+        </div>
+      {/if}
+      {#if installError}<p class="text-[13px]" style="color: var(--color-bad)">{installError}</p>{/if}
+    </div>
+
     <form class="space-y-5" onsubmit={(e) => { e.preventDefault(); void make(); }}>
       <div class="panel rise space-y-4 p-4">
         <label class="block">

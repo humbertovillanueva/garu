@@ -61,6 +61,17 @@ function startIssuer(): Promise<{ url: string; close: () => Promise<void> }> {
   return new Promise((resolve) => http.listen(0, "127.0.0.1", () => resolve({ url: `http://127.0.0.1:${(http.address() as { port: number }).port}`, close: () => new Promise((r) => http.close(() => r())) })));
 }
 const logLines: string[] = [];
+/** What "New agent" sees of the world: a catalog of two, one of them already here, and their files. */
+const SHARED = new Map<string, string>([
+  ["https://example.com/agents.json", JSON.stringify({ agents: [
+    { name: "pond", kind: "frog", description: "Watches the pond.", cron: "0 7 * * *", source: "https://example.com/pond/Garufile.yaml", needs: [], signIn: [] },
+    { name: "pip", description: "Already here.", source: "https://example.com/pip/Garufile.yaml" },
+    { name: "home", description: "Points at a file.", source: "/etc/passwd" },
+  ] })],
+  ["https://example.com/pond/Garufile.yaml", GARUFILE.replace("name: pip", "name: pond").replace("  - webhook: nudge\n", "  - cron: \"0 7 * * *\"\n")],
+  ["https://example.com/broken.yaml", "name: [\n"],
+]);
+const catalogFetch = (async (u: string | URL | Request) => { const text = SHARED.get(String(u)); return text === undefined ? new Response("", { status: 404 }) : new Response(text); }) as typeof fetch;
 /** Looks like a proxy is in front: the server must then insist on the token. */
 const viaProxy = { "x-forwarded-for": "100.64.0.9" };
 const bearer = () => ({ authorization: `Bearer ${token}` });
@@ -123,6 +134,7 @@ beforeAll(async () => {
     port, host: "127.0.0.1", root, logRoot: join(root, ".garu", "runs"), inboxRoot, chatRoot: join(root, ".garu", "chat"), memoryRoot: join(root, ".garu", "memory"), notify: `http://127.0.0.1:${pingPort}/garu-test`,
     grantsPath: join(root, ".garu", "grants.jsonl"), dismissedPath: join(root, ".garu", "dismissed.json"), staticDir: join(root, "ui"),
     userName: "Test", decider: "Test (ui)", up: false, askTimeoutMs: 60_000, tokenPath: join(root, ".garu", "ui-token"), log: (l) => logLines.push(l),
+    catalogUrl: "https://example.com/agents.json", fetchFn: catalogFetch,
   });
   base = `http://127.0.0.1:${port}`;
   token = srv.token;
@@ -774,5 +786,33 @@ describe("the public demo", () => {
       expect((await fetch(`${b}/api/inbox/${timed}/deny`, { method: "POST", headers: h, body: JSON.stringify({ note: "no" }) })).status).toBe(200);
       expect(readFileSync(join(root, ".garu", "ui-token"), "utf8").trim()).toBe(demo.token);
     } finally { await demo.close(); }
+  });
+});
+
+describe("bringing a shared agent from the page", () => {
+  it("lists the catalog with what is already here, looks before it lands, then writes it once", async () => {
+    const c = (await (await get("/api/catalog")).json()) as { url: string; agents: { name: string; here: boolean; kind?: string }[] };
+    expect(c.url).toBe("https://example.com/agents.json");
+    expect(c.agents.map((a) => [a.name, a.here])).toEqual([["pond", false], ["pip", true], ["home", false]]);
+    const look = await post("/api/install", { source: "pond" });
+    expect(look.status).toBe(200);
+    expect(await look.json()).toMatchObject({ name: "pond", description: "", taken: false, source: "pond" });
+    expect(((await (await post("/api/install", { source: "pond" })).json()) as { lines: string[] }).lines.join("\n")).toContain("0 7 * * *");
+    expect(existsSync(join(root, "agents", "pond"))).toBe(false);
+    const r = await post("/api/install", { source: "pond", confirm: true });
+    expect(r.status).toBe(201);
+    expect(await r.json()).toMatchObject({ name: "pond", file: join("agents", "pond", "Garufile.yaml"), cron: "0 7 * * *" });
+    expect(readFileSync(join(root, "agents", "pond", "Garufile.yaml"), "utf8")).toContain("name: pond");
+    expect((await post("/api/install", { source: "pond", confirm: true })).status).toBe(409);
+    expect(((await (await post("/api/install", { source: "pond" })).json()) as { taken: boolean }).taken).toBe(true);
+    expect(logLines.some((l) => l.includes("pond: installed from the page"))).toBe(true);
+  });
+
+  it("refuses a file on this computer, a catalog entry that points at one, a name that is not there, and a file that is not a Garufile", async () => {
+    for (const source of ["./notes.md", "/etc/passwd", "home", "lake", "https://example.com/broken.yaml", "http://example.com/pond/Garufile.yaml", ""]) {
+      const r = await post("/api/install", { source, confirm: true });
+      expect(r.status, source).toBe(400);
+    }
+    expect(existsSync(join(root, "agents", "home"))).toBe(false);
   });
 });

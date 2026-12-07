@@ -97,6 +97,11 @@ export const api = {
   signIn: (agent: string, server: string) => post<{ url: string }>(`/api/agents/${encodeURIComponent(agent)}/signin`, { server }),
   settings: () => get<import("./types").Settings>("/api/settings"),
   newOptions: () => get<import("./types").NewAgentOptions>("/api/new"),
+  /** The agents Garu's own catalog offers, and whether each is already here. */
+  catalog: () => get<{ url: string; agents: import("./types").CatalogAgent[] }>("/api/catalog"),
+  /** A shared agent, looked at before it lands: a name from the catalog or the address of a Garufile. */
+  installLook: (source: string) => post<import("./types").InstallPreview>("/api/install", { source }),
+  install: (source: string) => post<{ name: string; file: string; cron: string | null }>("/api/install", { source, confirm: true }),
   createAgent: (body: import("./types").NewAgentBody) => post<{ name: string; file: string; cron: string | null }>("/api/agents", body),
   /** A backup of .garu now, into the backups folder; answers with the newest list. */
   makeBackup: () => post<{ name: string; at: string; bytes: number; backups: import("./types").Settings["backups"] }>("/api/backups"),

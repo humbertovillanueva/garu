@@ -272,6 +272,27 @@ export interface NewAgentOptions {
   models: { model: string; why: string; cap: number | null }[];
   taken: string[];
 }
+/** One agent a catalog offers (GET /api/catalog), with whether it is already under agents/. */
+export interface CatalogAgent {
+  name: string;
+  kind?: NonNullable<Agent["persona"]>["kind"];
+  tagline?: string;
+  description: string;
+  cron: string | null;
+  source: string;
+  readme?: string;
+  needs: string[];
+  signIn: string[];
+  here: boolean;
+}
+/** The look before a shared agent lands (POST /api/install without confirm). */
+export interface InstallPreview {
+  name: string;
+  description: string;
+  lines: string[];
+  taken: boolean;
+  source: string;
+}
 /** The answers that make an agent (POST /api/agents). */
 export interface NewAgentBody {
   name: string;

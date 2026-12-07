@@ -497,6 +497,8 @@ program
       ...(pruneMs ? { pruneMs } : {}),
       ...(backupMs ? { backupMs, backupDir: resolve(opts.backupDir) } : {}),
       ...(process.env["GARU_WEEKLY_WEBHOOK_URL"] ? { weeklyUrl: process.env["GARU_WEEKLY_WEBHOOK_URL"] } : {}),
+      // The catalog "New agent" offers: Garu's own unless a person hosts their own.
+      ...(process.env["GARU_CATALOG_URL"] ? { catalogUrl: process.env["GARU_CATALOG_URL"] } : {}),
       tokenPath: DEFAULT_TOKEN_PATH,
       requireLogin: Boolean(opts.requireLogin),
       log,

@@ -84,6 +84,11 @@ import { doctor } from "./doctor.js";
 import { gatherFacts } from "./doctor-facts.js";
 import { desktopNotify, desktopNotifyEnabled } from "./desktop.js";
 import { KINDS, SCHEDULES, cronFor, fetchServerPath, isFreeModel, renderGarufile, suggestModel, type Kind, type Schedule, type ScaffoldAnswers } from "./scaffold.js";
+import { CATALOG_URL, fetchCatalog, type Catalog } from "./catalog.js";
+import { describeForInstall, fetchSource, installGarufile, resolveSource } from "./install.js";
+
+/** How long the catalog "New agent" shows is kept before it is fetched again. */
+const CATALOG_CACHE_MS = 3600_000;
 
 export interface UiServerOptions {
   port: number;
@@ -119,6 +124,9 @@ export interface UiServerOptions {
   requireLogin?: boolean;
   /** A public demo: visitors may look around and answer the sample asks; nothing runs, nothing is edited, the key never rotates. */
   demo?: boolean;
+  /** The catalog "New agent" offers (Garu's own unless said otherwise) and the fetch it uses: for tests. */
+  catalogUrl?: string;
+  fetchFn?: typeof fetch;
   log: (line: string) => void;
 }
 
@@ -154,6 +162,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
 
   // --- live updates: debounce fs events into one "changed" ping ---
   let timer: NodeJS.Timeout | undefined;
+  let catalogCache: { at: number; c: Catalog } | null = null;
   const ping = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
@@ -694,6 +703,42 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         opts.log(`✚ ${t("{agent}: made from the page ({file})", { agent: name, file: relative(opts.root, file) })}`);
         ping();
         return json(res, { name, file: relative(opts.root, file), cron }, 201);
+      }
+      // Bringing an agent someone shares, from the page: GET /api/catalog lists Garu's own (fetched once an hour);
+      // POST /api/install {source} looks at it first and writes it with {confirm: true}. A name or a URL, never a
+      // file on this computer: that stays with `garu install` in the terminal.
+      if (path === "/api/catalog") {
+        const url = opts.catalogUrl ?? CATALOG_URL;
+        if (!catalogCache || Date.now() - catalogCache.at > CATALOG_CACHE_MS) {
+          try { catalogCache = { at: Date.now(), c: await fetchCatalog(url, opts.fetchFn) }; } catch (e) { return json(res, { error: t("Couldn't read {url}: {reason}", { url, reason: (e as Error).message }) }, 502); }
+        }
+        const here = new Set(discover().agents.map((a) => a.garufile.name));
+        return json(res, { url, agents: catalogCache.c.agents.map((a) => ({ ...a, here: here.has(a.name) })) });
+      }
+      if (path === "/api/install" && req.method === "POST") {
+        const b = (await readBody(req)) as { source?: unknown; confirm?: unknown; name?: unknown };
+        const source = typeof b.source === "string" ? b.source.trim() : "";
+        if (!source) return json(res, { error: t("say which agent: a name from the catalog, or the address of a Garufile") }, 400);
+        let src;
+        try { src = resolveSource(source, opts.catalogUrl ?? CATALOG_URL); } catch (e) { return json(res, { error: (e as Error).message }, 400); }
+        if (src.kind === "file") return json(res, { error: t("The page takes a name or an address; a file on this computer goes through garu install in the terminal.") }, 400);
+        let text: string;
+        try { text = await fetchSource(src, opts.fetchFn); } catch (e) { return json(res, { error: (e as Error).message }, 400); }
+        let g;
+        try { g = parseGarufile(text, source); } catch (e) { return json(res, { error: t("that is not a Garufile Garu accepts: {reason}", { reason: (e as Error).message }) }, 400); }
+        const rename = typeof b.name === "string" && b.name.trim() ? b.name.trim().toLowerCase() : undefined;
+        const name = rename ?? g.name;
+        const taken = existsSync(join(opts.root, "agents", name, "Garufile.yaml")) || discover().agents.some((a) => a.garufile.name === name);
+        if (b.confirm !== true) return json(res, { name, description: g.description, lines: describeForInstall(g, process.env), taken, source });
+        if (taken) return json(res, { error: t("There is already an agent called {name}.", { name }) }, 409);
+        let r;
+        try { r = installGarufile(text, opts.root, rename ? { name: rename } : {}); } catch (e) { return json(res, { error: (e as Error).message }, 400); }
+        const fresh = discover().agents.find((x) => x.garufile.name === r.garufile.name);
+        const cron = r.garufile.triggers.find((tr) => tr.cron)?.cron ?? null;
+        if (fresh && cron && scheduler) scheduler.reschedule(fresh);
+        opts.log(`✚ ${t("{agent}: installed from the page ({source})", { agent: r.garufile.name, source })}`);
+        ping();
+        return json(res, { name: r.garufile.name, file: relative(opts.root, r.file), cron }, 201);
       }
       if (path === "/api/agents") {
         const { agents, problems } = discover();
