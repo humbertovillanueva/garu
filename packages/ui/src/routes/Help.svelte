@@ -32,7 +32,7 @@
       t("Everything lives on your computer as plain files. There is no Garu account and no Garu server."),
     ] },
     ...(isApp ? [] : [{ title: t("The keyboard"), body: [
-      t("⌘K (Ctrl K on Windows and Linux) opens a box: a few letters of an agent's name or a page, Enter lands there, Esc closes it."),
+      t("⌘K (Ctrl K on Windows and Linux) opens a box: a few letters of an agent's name or a page, Enter lands there, Esc closes it. Any other word searches the runs for it."),
       t("In the inbox, j and k move between the cards, a approves the one in view, d declines it."),
       t("Every button and link takes the keyboard: Tab moves, Enter presses, and a screen reader hears the same words you see."),
     ] }]),

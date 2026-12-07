@@ -1,6 +1,6 @@
 <script lang="ts">
   // Jump anywhere with the keyboard: ⌘K (Ctrl K elsewhere) opens a box; a few letters of an agent's name
-  // or a page's land there. Desktop only; the phone has its tabs.
+  // or a page's land there, and any word can be searched for in the runs. Desktop only; the phone has its tabs.
   import { tick } from "svelte";
   import { live } from "../api.svelte";
   import { href } from "../router.svelte";
@@ -36,7 +36,9 @@
     const agents: Item[] = live.agents.map((a) => ({ id: `agent:${a.name}`, label: a.name, hint: a.description, to: href("agent", a.name), agent: { name: a.name, status: a.status } }));
     const all = [...agents, ...pages];
     const needle = q.trim().toLowerCase();
-    return (needle ? all.filter((i) => matches(i.label, i.hint, needle)) : all).slice(0, 12);
+    if (!needle) return all.slice(0, 12);
+    const search: Item = { id: "search", label: t("Search the runs for “{q}”", { q: q.trim() }), hint: t("what the agents read, wrote and were asked"), to: `${href("runs")}?q=${encodeURIComponent(q.trim())}` };
+    return [...all.filter((i) => matches(i.label, i.hint, needle)).slice(0, 11), search];
   });
   const active = $derived(items[cursor]);
 

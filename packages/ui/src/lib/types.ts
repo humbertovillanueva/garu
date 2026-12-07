@@ -26,6 +26,8 @@ export interface RunSummary {
   blocked?: string[];
   /** Time the run sat parked for an answer: on the clock, none of it the agent's work. */
   parkedMs?: number;
+  /** With a search: where the word appears in what the agent read or wrote, a few words either side. */
+  match?: string;
   trigger: string;
   model: string;
   sandbox: { image: string; network: string } | null;

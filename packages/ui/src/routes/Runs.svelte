@@ -7,7 +7,7 @@
   import { untrack } from "svelte";
   import { api, live, loader, errorText } from "../lib/api.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
-  import { href } from "../lib/router.svelte";
+  import { href, route } from "../lib/router.svelte";
   import { usd, clock, dayLabel, duration, statusLabel, runStatus, triggerLabel, plainTimes } from "../lib/format";
   import Status from "../lib/components/Status.svelte";
   import Mark from "../lib/components/Mark.svelte";
@@ -23,11 +23,13 @@
   let shown = $state(PAGE);
   let older = $state(false);
   const load = loader();
-  // A word from a summary or from an ask's text (a draft's subject, a recipient) narrows the list; the server does the looking.
-  let q = $state("");
-  let typed = $state("");
+  // A word from a summary, from an ask's text (a draft's subject, a recipient) or from what an agent read or wrote
+  // narrows the list; the server does the looking. ⌘K lands here with the word in the address (#/runs?q=…).
+  let q = $state(route.query["q"] ?? "");
+  let typed = $state(route.query["q"] ?? "");
   let debounce: ReturnType<typeof setTimeout> | undefined;
   function onSearch(v: string) { typed = v; clearTimeout(debounce); debounce = setTimeout(() => { q = v.trim(); shown = PAGE; }, 250); }
+  $effect(() => { const v = route.query["q"] ?? ""; if (v && v !== untrack(() => q)) { typed = v; q = v; shown = PAGE; } });
   $effect(() => { live.tick; q; const n = untrack(() => shown); load(api.runs(undefined, { limit: n, ...(q ? { q } : {}) }), (r) => { runs = r; error = null; }, (m) => (error = m)); });
   // Fewer than asked for means the list ends here; a full page may have more behind it.
   const maybeMore = $derived(runs !== null && runs.length >= shown);
@@ -75,7 +77,7 @@
   {#if runs === null}
     {#if error}<LoadError message={error} />{:else}<Skeleton rows={6} h={44} />{/if}
   {:else if runs.length === 0 && q}
-    <Empty title={t("No run matches “{q}”", { q })} hint={t("It looks in summaries and in what the asks said: a recipient, a subject, a file name.")} />
+    <Empty title={t("No run matches “{q}”", { q })} hint={t("It looks in summaries, in what the asks said (a recipient, a subject, a file name) and in the last 30 days of what the agents read and wrote.")} />
   {:else if runs.length === 0}
     <Empty title={t("No runs yet")} hint={t("Open an agent and press Run now.")} />
   {:else}
@@ -99,6 +101,7 @@
                     <span class="ml-auto flex-none text-[12px] text-mute">{clock(first.startedAt)}</span>
                   </div>
                   <div class="truncate text-[12.5px] text-mute">{triggerLabel(first.trigger)}{summary(first) ? ` · ${summary(first)}` : ""}</div>
+                  {#if first.match}<div class="truncate text-[12px] text-fg-2">{first.match}</div>{/if}
                 </div>
               </a>
             {:else}
@@ -126,6 +129,7 @@
                         <span class="text-mute">{triggerLabel(r.trigger)}</span>
                         <span class="min-w-0 flex-1 truncate text-mute">{summary(r)}</span>
                         <span class="hidden flex-none text-mute sm:inline">{r.endedAt ? duration(r.startedAt, r.endedAt, r.parkedMs) : ""}</span>
+                        {#if r.match}<span class="basis-full truncate text-[12px] text-fg-2">{r.match}</span>{/if}
                         {#if r.toolCalls.ask || r.blocked?.length}
                           <span class="basis-full text-[12px] text-mute">{[r.toolCalls.ask ? (r.toolCalls.ask === 1 ? t("asked you once") : t("asked you {n} times", { n: r.toolCalls.ask })) : "", r.blocked?.length ? t("blocked: {list}", { list: r.blocked.join(", ") }) : ""].filter(Boolean).join(" · ")}</span>
                         {/if}
