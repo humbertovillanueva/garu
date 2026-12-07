@@ -15,6 +15,11 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - control room: search the runs from ⌘K, and see where the word was
 - docs: install by name, and the search
 - site: the Garufile reference and the changelog in the footer
+- changelog: today
+
+## 2026-12-06
+
+- scripts: a README beside them
 
 ## 2026-12-05
 
