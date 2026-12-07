@@ -12,7 +12,8 @@ for (const line of log.split("\n")) {
   days.get(day).push(title);
 }
 const out = ["# Changelog", "", "Every change to Garu, by day, newest first: each line is one commit's title, as the history has it. Written by `node scripts/changelog.mjs`.", ""];
-for (const [day, titles] of [...days.entries()].reverse()) {
+// Sorted by the day, not by the order of the history: a commit dated on an earlier day lands where that day is.
+for (const [day, titles] of [...days.entries()].sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))) {
   out.push(`## ${day}`, "");
   for (const t of titles) out.push(`- ${t}`);
   out.push("");

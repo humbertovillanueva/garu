@@ -2,29 +2,13 @@
 
 Every change to Garu, by day, newest first: each line is one commit's title, as the history has it. Written by `node scripts/changelog.mjs`.
 
+## 2026-12-07
+
+- changelog: npm run changelog, and today
+
 ## 2026-12-05
 
 - readme: sharing an agent
-
-## 2026-11-07
-
-- examples: a README beside each Garufile
-
-## 2026-11-05
-
-- agents: a README beside each Garufile
-
-## 2026-11-04
-
-- help: the keyboard
-
-## 2026-11-03
-
-- security: what the design counts on, and how to report
-
-## 2026-11-02
-
-- contributing: how a change should come
 
 ## 2026-11-30
 
@@ -368,11 +352,35 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - agents: one agent can ask another, through its door
 - tomay may ask bea; bea gets a door
 
+## 2026-11-08
+
+- mcp-fetch: a README beside the server
+
+## 2026-11-07
+
+- examples: a README beside each Garufile
+
 ## 2026-11-06
 
 - launch: Google asked for two more weeks of testing; the LinkedIn post goes first
 - launch: the LinkedIn post in Humberto's words, with three shots of the control room
 - video: a spoken version, ready for Humberto's voice
+
+## 2026-11-05
+
+- agents: a README beside each Garufile
+
+## 2026-11-04
+
+- help: the keyboard
+
+## 2026-11-03
+
+- security: what the design counts on, and how to report
+
+## 2026-11-02
+
+- contributing: how a change should come
 
 ## 2026-11-01
 
