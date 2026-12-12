@@ -30,6 +30,16 @@
   let debounce: ReturnType<typeof setTimeout> | undefined;
   function onSearch(v: string) { typed = v; clearTimeout(debounce); debounce = setTimeout(() => { q = v.trim(); shown = PAGE; }, 250); }
   $effect(() => { const v = route.query["q"] ?? ""; if (v && v !== untrack(() => q)) { typed = v; q = v; shown = PAGE; } });
+  // "/" puts the cursor in the search, as on GitHub, unless something else is being typed into.
+  let search = $state<HTMLInputElement | null>(null);
+  function onKey(e: KeyboardEvent) {
+    if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+    const el = e.target as HTMLElement | null;
+    if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+    e.preventDefault();
+    search?.focus();
+    search?.select();
+  }
   $effect(() => { live.tick; q; const n = untrack(() => shown); load(api.runs(undefined, { limit: n, ...(q ? { q } : {}) }), (r) => { runs = r; error = null; }, (m) => (error = m)); });
   // Fewer than asked for means the list ends here; a full page may have more behind it.
   const maybeMore = $derived(runs !== null && runs.length >= shown);
@@ -66,11 +76,13 @@
   const summary = (r: RunSummary) => plainTimes(r.summary ?? "").replace(/\s+/g, " ").trim();
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 <section class="space-y-5">
   <div class="rise flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
     <h1 class="title">{t("Runs")}</h1>
     <div class="flex w-full flex-wrap items-baseline gap-x-4 gap-y-2 sm:w-auto">
-      <input class="field w-full py-1 text-[13px] sm:w-64" type="search" placeholder={t("Search runs")} aria-label={t("Search runs")} value={typed} oninput={(e) => onSearch(e.currentTarget.value)} />
+      <input bind:this={search} class="field w-full py-1 text-[13px] sm:w-64" type="search" placeholder={t("Search runs")} aria-label={t("Search runs")} value={typed} oninput={(e) => onSearch(e.currentTarget.value)} />
       {#if runs?.length}<a href={href("cost")} class="tap whitespace-nowrap text-[13px] text-mute hover:text-fg">{t("{total} total · Cost", { total: usd(total) })}</a>{/if}
     </div>
   </div>
