@@ -1,6 +1,6 @@
 import type { Agent, AgentsResponse, ApprovalRequest, ChatMessage, CostRow, Envelope, FeedItem, InboxResponse, RunSummary, TodayResponse } from "./types";
 import { build, isApp, server } from "./server.svelte";
-import { t } from "./i18n.svelte";
+import { t, locale } from "./i18n.svelte";
 
 /** Every call goes to the control room this page is paired with (the serving host in a browser). */
 const url = (path: string) => server.base + path;
@@ -98,10 +98,10 @@ export const api = {
   settings: () => get<import("./types").Settings>("/api/settings"),
   newOptions: () => get<import("./types").NewAgentOptions>("/api/new"),
   /** The agents Garu's own catalog offers, and whether each is already here. */
-  catalog: () => get<{ url: string; agents: import("./types").CatalogAgent[] }>("/api/catalog"),
+  catalog: () => get<{ url: string; agents: import("./types").CatalogAgent[] }>(`/api/catalog?lang=${locale()}`),
   /** A shared agent, looked at before it lands: a name from the catalog or the address of a Garufile. */
-  installLook: (source: string) => post<import("./types").InstallPreview>("/api/install", { source }),
-  install: (source: string) => post<{ name: string; file: string; cron: string | null }>("/api/install", { source, confirm: true }),
+  installLook: (source: string) => post<import("./types").InstallPreview>("/api/install", { source, lang: locale() }),
+  install: (source: string) => post<{ name: string; file: string; cron: string | null }>("/api/install", { source, confirm: true, lang: locale() }),
   createAgent: (body: import("./types").NewAgentBody) => post<{ name: string; file: string; cron: string | null }>("/api/agents", body),
   /** A backup of .garu now, into the backups folder; answers with the newest list. */
   makeBackup: () => post<{ name: string; at: string; bytes: number; backups: import("./types").Settings["backups"] }>("/api/backups"),

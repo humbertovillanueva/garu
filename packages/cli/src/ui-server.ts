@@ -84,7 +84,7 @@ import { doctor } from "./doctor.js";
 import { gatherFacts } from "./doctor-facts.js";
 import { desktopNotify, desktopNotifyEnabled } from "./desktop.js";
 import { KINDS, SCHEDULES, cronFor, fetchServerPath, isFreeModel, renderGarufile, suggestModel, type Kind, type Schedule, type ScaffoldAnswers } from "./scaffold.js";
-import { CATALOG_URL, fetchCatalog, type Catalog } from "./catalog.js";
+import { CATALOG_URL, catalogUrlFor, fetchCatalog, type Catalog } from "./catalog.js";
 import { describeForInstall, fetchSource, installGarufile, resolveSource } from "./install.js";
 
 /** How long the catalog "New agent" shows is kept before it is fetched again. */
@@ -162,7 +162,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
 
   // --- live updates: debounce fs events into one "changed" ping ---
   let timer: NodeJS.Timeout | undefined;
-  let catalogCache: { at: number; c: Catalog } | null = null;
+  const catalogCache = new Map<string, { at: number; c: Catalog }>();
   const ping = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
@@ -708,19 +708,21 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
       // POST /api/install {source} looks at it first and writes it with {confirm: true}. A name or a URL, never a
       // file on this computer: that stays with `garu install` in the terminal.
       if (path === "/api/catalog") {
-        const url = opts.catalogUrl ?? CATALOG_URL;
-        if (!catalogCache || Date.now() - catalogCache.at > CATALOG_CACHE_MS) {
-          try { catalogCache = { at: Date.now(), c: await fetchCatalog(url, opts.fetchFn) }; } catch (e) { return json(res, { error: t("Couldn't read {url}: {reason}", { url, reason: (e as Error).message }) }, 502); }
+        // In the page's language (?lang=es gets the Spanish editions), unless the control room was pointed at one catalog.
+        const at = opts.catalogUrl ?? catalogUrlFor(url.searchParams.get("lang") ?? locale());
+        let kept = catalogCache.get(at);
+        if (!kept || Date.now() - kept.at > CATALOG_CACHE_MS) {
+          try { kept = { at: Date.now(), c: await fetchCatalog(at, opts.fetchFn) }; catalogCache.set(at, kept); } catch (e) { return json(res, { error: t("Couldn't read {url}: {reason}", { url: at, reason: (e as Error).message }) }, 502); }
         }
         const here = new Set(discover().agents.map((a) => a.garufile.name));
-        return json(res, { url, agents: catalogCache.c.agents.map((a) => ({ ...a, here: here.has(a.name) })) });
+        return json(res, { url: at, agents: kept.c.agents.map((a) => ({ ...a, here: here.has(a.name) })) });
       }
       if (path === "/api/install" && req.method === "POST") {
-        const b = (await readBody(req)) as { source?: unknown; confirm?: unknown; name?: unknown };
+        const b = (await readBody(req)) as { source?: unknown; confirm?: unknown; name?: unknown; lang?: unknown };
         const source = typeof b.source === "string" ? b.source.trim() : "";
         if (!source) return json(res, { error: t("say which agent: a name from the catalog, or the address of a Garufile") }, 400);
         let src;
-        try { src = resolveSource(source, opts.catalogUrl ?? CATALOG_URL); } catch (e) { return json(res, { error: (e as Error).message }, 400); }
+        try { src = resolveSource(source, opts.catalogUrl ?? catalogUrlFor(typeof b.lang === "string" ? b.lang : locale())); } catch (e) { return json(res, { error: (e as Error).message }, 400); }
         if (src.kind === "file") return json(res, { error: t("The page takes a name or an address; a file on this computer goes through garu install in the terminal.") }, 400);
         let text: string;
         try { text = await fetchSource(src, opts.fetchFn); } catch (e) { return json(res, { error: (e as Error).message }, 400); }

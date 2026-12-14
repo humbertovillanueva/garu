@@ -19,6 +19,15 @@ describe("the catalog", () => {
     expect(JSON.parse(readFileSync(join(repo, "docs", "agents.json"), "utf8"))).toEqual(c);
   });
 
+  it("in Spanish, is the .es.yaml editions, and is what docs/agents.es.json holds (garu catalog docs/agents.es.json --repo humbertovillanueva/garu --lang es)", () => {
+    const c = catalogOf(repo, { repo: "humbertovillanueva/garu", lang: "es" });
+    const rook = c.agents.find((a) => a.name === "rook")!;
+    expect(rook.source).toBe("github:humbertovillanueva/garu/agents/rook/Garufile.es.yaml");
+    expect(rook.readme).toBe("https://github.com/humbertovillanueva/garu/blob/main/agents/rook/README.md");
+    expect(rook.description).not.toBe(catalogOf(repo, { repo: "humbertovillanueva/garu" }).agents.find((a) => a.name === "rook")!.description);
+    expect(JSON.parse(readFileSync(join(repo, "docs", "agents.es.json"), "utf8"))).toEqual(c);
+  });
+
   it("can point at a plain web server instead of GitHub, and needs one of the two", () => {
     const c = catalogOf(repo, { base: "https://example.com/garu/" });
     expect(c.agents.find((a) => a.name === "tick")?.source).toBe("https://example.com/garu/examples/tick/Garufile.yaml");
@@ -32,6 +41,7 @@ describe("the catalog", () => {
     expect(() => parseCatalog('{"x":1}')).toThrow(/"agents" list/);
     expect(() => parseCatalog('{"agents":[{"name":"pond"}]}')).toThrow(/entry 1/);
     expect(catalogLines(parseCatalog('{"agents":[{"name":"pond","source":"s","description":"Watches the pond.","cron":"0 7 * * *"}]}'))).toEqual(["pond  Watches the pond.  (0 7 * * *)"]);
+    expect(catalogLines(parseCatalog('{"agents":[{"name":"pond","source":"s","description":"Watches the pond."}]}'), new Set(["pond"]))).toEqual(["pond  Watches the pond.  · already here"]);
   });
 
   it("fetches one, and says when the page is not there", async () => {

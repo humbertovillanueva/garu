@@ -4,13 +4,16 @@
  * one and point `garu install --from` at it. Each entry says what the agent is and where its Garufile is,
  * so a person can pick before anything is fetched. Pure; the commands read and write the files.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { discoverGarufiles } from "@garu/kernel";
+import { discoverGarufiles, parseGarufile } from "@garu/kernel";
 import { t } from "./i18n.js";
 import { varsIn } from "./share.js";
 
 export const CATALOG_URL = "https://garuagents.com/agents.json";
+/** The same catalog in Spanish: the `Garufile.es.yaml` editions, with their lines. */
+export const CATALOG_URL_ES = "https://garuagents.com/agents.es.json";
+export const catalogUrlFor = (lang: string): string => (lang === "es" ? CATALOG_URL_ES : CATALOG_URL);
 
 export interface CatalogEntry {
   name: string;
@@ -36,6 +39,8 @@ export interface CatalogWhere {
   repo?: string;
   /** Or a base URL the files are served under, with the same relative paths. */
   base?: string;
+  /** "es": each agent's `Garufile.es.yaml` edition, where there is one, is what the entry describes and points at. */
+  lang?: string;
 }
 
 /** Every Garufile under the root (the `.es.yaml` editions are not discovered), newest field order kept stable for the diff. */
@@ -45,8 +50,15 @@ export function catalogOf(root: string, where: CatalogWhere): Catalog {
   const at = (rel: string) => (base ? `${base}/${rel}` : `github:${where.repo}/${rel}`);
   const page = (rel: string) => (base ? `${base}/${rel}` : `https://github.com/${where.repo}/blob/main/${rel}`);
   const agents = discoverGarufiles(root).agents.map((a) => {
-    const g = a.garufile;
-    const rel = a.source.split("\\").join("/");
+    let g = a.garufile;
+    let rel = a.source.split("\\").join("/");
+    if (where.lang === "es") {
+      const esPath = a.path.replace(/\.ya?ml$/, ".es.yaml");
+      if (existsSync(esPath)) {
+        g = parseGarufile(readFileSync(esPath, "utf8"), esPath);
+        rel = rel.replace(/\.ya?ml$/, ".es.yaml");
+      }
+    }
     const readme = join(dirname(a.path), "README.md");
     const entry: CatalogEntry = {
       name: g.name,
@@ -96,8 +108,8 @@ export async function fetchCatalog(url: string, fetchFn: typeof fetch = fetch): 
   return parseCatalog(await res.text());
 }
 
-/** One line per entry, for the terminal: name, when it runs, its description. */
-export function catalogLines(c: Catalog): string[] {
+/** One line per entry, for the terminal: name, its description, when it runs, and whether it is already in this folder. */
+export function catalogLines(c: Catalog, here: ReadonlySet<string> = new Set()): string[] {
   const w = Math.max(4, ...c.agents.map((a) => a.name.length));
-  return c.agents.map((a) => `${a.name.padEnd(w)}  ${a.description || a.tagline || ""}${a.cron ? `  (${a.cron})` : ""}`);
+  return c.agents.map((a) => `${a.name.padEnd(w)}  ${a.description || a.tagline || ""}${a.cron ? `  (${a.cron})` : ""}${here.has(a.name) ? `  · ${t("already here")}` : ""}`);
 }

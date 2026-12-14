@@ -1,0 +1,121 @@
+{
+  "agents": [
+    {
+      "name": "atlas",
+      "kind": "octopus",
+      "tagline": "Lleva los pendientes con sus ocho manos.",
+      "description": "Lee la lista de pendientes de Garu en Linear y dice qué sigue; registra issues cuando se lo pides.",
+      "cron": null,
+      "source": "github:humbertovillanueva/garu/agents/atlas/Garufile.es.yaml",
+      "readme": "https://github.com/humbertovillanueva/garu/blob/main/agents/atlas/README.md",
+      "needs": [],
+      "signIn": [
+        "linear"
+      ]
+    },
+    {
+      "name": "bea",
+      "kind": "bee",
+      "tagline": "Ordena la bandeja para que tú no tengas que hacerlo.",
+      "description": "Clasifica lo que llegó durante la noche en cuatro etiquetas y redacta respuestas para lo que las necesita. Nunca envía.",
+      "cron": "0 8 * * 1-5",
+      "source": "github:humbertovillanueva/garu/agents/bea/Garufile.es.yaml",
+      "readme": "https://github.com/humbertovillanueva/garu/blob/main/agents/bea/README.md",
+      "needs": [
+        "GOOGLE_CLIENT_ID",
+        "GOOGLE_CLIENT_SECRET"
+      ],
+      "signIn": [
+        "gmail"
+      ]
+    },
+    {
+      "name": "nook",
+      "kind": "whale",
+      "tagline": "El mismo lector, corriendo en casa con tu propio modelo.",
+      "description": "Resume las notas de ./workspace en SUMMARY.md.",
+      "cron": null,
+      "source": "github:humbertovillanueva/garu/examples/nook/Garufile.es.yaml",
+      "readme": "https://github.com/humbertovillanueva/garu/blob/main/examples/nook/README.md",
+      "needs": [],
+      "signIn": []
+    },
+    {
+      "name": "nudge",
+      "kind": "rabbit",
+      "tagline": "Mantiene viva la racha.",
+      "description": "Cada noche a las nueve, y otra vez a las once, revisa en GitHub si hoy hubo un commit tuyo y avisa si no lo hay.",
+      "cron": "0 21 * * *",
+      "source": "github:humbertovillanueva/garu/agents/nudge/Garufile.es.yaml",
+      "readme": "https://github.com/humbertovillanueva/garu/blob/main/agents/nudge/README.md",
+      "needs": [
+        "BRIEF_WEBHOOK_URL"
+      ],
+      "signIn": []
+    },
+    {
+      "name": "pip",
+      "kind": "cat",
+      "tagline": "Lee tus notas y te cuenta qué hay en ellas.",
+      "description": "Resume las notas de ./workspace en SUMMARY.md.",
+      "cron": null,
+      "source": "github:humbertovillanueva/garu/examples/pip/Garufile.es.yaml",
+      "readme": "https://github.com/humbertovillanueva/garu/blob/main/examples/pip/README.md",
+      "needs": [],
+      "signIn": []
+    },
+    {
+      "name": "rook",
+      "kind": "owl",
+      "tagline": "Vigila el repositorio para que tú no tengas que hacerlo.",
+      "description": "Cada lunes por la mañana, revisa el repositorio de Garu en busca de estrellas e issues nuevos.",
+      "cron": "0 8 * * 1",
+      "source": "github:humbertovillanueva/garu/agents/rook/Garufile.es.yaml",
+      "readme": "https://github.com/humbertovillanueva/garu/blob/main/agents/rook/README.md",
+      "needs": [
+        "GITHUB_TOKEN",
+        "REPO_WATCH_WEBHOOK_URL"
+      ],
+      "signIn": []
+    },
+    {
+      "name": "tick",
+      "kind": "turtle",
+      "tagline": "Lenta, constante, nunca se salta un turno.",
+      "description": "Agrega una línea de estado a tick.log según un horario.",
+      "cron": "0 */6 * * *",
+      "source": "github:humbertovillanueva/garu/examples/tick/Garufile.es.yaml",
+      "readme": "https://github.com/humbertovillanueva/garu/blob/main/examples/tick/README.md",
+      "needs": [],
+      "signIn": []
+    },
+    {
+      "name": "tomay",
+      "kind": "fox",
+      "tagline": "Recoge la mañana y te la trae.",
+      "description": "Lee la agenda de hoy y escribe una nota de preparación para cada reunión, a partir de tu correo reciente con quienes asisten.",
+      "cron": "0 7 * * 1-5",
+      "source": "github:humbertovillanueva/garu/agents/tomay/Garufile.es.yaml",
+      "readme": "https://github.com/humbertovillanueva/garu/blob/main/agents/tomay/README.md",
+      "needs": [
+        "GOOGLE_CLIENT_ID",
+        "GOOGLE_CLIENT_SECRET"
+      ],
+      "signIn": [
+        "calendar",
+        "gmail"
+      ]
+    },
+    {
+      "name": "vault",
+      "kind": "raccoon",
+      "tagline": "Trabaja dentro de una caja sellada.",
+      "description": "Resume las notas de ./workspace en SUMMARY.md.",
+      "cron": null,
+      "source": "github:humbertovillanueva/garu/examples/vault/Garufile.es.yaml",
+      "readme": "https://github.com/humbertovillanueva/garu/blob/main/examples/vault/README.md",
+      "needs": [],
+      "signIn": []
+    }
+  ]
+}
