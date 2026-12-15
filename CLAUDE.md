@@ -50,7 +50,7 @@ docs/video/remotion the launch video's source (Remotion 4, React); see "Launch v
 
 ```
 npm install && npm run build          # all workspaces
-npm run typecheck && npm test         # tsc -b, vitest (421 tests, one of them over the built CLI); run before every commit
+npm run typecheck && npm test         # tsc -b, vitest (435 tests, one of them over the built CLI); run before every commit
 npx svelte-check --workspace packages/ui
 npm run garu -- <cmd>                 # the CLI from the repo (no global install yet)
 npm run garu -- service install|status|logs|restart|uninstall   # Garu as a login service (launchd)
@@ -196,7 +196,9 @@ temp path hidden); `scripts/play-shots.mjs` makes the Play and App Store cards f
   github:owner/repo[@branch]/path, a GitHub page address, or a file) shows what the file runs here, what it may do and what it needs,
   asks, then writes agents/<name>/ (a name discovery already knows is refused). The catalog (`cli/src/catalog.ts`): `garu catalog
   docs/agents.json --repo humbertovillanueva/garu` writes Garu's own (served at garuagents.com/agents.json; a test keeps the file
-  equal), `--from` on install picks another, `GARU_CATALOG_URL` points the control room at another. "New agent" offers it under
+  equal), `--lang es` writes `docs/agents.es.json` from the `.es.yaml` editions (the page asks
+  for it with `?lang=es`, the terminal under `GARU_LANG=es`), `--from` on install picks another, `GARU_CATALOG_URL` points the
+  control room at one. "New agent" offers it under
   "Or bring one that exists" (`GET /api/catalog` cached an hour; `POST /api/install {source}` looks, `{confirm: true}` writes;
   names and URLs only, never a file).
 - Search: `GET /api/runs?q=` looks in summaries, the asks' text and the last 30 days of what the agents read and wrote
@@ -257,7 +259,7 @@ temp path hidden); `scripts/play-shots.mjs` makes the Play and App Store cards f
 - Commit messages: a short title, then a plain paragraph on what changed and why. Written as
   Humberto would write them; match the style in `git log` (e.g. "review card: … ; …").
 
-## Status (2026-11-26)
+## Status (2026-12-15)
 
 Built and running: kernel, CLI, control room (with everything an owner does from the page: a new agent, its job,
 its rules and a call to try, retire, backups, the month's budget, sign in again), Android app (debug and the
@@ -281,7 +283,7 @@ production"). Also due, by 2027-02-01: declare non-trader status in the Play Con
 About you); the app earns nothing. The upload key is `~/garu-upload.jks` (`docs/android.md`). After
 approval: promote to production, then the launch posts in `docs/launch/` (drafts; "A Policy Kernel, Not a
 Prompt" is already on dev.to; the LinkedIn post can go before the app, it's in `docs/launch/linkedin.md`). Roadmap after that: push notifications
-via a relay, hosted Garu, `garu install` registry, iPhone on a real device and TestFlight, two-way Slack.
+via a relay, hosted Garu, a registry anyone can publish to (`garu install <name>` reads Garu's own catalog since 2026-12-07), iPhone on a real device and TestFlight, two-way Slack.
 
 Weekly chore: the Google OAuth app stays in Testing (`docs/google.md` says why), so the three Google
 sign-ins (Tomay's calendar and Gmail, Bea's Gmail) die every seven days; the home screen warns from
