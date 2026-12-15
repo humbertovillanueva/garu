@@ -2,6 +2,26 @@
 
 Every change to Garu, by day, newest first: each line is one commit's title, as the history has it. Written by `node scripts/changelog.mjs`.
 
+## 2026-12-15
+
+- project notes: status as of today
+
+## 2026-12-14
+
+- readme: the catalog in Spanish
+
+## 2026-12-13
+
+- catalog: in Spanish, and what is already here
+
+## 2026-12-12
+
+- help: sharing an agent, and the / key
+
+## 2026-12-11
+
+- runs: / puts the cursor in the search
+
 ## 2026-12-07
 
 - changelog: npm run changelog, and today
@@ -16,6 +36,7 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - docs: install by name, and the search
 - site: the Garufile reference and the changelog in the footer
 - changelog: today
+- changelog: the scripts README
 
 ## 2026-12-06
 
