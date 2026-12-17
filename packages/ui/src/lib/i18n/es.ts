@@ -766,6 +766,7 @@ export const es: Record<string, string> = {
   "Resumed": "Retomada",
   "Why it did that": "Por qué hizo eso",
   "With today's rules": "Con las reglas de hoy",
+  "After you change the rules, open an old run: \"With today's rules\" says which of its calls would now go through, ask or be blocked, and under which rule. Nothing runs.": "Después de cambiar las reglas, abre una ejecución vieja: \"Con las reglas de hoy\" dice cuáles de sus llamadas ahora pasarían, preguntarían o serían bloqueadas, y bajo qué regla. Nada se ejecuta.",
   "went through": "pasó",
   "asked you": "te preguntó",
   "was blocked": "fue bloqueada",

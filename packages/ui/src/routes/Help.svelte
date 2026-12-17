@@ -25,6 +25,7 @@
     { title: t("Approvals that learn"), body: [
       t("Approve for 24h creates a grant: this agent, this tool, and when the call names a file or an address, only that one, until tomorrow. The card says what it would cover. Grants are listed in the inbox and can be revoked."),
       t("Approve the same thing three times and Garu proposes the exact rule, scoped to what you approved. Add it to the agent's file in one tap, or dismiss it."),
+      t("After you change the rules, open an old run: \"With today's rules\" says which of its calls would now go through, ask or be blocked, and under which rule. Nothing runs."),
     ] },
     { title: t("Pairing and security"), body: [
       t("The phone talks to Garu over Tailscale, a private network between your own devices. Nothing is opened to the internet."),
