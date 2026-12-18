@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { parseGarufile, type Envelope } from "@garu/kernel";
 import { setLocale } from "./i18n.js";
-import { replayLines } from "./replay.js";
+import { acrossLine, replayAcross, replayLines } from "./replay.js";
 
 const ev = (event: Envelope["event"]): Envelope => ({ seq: 0, ts: "2026-12-14T15:00:00.000Z", runId: "r", agent: "bea", event });
 const req = (id: string, tool: string, args: Record<string, unknown> = {}): Envelope => ev({ type: "tool.request", callId: id, request: { server: "gmail", tool, args } });
@@ -20,6 +20,16 @@ describe("garu replay", () => {
     expect(replayLines(log, [])[1]).toContain("no rule matches");
     expect(replayLines([], [])).toEqual(["This run made no calls, so there is nothing to compare."]);
   });
+  it("sums up every run of an agent for --all", () => {
+    const open = rules(`  - tool: "gmail.*"\n    action: allow\n`);
+    const a = replayAcross([{ runId: "r1", events: log }, { runId: "r2", events: log.slice(0, 2) }, { runId: "r3", events: [] }], open);
+    expect(a).toMatchObject({ runs: 3, calls: 3 });
+    expect(a.changed.map((c) => c.runId)).toEqual(["r1"]);
+    expect(acrossLine(a)).toBe("Across 3 runs and 3 calls, 1 would go another way with today's rules.");
+    expect(acrossLine(replayAcross([{ runId: "r2", events: log.slice(0, 2) }], open))).toBe("Across 1 runs and 1 calls, today's rules would do the same with every one.");
+    expect(acrossLine(replayAcross([{ runId: "r3", events: [] }], open))).toBe("No calls in 1 runs, so there is nothing to compare.");
+  });
+
   it("speaks Spanish", () => {
     setLocale("es");
     expect(replayLines(log, rules(`  - tool: "gmail.*"\n    action: allow\n`))[0]).toBe("De 2 llamadas, 1 iría de otra manera con las reglas de hoy:");

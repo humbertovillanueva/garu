@@ -76,7 +76,7 @@ import { KINDS, SCHEDULES, cronFor, fetchServerPath, isFreeModel, renderGarufile
 import { policyLines } from "./words.js";
 import { describeForInstall, fetchSource, installGarufile, resolveSource } from "./install.js";
 import { catalogLines, catalogOf, catalogUrlFor, fetchCatalog } from "./catalog.js";
-import { replayLines } from "./replay.js";
+import { acrossLine, replayAcross, replayLines } from "./replay.js";
 import { garufileMarkdown } from "./garufile-doc.js";
 import { agentReadme } from "./share.js";
 import { launchdLabel, launchdPlist, launchdPlistPath, logPath, serviceEnv, servicePath, serviceName, systemdUnit, systemdUnitPath } from "./service.js";
@@ -704,13 +704,24 @@ program
   .argument("<agent>", t("agent name"))
   .argument("[run]", t("run id (omit for the latest)"))
   .option("--log-root <dir>", t("where run logs live"), DEFAULT_LOG_ROOT)
+  .option("--all", t("every run of the agent: the ones that would change, and the totals"))
   .description(t("A past run through today's rules: which of its calls would go another way now, and under which rule"))
-  .action((agent: string, run: string | undefined, opts: { logRoot: string }) => {
+  .action((agent: string, run: string | undefined, opts: { logRoot: string; all?: boolean }) => {
     const a = discoverGarufiles(process.cwd()).agents.find((x) => x.garufile.name === agent);
     if (!a) fail(t("no agent called \"{agent}\" under this folder", { agent }));
     const dir = join(opts.logRoot, agent);
     if (!existsSync(dir)) fail(t("no runs for agent \"{agent}\"", { agent }));
     const runs = readdirSync(dir).filter((f) => f.endsWith(".jsonl")).sort();
+    if (opts.all) {
+      const logs = runs.map((f) => ({ runId: f.replace(/\.jsonl$/, ""), events: readRun(join(dir, f)) }));
+      const across = replayAcross(logs, a.garufile.policy);
+      for (const c of across.changed) {
+        stdout.write(`${agent} · ${c.runId}\n`);
+        for (const line of replayLines(logs.find((l) => l.runId === c.runId)!.events, a.garufile.policy).slice(1)) stdout.write(`  ${line}\n`);
+      }
+      stdout.write(`${acrossLine(across)}\n`);
+      return;
+    }
     const pick = run ? `${run}.jsonl` : runs.at(-1);
     if (!pick || !existsSync(join(dir, pick))) fail(t("no run {run} for agent \"{agent}\"", { run: run ?? "", agent }));
     stdout.write(`${agent} · ${pick.replace(/\.jsonl$/, "")}\n`);
