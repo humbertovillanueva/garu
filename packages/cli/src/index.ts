@@ -76,6 +76,7 @@ import { KINDS, SCHEDULES, cronFor, fetchServerPath, isFreeModel, renderGarufile
 import { policyLines } from "./words.js";
 import { describeForInstall, fetchSource, installGarufile, resolveSource } from "./install.js";
 import { catalogLines, catalogOf, catalogUrlFor, fetchCatalog } from "./catalog.js";
+import { replayLines } from "./replay.js";
 import { garufileMarkdown } from "./garufile-doc.js";
 import { agentReadme } from "./share.js";
 import { launchdLabel, launchdPlist, launchdPlistPath, logPath, serviceEnv, servicePath, serviceName, systemdUnit, systemdUnitPath } from "./service.js";
@@ -696,6 +697,24 @@ program
     if (!pick || !existsSync(join(dir, pick))) fail(t("no run {run} for agent \"{agent}\"", { run: run ?? "", agent }));
     stdout.write(`${agent} · ${pick.replace(/\.jsonl$/, "")}\n`);
     for (const line of whyLines(readRun(join(dir, pick)))) stdout.write(`  · ${line}\n`);
+  });
+
+program
+  .command("replay")
+  .argument("<agent>", t("agent name"))
+  .argument("[run]", t("run id (omit for the latest)"))
+  .option("--log-root <dir>", t("where run logs live"), DEFAULT_LOG_ROOT)
+  .description(t("A past run through today's rules: which of its calls would go another way now, and under which rule"))
+  .action((agent: string, run: string | undefined, opts: { logRoot: string }) => {
+    const a = discoverGarufiles(process.cwd()).agents.find((x) => x.garufile.name === agent);
+    if (!a) fail(t("no agent called \"{agent}\" under this folder", { agent }));
+    const dir = join(opts.logRoot, agent);
+    if (!existsSync(dir)) fail(t("no runs for agent \"{agent}\"", { agent }));
+    const runs = readdirSync(dir).filter((f) => f.endsWith(".jsonl")).sort();
+    const pick = run ? `${run}.jsonl` : runs.at(-1);
+    if (!pick || !existsSync(join(dir, pick))) fail(t("no run {run} for agent \"{agent}\"", { run: run ?? "", agent }));
+    stdout.write(`${agent} · ${pick.replace(/\.jsonl$/, "")}\n`);
+    for (const line of replayLines(readRun(join(dir, pick)), a.garufile.policy)) stdout.write(`  ${line}\n`);
   });
 
 program
