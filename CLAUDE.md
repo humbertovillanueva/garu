@@ -50,7 +50,7 @@ docs/video/remotion the launch video's source (Remotion 4, React); see "Launch v
 
 ```
 npm install && npm run build          # all workspaces
-npm run typecheck && npm test         # tsc -b, vitest (446 tests, one of them over the built CLI); run before every commit
+npm run typecheck && npm test         # tsc -b, vitest (448 tests, one of them over the built CLI); run before every commit
 npx svelte-check --workspace packages/ui
 npm run garu -- <cmd>                 # the CLI from the repo (no global install yet)
 npm run garu -- service install|status|logs|restart|uninstall   # Garu as a login service (launchd)
@@ -201,7 +201,9 @@ temp path hidden); `scripts/play-shots.mjs` makes the Play and App Store cards f
   control room at one. "New agent" offers it under
   "Or bring one that exists" (`GET /api/catalog` cached an hour; `POST /api/install {source}` looks, `{confirm: true}` writes;
   names and URLs only, never a file). An installed file carries `# installed from: <address> · <day>` under the schema line;
-  `garu install --update [name]` refetches, compares without the stamp (`planUpdate`), asks, rewrites.
+  `garu install --update [name]` refetches, compares without the stamp (`planUpdate`), asks, rewrites. `garu new`'s first question
+  (`offerCatalog`, skipped when the catalog can't be read in 4 s) offers the catalog's agents. The site's "The agents" section
+  (`docs/index.html`, `#agents`) renders `agents.json` (`agents.es.json` on the Spanish page) as cards with the install line.
 - Replay (`kernel/src/replay.ts`): `replayRun(events, rules)` decides a past run's calls again with the rules as they stand and lists
   the ones that change (`was` → `now`, with the rule); `garu replay <agent> [run]` (`cli/src/replay.ts`, `replayLines`) and the run
   page's "With today's rules" panel (`GET /api/runs/<agent>/<run>/replay`, asked once the run is over) say it in the same sentences.
@@ -262,7 +264,8 @@ temp path hidden); `scripts/play-shots.mjs` makes the Play and App Store cards f
 - Builds and the page: `vite.config.ts` writes the build stamp into `index.html` (`<meta name="garu-build">`),
   the live stream's hello carries the stamp of the page the server serves, and a browser page with another
   stamp reloads itself (`api.svelte.ts`). The service worker is network-first and hands out the last good
-  copy while the server restarts, which is how a page could go stale; it also drops earlier builds' assets.
+  copy while the server restarts, which is how a page could go stale; it also drops earlier builds' assets, and retries a fetch
+  a few times (`fetchPatiently`) so a script asked for during the restart does not fail.
   The app ships its own page and never reloads over it.
 - Commit messages: a short title, then a plain paragraph on what changed and why. Written as
   Humberto would write them; match the style in `git log` (e.g. "review card: … ; …").
