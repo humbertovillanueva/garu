@@ -2,9 +2,26 @@
 
 Every change to Garu, by day, newest first: each line is one commit's title, as the history has it. Written by `node scripts/changelog.mjs`.
 
+## 2026-12-21
+
+- docs: garu replay and the run page's panel
+
+## 2026-12-20
+
+- run page: with today's rules
+
+## 2026-12-19
+
+- garu replay: a past run through today's rules
+
+## 2026-12-18
+
+- kernel: a past run through today's rules
+
 ## 2026-12-15
 
 - project notes: status as of today
+- changelog: today
 
 ## 2026-12-14
 
