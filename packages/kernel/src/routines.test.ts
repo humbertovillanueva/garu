@@ -95,9 +95,10 @@ describe("the ticker", () => {
   it("fires what is due once, waits on a busy agent, skips an agent that is gone, and keeps the run id", async () => {
     const store = new RoutineStore(join(mkdtempSync(join(tmpdir(), "garu-routines-")), "routines"));
     const made = at("2026-12-21T06:00:00Z");
+    // Made a second apart, so the list (and the events below) come in this order on every machine.
     const once = store.add({ agent: "rook", message: "Check the repo.", at: "2026-12-21T07:00:00Z" }, made);
-    const hourly = store.add({ agent: "tomay", message: "Hourly.", cron: "0 * * * *" }, made);
-    const gone = store.add({ agent: "nobody", message: "x", at: "2026-12-21T07:00:00Z" }, at("2026-12-21T06:00:01Z"));
+    const hourly = store.add({ agent: "tomay", message: "Hourly.", cron: "0 * * * *" }, at("2026-12-21T06:00:01Z"));
+    const gone = store.add({ agent: "nobody", message: "x", at: "2026-12-21T07:00:00Z" }, at("2026-12-21T06:00:02Z"));
     const events: RoutineEvent[] = [];
     const runs: { agent: string; input: string; dueAt?: Date }[] = [];
     let busy = new Set<string>();
