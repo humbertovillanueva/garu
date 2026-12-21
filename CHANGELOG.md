@@ -6,6 +6,13 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 
 - docs: garu replay and the run page's panel
 - changelog: today
+- changelog: today
+- mcp-fetch: an ntfy topic gets plain text
+- nudge: on the phone too
+- rules editor: try on past runs before saving
+- install: the file remembers where it came from, and --update brings the newer one
+- app: build 7
+- docs: install --update, the editor's try, Nudge on the phone, build 7
 
 ## 2026-12-20
 
