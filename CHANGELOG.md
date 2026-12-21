@@ -13,6 +13,12 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - install: the file remembers where it came from, and --update brings the newer one
 - app: build 7
 - docs: install --update, the editor's try, Nudge on the phone, build 7
+- changelog: today
+- site: the agents
+- service worker: wait out a restart
+- garu new: or one of Garu's agents
+- readme: the screenshots retaken
+- docs: garu new's first question, the site's agents, the worker
 
 ## 2026-12-20
 
