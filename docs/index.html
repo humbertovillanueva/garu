@@ -93,6 +93,8 @@
   .card h3 { margin: 10px 0 6px; font-size: 16.5px; font-weight: 600; letter-spacing: -.01em; }
   .card p { margin: 0; color: var(--fg-2); font-size: 14.5px; }
   .card .tag { font-family: var(--mono); font-size: 11.5px; color: var(--mute); }
+  .agents .card .line { font-style: italic; margin-bottom: 6px; }
+  .agents .card .install { display: block; margin-top: 12px; font-family: var(--mono); font-size: 12px; color: var(--mute); word-break: break-all; }
   .card .tag.allow { color: var(--ok); } .card .tag.ask { color: var(--accent); } .card .tag.block { color: var(--bad); }
 
   /* two-up */
@@ -144,6 +146,7 @@
     <div class="links">
       <a href="#how">How it works</a>
       <a href="#garufile">Garufile</a>
+      <a href="#agents">Agents</a>
       <a href="#phone">Phone</a>
       <a class="docs" href="https://github.com/humbertovillanueva/garu#readme">Docs</a>
       <a class="lang" href="/es" lang="es">Español</a>
@@ -328,6 +331,13 @@
   </div>
 </section>
 
+<section id="agents" class="wrap">
+  <div class="eyebrow">The agents</div>
+  <h2>Nine to start from. Bring one by name.</h2>
+  <p class="sub">Every agent in the repo, read from <a href="/agents.json">agents.json</a>. One line installs it: Garu shows what it would run on your computer and what it may do, then asks. In the control room, New agent offers the same list.</p>
+  <div class="grid agents" id="agent-cards" data-catalog="/agents.json" data-when="on a schedule" data-told="when told" data-install="install"><noscript>The list is <a href="/agents.json">agents.json</a>.</noscript></div>
+</section>
+
 <section id="phone" class="wrap">
   <div class="phone">
     <div>
@@ -376,6 +386,19 @@ npm run garu -- log pip                                   <span class="c"># repl
     <span class="right">Built by <a href="https://humbertovillanueva.dev">Humberto Villanueva</a></span>
   </div>
 </footer>
+<script>
+(async () => {
+  const box = document.getElementById("agent-cards");
+  if (!box) return;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  try {
+    const res = await fetch(box.dataset.catalog);
+    if (!res.ok) return;
+    const { agents } = await res.json();
+    box.innerHTML = agents.map((a) => `<div class="card"><span class="tag">${esc(a.kind || "")}${a.kind ? " · " : ""}${esc(a.cron ? box.dataset.when : box.dataset.told)}</span><h3>${esc(a.name)}</h3>${a.tagline ? `<p class="line">${esc(a.tagline)}</p>` : ""}<p>${esc(a.description)}</p><code class="install">npm run garu -- install ${esc(a.name)}</code></div>`).join("");
+  } catch { /* the noscript line stays */ }
+})();
+</script>
 
 </body>
 </html>
