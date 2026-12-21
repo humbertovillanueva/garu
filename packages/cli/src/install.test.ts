@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseGarufile } from "@garu/kernel";
-import { describeForInstall, fetchSource, installGarufile, lookUp, resolveSource } from "./install.js";
+import { describeForInstall, fetchSource, installGarufile, installedAgents, installedFrom, lookUp, planUpdate, resolveSource, stampInstalled } from "./install.js";
 
 const FILE = `name: pond
 description: Watches the pond.
@@ -120,5 +120,37 @@ describe("a name from the catalog", () => {
     await expect(fetchSource(resolveSource("lake", "https://example.com/agents.json"), fakeFetch)).rejects.toThrow(/no agent called "lake"/);
     await expect(fetchSource(resolveSource("pond", "https://example.com/nothing.json"), fakeFetch)).rejects.toThrow(/HTTP 404/);
     await expect(fetchSource(resolveSource("home", "https://example.com/agents.json"), fakeFetch)).rejects.toThrow(/does not point at a URL/);
+  });
+});
+
+describe("where an agent came from", () => {
+  it("is stamped under the schema line, read back, and replaced on a second stamp", () => {
+    const schema = "# yaml-language-server: $schema=https://garuagents.com/garufile.schema.json\n";
+    const stamped = stampInstalled(schema + FILE, "github:someone/agents/pond/Garufile.yaml", "2026-12-21");
+    expect(stamped.split("\n")[1]).toBe("# installed from: github:someone/agents/pond/Garufile.yaml · 2026-12-21");
+    expect(installedFrom(stamped)).toEqual({ source: "github:someone/agents/pond/Garufile.yaml", day: "2026-12-21" });
+    expect(installedFrom(FILE)).toBeNull();
+    const again = stampInstalled(stamped, "https://example.com/pond.yaml", "2026-12-22");
+    expect(again.match(/^# installed from:/gm)).toHaveLength(1);
+    expect(installedFrom(again)).toEqual({ source: "https://example.com/pond.yaml", day: "2026-12-22" });
+    // Without a schema line it goes first.
+    expect(stampInstalled(FILE, "s", "2026-12-21").startsWith("# installed from: s · 2026-12-21\nname: pond")).toBe(true);
+  });
+
+  it("installGarufile writes the stamp with from, and installedAgents finds the stamped ones", () => {
+    const root = mkdtempSync(join(tmpdir(), "garu-install-"));
+    installGarufile(FILE, root, { from: "github:someone/agents/pond/Garufile.yaml" });
+    installGarufile(FILE.replace("name: pond", "name: lake"), root);
+    expect(installedFrom(readFileSync(join(root, "agents", "pond", "Garufile.yaml"), "utf8"))?.source).toBe("github:someone/agents/pond/Garufile.yaml");
+    expect(installedAgents(root).map((a) => [a.name, a.source])).toEqual([["pond", "github:someone/agents/pond/Garufile.yaml"]]);
+  });
+
+  it("planUpdate ignores the stamp and counts the lines that change", () => {
+    const local = stampInstalled(FILE, "s", "2026-12-01");
+    expect(planUpdate(local, FILE)).toEqual({ same: true, added: 0, removed: 0 });
+    const p = planUpdate(local, FILE.replace("description: Watches the pond.", "description: Watches the pond, twice a day.\nmaxTurns: 3"));
+    expect(p.same).toBe(false);
+    expect(p.added).toBe(2);
+    expect(p.removed).toBe(1);
   });
 });

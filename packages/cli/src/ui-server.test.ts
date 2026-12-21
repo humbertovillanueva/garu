@@ -802,7 +802,9 @@ describe("bringing a shared agent from the page", () => {
     const r = await post("/api/install", { source: "pond", confirm: true });
     expect(r.status).toBe(201);
     expect(await r.json()).toMatchObject({ name: "pond", file: join("agents", "pond", "Garufile.yaml"), cron: "0 7 * * *" });
-    expect(readFileSync(join(root, "agents", "pond", "Garufile.yaml"), "utf8")).toContain("name: pond");
+    const written = readFileSync(join(root, "agents", "pond", "Garufile.yaml"), "utf8");
+    expect(written).toContain("name: pond");
+    expect(written).toMatch(/^# installed from: https:\/\/example\.com\/pond\/Garufile\.yaml · \d{4}-\d{2}-\d{2}$/m); // the entry's address, for --update
     expect((await post("/api/install", { source: "pond", confirm: true })).status).toBe(409);
     expect(((await (await post("/api/install", { source: "pond" })).json()) as { taken: boolean }).taken).toBe(true);
     expect(logLines.some((l) => l.includes("pond: installed from the page"))).toBe(true);

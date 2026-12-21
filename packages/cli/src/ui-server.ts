@@ -88,7 +88,7 @@ import { gatherFacts } from "./doctor-facts.js";
 import { desktopNotify, desktopNotifyEnabled } from "./desktop.js";
 import { KINDS, SCHEDULES, cronFor, fetchServerPath, isFreeModel, renderGarufile, suggestModel, type Kind, type Schedule, type ScaffoldAnswers } from "./scaffold.js";
 import { CATALOG_URL, catalogUrlFor, fetchCatalog, type Catalog } from "./catalog.js";
-import { describeForInstall, fetchSource, installGarufile, resolveSource } from "./install.js";
+import { describeForInstall, fetchSource, installGarufile, lookUp, resolveSource } from "./install.js";
 import { replayAcross } from "./replay.js";
 
 /** How long the catalog "New agent" shows is kept before it is fetched again. */
@@ -729,7 +729,11 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         try { src = resolveSource(source, opts.catalogUrl ?? catalogUrlFor(typeof b.lang === "string" ? b.lang : locale())); } catch (e) { return json(res, { error: (e as Error).message }, 400); }
         if (src.kind === "file") return json(res, { error: t("The page takes a name or an address; a file on this computer goes through garu install in the terminal.") }, 400);
         let text: string;
-        try { text = await fetchSource(src, opts.fetchFn); } catch (e) { return json(res, { error: (e as Error).message }, 400); }
+        let from: string;
+        try {
+          if (src.kind === "catalog") { const found = await lookUp(src, opts.fetchFn); from = found.entry.source; text = await fetchSource(found.source, opts.fetchFn); }
+          else { from = source; text = await fetchSource(src, opts.fetchFn); }
+        } catch (e) { return json(res, { error: (e as Error).message }, 400); }
         let g;
         try { g = parseGarufile(text, source); } catch (e) { return json(res, { error: t("that is not a Garufile Garu accepts: {reason}", { reason: (e as Error).message }) }, 400); }
         const rename = typeof b.name === "string" && b.name.trim() ? b.name.trim().toLowerCase() : undefined;
@@ -738,7 +742,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         if (b.confirm !== true) return json(res, { name, description: g.description, lines: describeForInstall(g, process.env), taken, source });
         if (taken) return json(res, { error: t("There is already an agent called {name}.", { name }) }, 409);
         let r;
-        try { r = installGarufile(text, opts.root, rename ? { name: rename } : {}); } catch (e) { return json(res, { error: (e as Error).message }, 400); }
+        try { r = installGarufile(text, opts.root, { from, ...(rename ? { name: rename } : {}) }); } catch (e) { return json(res, { error: (e as Error).message }, 400); }
         const fresh = discover().agents.find((x) => x.garufile.name === r.garufile.name);
         const cron = r.garufile.triggers.find((tr) => tr.cron)?.cron ?? null;
         if (fresh && cron && scheduler) scheduler.reschedule(fresh);

@@ -372,6 +372,13 @@ export const es: Record<string, string> = {
   "the catalog a name is looked up in (Garu's own, in your language)": "el catálogo donde se busca un nombre (el de Garu, en tu idioma)",
   "es: the Garufile.es.yaml editions, where there is one": "es: las ediciones Garufile.es.yaml, donde las hay",
   "already here": "ya está aquí",
+  "bring the newer file for every agent installed from somewhere (or the one named), after showing what changes": "traer el archivo más nuevo de cada agente instalado desde algún lugar (o del nombrado), después de mostrar qué cambia",
+  "{name} was not installed from anywhere Garu knows; install it with a source first.": "{name} no se instaló desde ningún lugar que Garu conozca; instálalo primero con un origen.",
+  "No agent here says where it was installed from.": "Ningún agente aquí dice desde dónde se instaló.",
+  "{name} is up to date ({source})": "{name} está al día ({source})",
+  "{name}: {added} line(s) added, {removed} removed since {day}": "{name}: {added} línea(s) añadidas, {removed} quitadas desde {day}",
+  "Replace {file} with it? Your edits to the file are lost.": "¿Reemplazar {file} con él? Tus cambios al archivo se pierden.",
+  "Left as it was.": "Se dejó como estaba.",
   // ---- garu replay
   "A past run through today's rules: which of its calls would go another way now, and under which rule": "Una ejecución pasada con las reglas de hoy: cuáles de sus llamadas irían de otra manera ahora, y bajo qué regla",
   "went through": "pasó",

@@ -5,7 +5,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { discoverGarufiles, isRemoteServer, lintPolicy, missingEnv, parseGarufile, type Garufile } from "@garu/kernel";
+import { diffStats, discoverGarufiles, isRemoteServer, lineDiff, lintPolicy, missingEnv, parseGarufile, type Garufile } from "@garu/kernel";
 import { CATALOG_URL, fetchCatalog, type CatalogEntry } from "./catalog.js";
 import { t } from "./i18n.js";
 import { policyLines } from "./words.js";
@@ -81,10 +81,54 @@ export function describeForInstall(g: Garufile, env: NodeJS.ProcessEnv): string[
   return out;
 }
 
-/** Write it under agents/<name>/Garufile.yaml; an existing agent of that name, wherever its file is, is left alone unless `force`. */
-export function installGarufile(text: string, root: string, opts: { name?: string; force?: boolean } = {}): { file: string; garufile: Garufile } {
+/** The line an installed Garufile carries under its first one: where it came from and when, so `--update` knows where to look. */
+const INSTALLED_FROM = /^# installed from: (\S+)(?: · (\d{4}-\d{2}-\d{2}))?[ \t]*$/m;
+/** The same line with its line break, for taking it out. */
+const INSTALLED_LINE = /^# installed from: [^\n]*\n?/m;
+
+/** Where a Garufile was installed from, and the day, when it says so. */
+export function installedFrom(text: string): { source: string; day: string | null } | null {
+  const m = INSTALLED_FROM.exec(text);
+  return m ? { source: m[1]!, day: m[2] ?? null } : null;
+}
+
+/** The text with its "installed from" line set (after the schema line when there is one, else first). */
+export function stampInstalled(text: string, source: string, day = new Date().toISOString().slice(0, 10)): string {
+  const line = `# installed from: ${source} · ${day}`;
+  const without = text.replace(INSTALLED_LINE, "");
+  const lines = without.split("\n");
+  const at = lines[0]?.startsWith("# yaml-language-server:") ? 1 : 0;
+  lines.splice(at, 0, line);
+  return lines.join("\n");
+}
+
+/** The agents under the root that were installed from somewhere, with where. */
+export function installedAgents(root: string): { name: string; path: string; source: string; day: string | null }[] {
+  const out: { name: string; path: string; source: string; day: string | null }[] = [];
+  for (const a of discoverGarufiles(root).agents) {
+    const from = installedFrom(readFileSync(a.path, "utf8"));
+    if (from) out.push({ name: a.garufile.name, path: a.path, ...from });
+  }
+  return out;
+}
+
+/** What an update would change: the two texts compared without their "installed from" lines. */
+export function planUpdate(local: string, remote: string): { same: boolean; added: number; removed: number } {
+  const strip = (t: string) => t.replace(INSTALLED_LINE, "").trim();
+  const a = strip(local);
+  const b = strip(remote);
+  if (a === b) return { same: true, added: 0, removed: 0 };
+  const st = diffStats(lineDiff(a, b));
+  return { same: false, added: st.added, removed: st.removed };
+}
+
+/**
+ * Write it under agents/<name>/Garufile.yaml; an existing agent of that name, wherever its file is, is left alone unless
+ * `force`. With `from`, the file carries where it came from, so `garu install --update` can bring a newer one.
+ */
+export function installGarufile(text: string, root: string, opts: { name?: string; force?: boolean; from?: string } = {}): { file: string; garufile: Garufile } {
   const parsed = parseGarufile(text, opts.name ? `${opts.name}/Garufile.yaml` : "Garufile.yaml");
-  let out = text;
+  let out = opts.from ? stampInstalled(text, opts.from) : text;
   if (opts.name && opts.name !== parsed.name) {
     if (!/^[a-z][a-z0-9-]*$/.test(opts.name)) throw new Error(t("name must be lowercase letters, digits and hyphens, starting with a letter"));
     out = text.replace(/^name:\s*.*$/m, `name: ${opts.name}`);

@@ -74,7 +74,7 @@ import { Reach } from "./ui-reach.js";
 import { VERSION } from "./version.js";
 import { KINDS, SCHEDULES, cronFor, fetchServerPath, isFreeModel, renderGarufile, suggestModel, type Kind, type Schedule, type ScaffoldAnswers } from "./scaffold.js";
 import { policyLines } from "./words.js";
-import { describeForInstall, fetchSource, installGarufile, resolveSource } from "./install.js";
+import { describeForInstall, fetchSource, installGarufile, installedAgents, lookUp, planUpdate, resolveSource } from "./install.js";
 import { catalogLines, catalogOf, catalogUrlFor, fetchCatalog } from "./catalog.js";
 import { acrossLine, replayAcross, replayLines } from "./replay.js";
 import { garufileMarkdown } from "./garufile-doc.js";
@@ -735,9 +735,35 @@ program
   .option("--name <name>", t("install it under another name"))
   .option("--force", t("overwrite an existing agent of that name"))
   .option("-y, --yes", t("don't ask; install it"))
+  .option("--update", t("bring the newer file for every agent installed from somewhere (or the one named), after showing what changes"))
   .description(t("Bring an agent by name, from a URL or a file: see what it runs and what it may do, then it lands under agents/"))
-  .action(async (source: string | undefined, opts: { from: string; name?: string; force?: boolean; yes?: boolean }) => {
+  .action(async (source: string | undefined, opts: { from: string; name?: string; force?: boolean; yes?: boolean; update?: boolean }) => {
     loadDotEnv();
+    if (opts.update) {
+      const all = installedAgents(process.cwd()).filter((a) => !source || a.name === source);
+      if (!all.length) { stdout.write(`${source ? t("{name} was not installed from anywhere Garu knows; install it with a source first.", { name: source }) : t("No agent here says where it was installed from.")}\n`); return; }
+      for (const a of all) {
+        let remote: string;
+        try { remote = await fetchSource(resolveSource(a.source, opts.from)); } catch (e) { stdout.write(`✖ ${a.name}: ${(e as Error).message}\n`); continue; }
+        const local = readFileSync(a.path, "utf8");
+        const plan = planUpdate(local, remote);
+        if (plan.same) { stdout.write(`✔ ${t("{name} is up to date ({source})", { name: a.name, source: a.source })}\n`); continue; }
+        let g;
+        try { g = parseGarufile(remote, a.source); } catch (e) { stdout.write(`✖ ${a.name}: ${t("that is not a Garufile Garu accepts: {reason}", { reason: (e as Error).message })}\n`); continue; }
+        stdout.write(`\n${t("{name}: {added} line(s) added, {removed} removed since {day}", { name: a.name, added: plan.added, removed: plan.removed, day: a.day ?? "?" })}\n`);
+        stdout.write(`${describeForInstall(g, process.env).map((l) => `  ${l}`).join("\n")}\n`);
+        if (!opts.yes) {
+          if (!stdin.isTTY) fail(t("not a terminal; add --yes to install without asking"));
+          const rl = createInterface({ input: stdin, output: stdout });
+          const ans = (await rl.question(`${t("Replace {file} with it? Your edits to the file are lost.", { file: relative(process.cwd(), a.path) })} [y/N] `)).trim().toLowerCase();
+          rl.close();
+          if (!ans.startsWith("y")) { stdout.write(`${t("Left as it was.")}\n`); continue; }
+        }
+        installGarufile(remote, process.cwd(), { name: a.name, force: true, from: a.source });
+        stdout.write(`✔ ${relative(process.cwd(), a.path)}\n`);
+      }
+      return;
+    }
     if (!source) {
       let c;
       try { c = await fetchCatalog(opts.from); } catch (e) { fail((e as Error).message); }
@@ -748,7 +774,13 @@ program
       return;
     }
     let text: string;
-    try { text = await fetchSource(resolveSource(source, opts.from)); } catch (e) { fail((e as Error).message); }
+    // The file remembers where it came from (the catalog entry's own address, not the bare name), for --update.
+    let from: string | undefined;
+    try {
+      const src = resolveSource(source, opts.from);
+      if (src.kind === "catalog") { const found = await lookUp(src); from = found.entry.source; text = await fetchSource(found.source); }
+      else { if (src.kind === "url") from = source; text = await fetchSource(src); }
+    } catch (e) { fail((e as Error).message); }
     let g;
     try { g = parseGarufile(text, source); } catch (e) { fail(t("that is not a Garufile Garu accepts: {reason}", { reason: (e as Error).message })); }
     stdout.write(`\n${describeForInstall(g, process.env).map((l) => `  ${l}`).join("\n")}\n\n`);
@@ -760,7 +792,7 @@ program
       if (!a.startsWith("y")) { stdout.write(`${t("Nothing written.")}\n`); return; }
     }
     let r;
-    try { r = installGarufile(text, process.cwd(), { ...(opts.name ? { name: opts.name } : {}), ...(opts.force ? { force: true } : {}) }); } catch (e) { fail((e as Error).message); }
+    try { r = installGarufile(text, process.cwd(), { ...(opts.name ? { name: opts.name } : {}), ...(opts.force ? { force: true } : {}), ...(from ? { from } : {}) }); } catch (e) { fail((e as Error).message); }
     stdout.write(`✔ ${relative(process.cwd(), r.file)}\n`);
     stdout.write(`  ${t("Edit {file} any time; {command} checks it.", { file: relative(process.cwd(), r.file), command: `npm run garu -- validate ${relative(process.cwd(), r.file)}` })}\n`);
     stdout.write(`  ${t("or open the control room (npm run garu -- ui --up), click {name}, and press Run job.", { name: r.garufile.name })}\n`);
