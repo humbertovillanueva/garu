@@ -19,6 +19,13 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - garu new: or one of Garu's agents
 - readme: the screenshots retaken
 - docs: garu new's first question, the site's agents, the worker
+- changelog: today
+- kernel: routines
+- kernel: the routine ticker
+- control room: routines
+- garu routine: list, add, pause, resume, remove
+- control room: routines on the page and the phone
+- docs: routines
 
 ## 2026-12-20
 
