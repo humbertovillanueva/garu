@@ -15,6 +15,7 @@ export * from "./prune.js";
 export * from "./weekly.js";
 export * from "./why.js";
 export * from "./replay.js";
+export * from "./routines.js";
 export * from "./edit.js";
 export * from "./sandbox.js";
 export * from "./store.js";
