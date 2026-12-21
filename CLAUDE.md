@@ -50,7 +50,7 @@ docs/video/remotion the launch video's source (Remotion 4, React); see "Launch v
 
 ```
 npm install && npm run build          # all workspaces
-npm run typecheck && npm test         # tsc -b, vitest (435 tests, one of them over the built CLI); run before every commit
+npm run typecheck && npm test         # tsc -b, vitest (441 tests, one of them over the built CLI); run before every commit
 npx svelte-check --workspace packages/ui
 npm run garu -- <cmd>                 # the CLI from the repo (no global install yet)
 npm run garu -- service install|status|logs|restart|uninstall   # Garu as a login service (launchd)
@@ -201,6 +201,9 @@ temp path hidden); `scripts/play-shots.mjs` makes the Play and App Store cards f
   control room at one. "New agent" offers it under
   "Or bring one that exists" (`GET /api/catalog` cached an hour; `POST /api/install {source}` looks, `{confirm: true}` writes;
   names and URLs only, never a file).
+- Replay (`kernel/src/replay.ts`): `replayRun(events, rules)` decides a past run's calls again with the rules as they stand and lists
+  the ones that change (`was` → `now`, with the rule); `garu replay <agent> [run]` (`cli/src/replay.ts`, `replayLines`) and the run
+  page's "With today's rules" panel (`GET /api/runs/<agent>/<run>/replay`, asked once the run is over) say it in the same sentences.
 - Search: `GET /api/runs?q=` looks in summaries, the asks' text and the last 30 days of what the agents read and wrote
   (`RunStore.search` over `runText`, `kernel/src/store.ts`; at most 400 logs, texts cached by mtime); a log hit carries `match`,
   a snippet the Runs page shows. ⌘K's last item searches the runs for the word (`#/runs?q=…`; the router carries `route.query`).
