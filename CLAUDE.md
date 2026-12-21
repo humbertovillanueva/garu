@@ -211,6 +211,12 @@ temp path hidden); `scripts/play-shots.mjs` makes the Play and App Store cards f
   written, over `replayAcross` on the last 30 days, 200 logs at most) says how many calls would go another way, twelve examples.
 - mcp-fetch's `post_message` to an ntfy topic (`ntfy.sh`, or `WEBHOOK_KIND=ntfy`) sends plain text with `WEBHOOK_TITLE` / `WEBHOOK_TAGS`,
   so an agent's line lands on the phone; Nudge has a second server, `phone`, on `GARU_NOTIFY_URL` and posts to both.
+- Routines (`kernel/src/routines.ts`): a scheduled message to an agent, one JSON file each under `.garu/routines/` (`RoutineStore`),
+  repeating on a cron or once at a time; `dueRoutines` has a cron's 6 h catch-up, a one-off missed by more is marked `missed`, a
+  one-off that ran is deleted. `RoutineTicker` (every 30 s, in the control room with `--up` and in `garu up`) starts the agent with
+  `routineInput` as the run's input, trigger `routine:<id>`, late with `dueAt`, waits on a busy agent. Routes `GET/POST /api/routines`,
+  `POST /api/routines/<id>` (words, time, pause), `POST …/delete`; the agent page's "Routines" panel and "New routine" form (desktop and
+  phone), Home's "Coming up" chips; `garu routine list|add|pause|resume|remove`. The routines folder is watched like the inbox.
 - Search: `GET /api/runs?q=` looks in summaries, the asks' text and the last 30 days of what the agents read and wrote
   (`RunStore.search` over `runText`, `kernel/src/store.ts`; at most 400 logs, texts cached by mtime); a log hit carries `match`,
   a snippet the Runs page shows. ⌘K's last item searches the runs for the word (`#/runs?q=…`; the router carries `route.query`).

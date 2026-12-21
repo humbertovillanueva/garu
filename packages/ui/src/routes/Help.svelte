@@ -27,6 +27,10 @@
       t("Approve the same thing three times and Garu proposes the exact rule, scoped to what you approved. Add it to the agent's file in one tap, or dismiss it."),
       t("After you change the rules, open an old run: \"With today's rules\" says which of its calls would now go through, ask or be blocked, and under which rule. Nothing runs."),
     ] },
+    { title: t("Routines"), body: [
+      t("A routine is something to tell an agent at a time you pick: once (\"tomorrow at 7, check the repo\") or on a schedule (\"every Friday at 5, write the week's summary\"). Make one from the agent's page, here or on the computer; it is kept apart from the agent's file."),
+      t("It runs through the agent's rules like any run, with the same caps, and shows under Coming up on Home. Routines fire while the schedules run on your computer; one missed while the computer slept goes once it wakes, within six hours."),
+    ] },
     { title: t("Pairing and security"), body: [
       t("The phone talks to Garu over Tailscale, a private network between your own devices. Nothing is opened to the internet."),
       t("The pairing code is a key: anyone who scans it can approve as you. If it was ever shown to someone, make a new one from the control room on your computer; every phone then has to pair again."),
