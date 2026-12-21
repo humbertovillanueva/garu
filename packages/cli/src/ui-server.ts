@@ -12,6 +12,10 @@ import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rea
 import { basename, dirname, extname, join, normalize, relative, resolve } from "node:path";
 import { Cron } from "croner";
 import {
+  type Routine,
+  nextFire,
+  RoutineTicker,
+  RoutineStore,
   editPolicyText,
   readRun,
   replayRun,
@@ -104,6 +108,8 @@ export interface UiServerOptions {
   chatRoot: string;
   /** The agents' notebooks, one Markdown file each. */
   memoryRoot: string;
+  /** The routines, one JSON file each; defaults to .garu/routines under the root. */
+  routinesRoot?: string;
   grantsPath: string;
   dismissedPath: string;
   staticDir: string;
@@ -462,6 +468,30 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
     });
     scheduled = scheduler.start(ready);
   }
+  // Routines: scheduled messages to an agent, made from the page or the phone. They run when the schedules do
+  // (--up), the way a cron does; without --up they wait, and the page says so.
+  const routines = new RoutineStore(opts.routinesRoot ?? join(opts.root, ".garu", "routines"));
+  const routineTicker = opts.up && !opts.demo ? new RoutineTicker({
+    store: routines,
+    hasAgent: (name) => discover().agents.some((x) => x.garufile.name === name),
+    isBusy: (name) => live.has(name),
+    run: async (r, input, dueAt) => {
+      const a = discover().agents.find((x) => x.garufile.name === r.agent)!;
+      const capped = capReached(a.garufile, store);
+      if (capped) throw new Error(t("{name} has already run {runs} times today (its cap is {cap} a day); it can run again tomorrow", { name: r.agent, runs: capped.runs, cap: capped.cap }));
+      const result = await startRun(a, `routine:${r.id}`, input, dueAt);
+      return { runId: result.runId };
+    },
+    onEvent: (e) => {
+      if (e.type === "fire") opts.log(`▶ ${e.routine.agent} (routine ${e.routine.id}${e.late ? `, due ${e.dueAt.toLocaleTimeString()}` : ""})`);
+      else if (e.type === "skip.busy") opts.log(`↷ ${e.routine.agent}: busy, routine ${e.routine.id} waits`);
+      else if (e.type === "skip.gone") opts.log(`✖ routine ${e.routine.id}: no agent called ${e.routine.agent}`);
+      else if (e.type === "missed") opts.log(`✖ routine ${e.routine.id} for ${e.routine.agent}: its time passed while nothing could run it`);
+      else if (e.type === "failed") opts.log(`✖ routine ${e.routine.id}: ${e.error}`);
+      ping();
+    },
+  }) : undefined;
+  routineTicker?.start();
   // Parked runs whose answer came while Garu was down resume now.
   scheduleParkedCheck();
 
@@ -707,6 +737,45 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         opts.log(`✚ ${t("{agent}: made from the page ({file})", { agent: name, file: relative(opts.root, file) })}`);
         ping();
         return json(res, { name, file: relative(opts.root, file), cron }, 201);
+      }
+      // Routines: GET lists them with when each fires next; POST /api/routines makes one; POST /api/routines/<id> changes
+      // the words, the time or the pause; POST /api/routines/<id>/delete removes it. All read-only in the demo (the guard above).
+      if (path === "/api/routines" && req.method === "GET") {
+        const now = new Date();
+        return json(res, { up: Boolean(opts.up), routines: routines.list().map((r) => ({ ...r, nextAt: nextFire(r, now)?.toISOString() ?? null })) });
+      }
+      if (path === "/api/routines" && req.method === "POST") {
+        const b = (await readBody(req)) as { agent?: unknown; message?: unknown; cron?: unknown; at?: unknown };
+        const agent = typeof b.agent === "string" ? b.agent.trim() : "";
+        if (!discover().agents.some((x) => x.garufile.name === agent)) return json(res, { error: t("no such agent") }, 404);
+        try {
+          const r = routines.add({ agent, message: typeof b.message === "string" ? b.message : "", ...(typeof b.cron === "string" && b.cron.trim() ? { cron: b.cron.trim() } : {}), ...(typeof b.at === "string" && b.at.trim() ? { at: b.at.trim() } : {}) });
+          opts.log(`✚ ${agent}: routine ${r.id} (${r.cron ?? r.at})`);
+          ping();
+          return json(res, { ...r, nextAt: nextFire(r)?.toISOString() ?? null }, 201);
+        } catch (e) { return json(res, { error: (e as Error).message }, 400); }
+      }
+      const routineM = /^\/api\/routines\/([a-z0-9]+)(\/delete)?$/.exec(path);
+      if (routineM && req.method === "POST") {
+        const id = routineM[1]!;
+        if (!routines.get(id)) return json(res, { error: t("no such routine") }, 404);
+        if (routineM[2]) {
+          routines.remove(id);
+          opts.log(`✖ routine ${id} removed from the page`);
+          ping();
+          return json(res, { ok: true });
+        }
+        const b = (await readBody(req)) as { message?: unknown; cron?: unknown; at?: unknown; paused?: unknown };
+        try {
+          const r = routines.update(id, {
+            ...(typeof b.message === "string" ? { message: b.message } : {}),
+            ...(typeof b.cron === "string" ? { cron: b.cron } : {}),
+            ...(typeof b.at === "string" ? { at: b.at } : {}),
+            ...(typeof b.paused === "boolean" ? { paused: b.paused } : {}),
+          });
+          ping();
+          return json(res, { ...r, nextAt: nextFire(r)?.toISOString() ?? null });
+        } catch (e) { return json(res, { error: (e as Error).message }, 400); }
       }
       // Bringing an agent someone shares, from the page: GET /api/catalog lists Garu's own (fetched once an hour);
       // POST /api/install {source} looks at it first and writes it with {confirm: true}. A name or a URL, never a
@@ -1307,6 +1376,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
       for (const c of clients) c.end();
       clearTimeout(parkedTimer);
       if (parkedTicker) clearInterval(parkedTicker);
+    routineTicker?.stop();
       if (pruneTicker) clearInterval(pruneTicker);
       if (weeklyTicker) clearInterval(weeklyTicker);
       // A restart shouldn't wait for an answer nobody is giving right now: a run waiting on an ask

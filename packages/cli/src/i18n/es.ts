@@ -381,6 +381,9 @@ export const es: Record<string, string> = {
   "Left as it was.": "Se dejó como estaba.",
   "Start from one of Garu's agents, or make your own?": "¿Empezar con uno de los agentes de Garu, o hacer el tuyo?",
   "my own, from a few questions": "el mío, con unas preguntas",
+  // ---- routines
+  "routine": "rutina",
+  "no such routine": "no hay tal rutina",
   // ---- garu replay
   "A past run through today's rules: which of its calls would go another way now, and under which rule": "Una ejecución pasada con las reglas de hoy: cuáles de sus llamadas irían de otra manera ahora, y bajo qué regla",
   "went through": "pasó",

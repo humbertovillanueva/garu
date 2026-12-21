@@ -14,6 +14,8 @@ import { createInterface } from "node:readline/promises";
 import { stdin, stdout, stderr } from "node:process";
 import { join, relative, resolve } from "node:path";
 import {
+  RoutineTicker,
+  RoutineStore,
   AUTH_CALLBACK_PORT,
   AUTH_REDIRECT_URL,
   SCHEMA_URL,
@@ -268,6 +270,26 @@ program
 
     const n = scheduler.start(agents);
     if (n === 0) fail(t("none of these Garufiles has a cron trigger; use `garu run` for one-off agents"));
+    // Routines made from the page run here too, for the agents given.
+    const routineTicker = new RoutineTicker({
+      store: new RoutineStore(resolve(process.cwd(), ".garu", "routines")),
+      hasAgent: (name) => agents.some((a) => a.garufile.name === name),
+      isBusy: () => false,
+      run: async (r, input, dueAt) => {
+        const a = agents.find((x) => x.garufile.name === r.agent)!;
+        const c = capReached(a.garufile, upStore);
+        if (c) throw new Error(t("{name} has already run {runs} times today (its cap is {cap} a day); it can run again tomorrow", { name: a.garufile.name, runs: c.runs, cap: c.cap }));
+        const result = await runAgent({
+          garufile: a.garufile, logRoot: opts.logRoot, memory: new Memory(DEFAULT_MEMORY_ROOT), approver, trigger: `routine:${r.id}`, input,
+          ...(dueAt ? { dueAt } : {}),
+          ...(opts.quiet ? {} : { sink: (e) => stderr.write(`  [${a.garufile.name}] ${formatEvent(e)}\n`) }),
+          ...(process.env["GARU_USER"] ? { owner: process.env["GARU_USER"] } : {}),
+        });
+        return { runId: result.runId };
+      },
+      onEvent: (e) => { if (e.type === "fire") stderr.write(`▶ ${e.routine.agent} (${t("routine")} ${e.routine.id})\n`); else if (e.type === "failed") stderr.write(`✖ ${t("routine")} ${e.routine.id}: ${e.error}\n`); },
+    });
+    if (!opts.once) routineTicker.start();
     stderr.write(`${t("garu up: {schedules} schedule(s) across {agents} agent(s); ask → {mode}. Ctrl-C to stop.", { schedules: n, agents: agents.length, mode: opts.onAsk })}\n`);
 
     if (opts.once) {

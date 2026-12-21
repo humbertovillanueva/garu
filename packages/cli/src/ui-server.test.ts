@@ -866,3 +866,32 @@ describe("a past run through today's rules", () => {
     expect((await get(`/api/runs/nobody/${r.runId}/replay`)).status).toBe(404);
   });
 });
+
+describe("routines", () => {
+  it("are made, listed with their next time, changed, paused and removed from the page; a bad one is refused", async () => {
+    expect((await post("/api/routines", { agent: "nobody", message: "x", cron: "0 7 * * *" })).status).toBe(404);
+    expect((await post("/api/routines", { agent: "pip", message: "", cron: "0 7 * * *" })).status).toBe(400);
+    expect((await post("/api/routines", { agent: "pip", message: "x", cron: "bad" })).status).toBe(400);
+    expect((await post("/api/routines", { agent: "pip", message: "x" })).status).toBe(400);
+    expect((await post("/api/routines", { agent: "pip", message: "x", at: "2020-01-01T00:00:00Z" })).status).toBe(400);
+    const made = await post("/api/routines", { agent: "pip", message: "Sum up the notes.", cron: "0 17 * * 5" });
+    expect(made.status).toBe(201);
+    const r = (await made.json()) as { id: string; nextAt: string | null; message: string };
+    expect(r.id).toMatch(/^r[0-9a-f]{8}$/);
+    expect(r.nextAt).toBeTruthy();
+    const once = (await (await post("/api/routines", { agent: "pip", message: "Once.", at: new Date(Date.now() + 3600_000).toISOString() })).json()) as { id: string };
+    const list = (await (await get("/api/routines")).json()) as { up: boolean; routines: { id: string; nextAt: string | null }[] };
+    expect(list.up).toBe(false);
+    expect(list.routines.map((x) => x.id)).toEqual([r.id, once.id]);
+    const paused = (await (await post(`/api/routines/${r.id}`, { paused: true })).json()) as { paused?: boolean; nextAt: string | null };
+    expect(paused.paused).toBe(true);
+    expect(paused.nextAt).toBeNull();
+    expect(((await (await post(`/api/routines/${r.id}`, { message: "Shorter." })).json()) as { message: string }).message).toBe("Shorter.");
+    expect((await post(`/api/routines/${r.id}`, { cron: "bad" })).status).toBe(400);
+    expect((await post("/api/routines/r00000000", { paused: true })).status).toBe(404);
+    expect((await post(`/api/routines/${once.id}/delete`, {})).status).toBe(200);
+    expect((await post(`/api/routines/${r.id}/delete`, {})).status).toBe(200);
+    expect(((await (await get("/api/routines")).json()) as { routines: unknown[] }).routines).toEqual([]);
+    expect(existsSync(join(root, ".garu", "routines"))).toBe(true);
+  });
+});
