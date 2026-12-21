@@ -115,7 +115,7 @@ describe("the ticker", () => {
     expect(runs[0]!.input).toContain("Check the repo.");
     expect(runs[0]!.dueAt).toBeUndefined(); // 20 s after its time is on time
     expect(events.map((e) => e.type)).toEqual(["fire", "skip.busy", "skip.gone"]);
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 25)); // the run promise settles and the store is written
     expect(store.get(once.id)).toBeNull(); // the one-off is gone
     expect(events.at(-1)).toMatchObject({ type: "done", runId: "run-rook" });
     // Same minute again: nothing fires twice.
@@ -125,7 +125,7 @@ describe("the ticker", () => {
     clock = at("2026-12-21T08:30:00Z");
     expect(ticker.check()).toBe(1);
     expect(runs.at(-1)).toMatchObject({ agent: "tomay", dueAt: at("2026-12-21T08:00:00Z") });
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 25)); // the run promise settles and the store is written
     expect(store.get(hourly.id)).toMatchObject({ lastRunAt: "2026-12-21T08:00:00.000Z", lastRunId: "run-tomay" });
     // The one for the agent that is gone is still there, and after the window it is marked missed.
     expect(store.get(gone.id)?.missed).toBeUndefined();

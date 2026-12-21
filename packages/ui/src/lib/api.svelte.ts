@@ -76,6 +76,11 @@ export const api = {
     return get<RunSummary[]>(s ? `/api/runs?${s}` : "/api/runs");
   },
   run: (agent: string, runId: string) => get<Envelope[]>(`/api/runs/${encodeURIComponent(agent)}/${encodeURIComponent(runId)}`),
+  /** Routines: scheduled messages to agents, and whether the schedules run (they fire only then). */
+  routines: () => get<{ up: boolean; routines: import("./types").Routine[] }>("/api/routines"),
+  addRoutine: (body: { agent: string; message: string; cron?: string; at?: string }) => post<import("./types").Routine>("/api/routines", body),
+  updateRoutine: (id: string, patch: { message?: string; cron?: string; at?: string; paused?: boolean }) => post<import("./types").Routine>(`/api/routines/${encodeURIComponent(id)}`, patch),
+  deleteRoutine: (id: string) => post<{ ok: true }>(`/api/routines/${encodeURIComponent(id)}/delete`, {}),
   /** The run's calls through the rules as they stand now. */
   replay: (agent: string, runId: string) => get<import("./types").Replay>(`/api/runs/${encodeURIComponent(agent)}/${encodeURIComponent(runId)}/replay`),
   inbox: () => get<InboxResponse>("/api/inbox"),

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, live, agentByName, loader, refreshCore, errorText } from "../lib/api.svelte";
-  import { scrollBehavior } from "../lib/a11y.svelte";
+  import { announce, scrollBehavior } from "../lib/a11y.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
   import { href } from "../lib/router.svelte";
   import { usd, humanTime, statusLine, runStatus, until, duration, cronLabel, triggerLabel, plainTimes, dayLabel, actionWord, wouldWord } from "../lib/format";
@@ -220,6 +220,40 @@
       void refreshCore().catch(() => {});
     } catch (e) { rulesError = errorText(e); } finally { savingRules = false; }
   }
+  // Routines: scheduled messages to this agent, kept apart from its Garufile. Listed under its facts; a form makes one.
+  let routines = $state<import("../lib/types").Routine[]>([]);
+  let routinesUp = $state(true);
+  $effect(() => { live.tick; void api.routines().then((r) => { routines = r.routines.filter((x) => x.agent === name); routinesUp = r.up; }).catch(() => {}); });
+  let routineOpen = $state(false);
+  let routineMessage = $state("");
+  let routineWhen = $state("once");
+  let routineAt = $state("");
+  let routineCron = $state("0 9 * * *");
+  let routineBusy = $state(false);
+  let routineError = $state("");
+  const ROUTINE_CRONS: Record<string, string> = { "weekday-morning": "0 7 * * 1-5", daily: "0 9 * * *", hourly: "0 * * * *", "friday-evening": "0 17 * * 5" };
+  function openRoutine() {
+    routineOpen = true; routineError = "";
+    // Tomorrow at this hour, as a starting point for a one-off.
+    const d = new Date(Date.now() + 86_400_000); d.setMinutes(0, 0, 0);
+    routineAt = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:00`;
+  }
+  async function makeRoutine() {
+    if (routineBusy || !routineMessage.trim()) return;
+    routineBusy = true; routineError = "";
+    try {
+      const when = routineWhen === "once" ? { at: new Date(routineAt).toISOString() } : routineWhen === "cron" ? { cron: routineCron.trim() } : { cron: ROUTINE_CRONS[routineWhen]! };
+      await api.addRoutine({ agent: name, message: routineMessage.trim(), ...when });
+      routineOpen = false; routineMessage = "";
+      live.tick++;
+    } catch (e) { routineError = errorText(e); } finally { routineBusy = false; }
+  }
+  async function routineAction(r: import("../lib/types").Routine, what: "pause" | "resume" | "delete") {
+    try {
+      if (what === "delete") await api.deleteRoutine(r.id); else await api.updateRoutine(r.id, { paused: what === "pause" });
+      live.tick++;
+    } catch (e) { announce(errorText(e)); }
+  }
   // Paused: kept on the schedule, skipped until resumed; written into the Garufile like the rest.
   let pausing = $state(false);
   async function togglePause() {
@@ -371,6 +405,7 @@
           {#if words}<p class="text-[12.5px] leading-relaxed text-fg-2 [overflow-wrap:anywhere]">{#each words as w, i (i)}{#if i}<span class="text-mute"> · </span>{/if}{w}{/each}</p>{/if}
           <div class="flex flex-wrap gap-x-4 gap-y-1">
             <button class="tap text-[12px] text-mute hover:text-fg" onclick={startEdit}>{t("Change schedule, caps or notebook")}</button>
+            {#if !routineOpen && !live.demo}<button class="tap text-[12px] text-mute hover:text-fg" onclick={openRoutine}>{t("New routine")}</button>{/if}
             {#if a.cron}<button class="tap text-[12px] text-mute hover:text-fg" disabled={pausing} onclick={togglePause}>{a.paused ? t("Resume the schedule") : t("Pause the schedule")}</button>{/if}
             {#if !editingRules}<button class="tap text-[12px] text-mute hover:text-fg" onclick={startRules}>{t("Change the rules")}</button>{/if}
             <button class="tap text-[12px] text-mute hover:text-fg" onclick={() => (tryOpen = !tryOpen)}>{t("Try a call")}</button>
@@ -390,6 +425,61 @@
               <button class="btn" disabled={savingJob} onclick={() => (editingJob = false)}>{t("Cancel")}</button>
             </div>
             <p class="mt-2 text-[12px] text-mute">{t("The file keeps your comments. The next run reads the new prompt.")}</p>
+          </div>
+        {/if}
+        {#if routines.length || routineOpen}
+          <div class="panel rise p-4">
+            <h3 class="label mb-1">{t("Routines")}</h3>
+            <p class="mb-3 text-[12.5px] text-mute">{t("Something to tell {name} at a time you pick, once or on a schedule, without touching its file.", { name: a.name })}</p>
+            {#if routines.length && !routinesUp}<p class="mb-3 text-[12.5px]" style="color: var(--color-ask)">{t("Routines run when the schedules run on your computer; right now they are off.")}</p>{/if}
+            <div class="space-y-2">
+              {#each routines as r (r.id)}
+                <div class="rounded-lg border hairline px-3 py-2 text-[13px]" class:opacity-60={r.paused || r.missed}>
+                  <p class="[overflow-wrap:anywhere]">{r.message}</p>
+                  <p class="mt-1 text-[12px] text-mute">
+                    {r.cron ? cronLabel(r.cron) : t("once, {time}", { time: humanTime(r.at) })}
+                    {#if r.missed} · <span style="color: var(--color-bad)">{t("missed: its time passed while the schedules were off")}</span>
+                    {:else if r.paused} · {t("paused")}
+                    {:else if r.nextAt && routinesUp} · {t("next {until}", { until: until(r.nextAt) })}{/if}
+                    {#if r.lastRunAt && r.lastRunId} · <a class="hover:text-fg" href={href("run", r.agent, r.lastRunId)}>{t("last ran {time}", { time: humanTime(r.lastRunAt) })}</a>{/if}
+                  </p>
+                  {#if !live.demo}
+                    <div class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                      {#if r.cron}<button class="tap text-[12px] text-mute hover:text-fg" onclick={() => void routineAction(r, r.paused ? "resume" : "pause")}>{r.paused ? t("Resume") : t("Pause")}</button>{/if}
+                      <button class="tap text-[12px] text-mute hover:text-fg" onclick={() => void routineAction(r, "delete")}>{t("Delete")}</button>
+                    </div>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+            {#if routineOpen}
+              <form class="mt-3 space-y-3" onsubmit={(e) => { e.preventDefault(); void makeRoutine(); }}>
+                <label class="block text-[13px]"><span class="text-mute">{t("What should {name} be told?", { name: a.name })}</span><textarea class="field mt-1 min-h-[72px] w-full" bind:value={routineMessage} placeholder={t("In your words, like a message to it.")}></textarea></label>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <label class="block text-[13px]"><span class="text-mute">{t("When?")}</span>
+                    <select class="field mt-1 w-full" bind:value={routineWhen}>
+                      <option value="once">{t("once, at a time I pick")}</option>
+                      <option value="weekday-morning">{t("every weekday at 7:00")}</option>
+                      <option value="daily">{t("every day at 9:00")}</option>
+                      <option value="hourly">{t("every hour")}</option>
+                      <option value="friday-evening">{t("every Friday at 17:00")}</option>
+                      <option value="cron">{t("a cron expression I'll type")}</option>
+                    </select>
+                  </label>
+                  {#if routineWhen === "once"}
+                    <label class="block text-[13px]"><span class="text-mute">{t("At")}</span><input class="field mt-1 w-full" type="datetime-local" bind:value={routineAt} /></label>
+                  {:else if routineWhen === "cron"}
+                    <label class="block text-[13px]"><span class="text-mute">{t("Cron (minute hour day month weekday)")}</span><input class="field mono mt-1 w-full" bind:value={routineCron} spellcheck="false" />{#if routineCron.trim()}<span class="mt-1 block text-[12px] text-mute">{cronLabel(routineCron.trim())}</span>{/if}</label>
+                  {/if}
+                </div>
+                {#if routineError}<p class="text-[12.5px]" style="color: var(--color-bad)">{routineError}</p>{/if}
+                <div class="flex gap-2">
+                  <button type="submit" class="btn btn-primary" disabled={routineBusy || !routineMessage.trim() || (routineWhen === "once" && !routineAt)}>{routineBusy ? t("Making…") : t("Make the routine")}</button>
+                  <button type="button" class="btn" disabled={routineBusy} onclick={() => (routineOpen = false)}>{t("Cancel")}</button>
+                </div>
+                <p class="text-[12px] text-mute">{t("It runs through {name}'s rules like any run, with the same caps; a one-off goes away once it ran.", { name: a.name })}</p>
+              </form>
+            {/if}
           </div>
         {/if}
         {#if editingRules}

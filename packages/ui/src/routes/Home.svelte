@@ -58,6 +58,10 @@
 
   // What fires next, across every scheduled agent, soonest first; one waiting on you still has its next run.
   const comingUp = $derived(live.agents.filter((a) => a.nextRun && a.status !== "needs-setup" && !a.needs.length && !a.signIn.length).sort((a, b) => a.nextRun!.localeCompare(b.nextRun!)).slice(0, 6));
+  // Routines with a next time join the chips, so what the agents were told to do shows beside what they do on their own.
+  let routines = $state<import("../lib/types").Routine[]>([]);
+  $effect(() => { live.tick; void api.routines().then((r) => (routines = r.routines.filter((x) => x.nextAt))).catch(() => (routines = [])); });
+  const routinesUp = $derived([...routines].sort((a, b) => a.nextAt!.localeCompare(b.nextAt!)).slice(0, 4));
   const week = $derived(today?.week ?? null);
   /** The agent's color, for the stripe on its card. */
   const colorOf = (name: string) => { const k = agentByName(name)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
@@ -279,7 +283,7 @@
     </div>
   {/if}
 
-  {#if live.up && comingUp.length}
+  {#if live.up && (comingUp.length || routinesUp.length)}
     <div>
       <h2 class="label mb-3">{t("Coming up")}</h2>
       <div class="flex flex-wrap gap-2">
@@ -287,6 +291,12 @@
           <a href={href("agent", a.name)} class="chip card-hover tap gap-2 py-1 pl-1 pr-3" title={a.description || cronLabel(a.cron)}>
             <Mark name={a.name} size={20} />
             <span class="text-fg">{a.name}</span><span>{until(a.nextRun)}</span>
+          </a>
+        {/each}
+        {#each routinesUp as r (r.id)}
+          <a href={href("agent", r.agent)} class="chip card-hover tap gap-2 py-1 pl-1 pr-3" title={r.message}>
+            <Mark name={r.agent} size={20} />
+            <span class="text-fg">{r.agent}</span><span>{t("routine")} · {until(r.nextAt)}</span>
           </a>
         {/each}
       </div>

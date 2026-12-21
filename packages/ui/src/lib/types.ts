@@ -274,6 +274,22 @@ export interface NewAgentOptions {
   models: { model: string; why: string; cap: number | null }[];
   taken: string[];
 }
+/** A scheduled message to an agent (GET /api/routines). */
+export interface Routine {
+  id: string;
+  agent: string;
+  message: string;
+  cron?: string;
+  at?: string;
+  createdAt: string;
+  paused?: boolean;
+  lastRunAt?: string;
+  lastRunId?: string;
+  /** A one-off whose time passed while nothing could run it. */
+  missed?: boolean;
+  /** When it fires next; null when paused, missed or done. */
+  nextAt: string | null;
+}
 /** A draft of the rules over the last 30 days of runs (POST /api/agents/:agent/policy/replay). */
 export interface PolicyReplay {
   runs: number;
