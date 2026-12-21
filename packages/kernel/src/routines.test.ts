@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RoutineStore, checkRoutine, dueRoutines, missedRoutines, nextFire, routineInput } from "./routines.js";
+import { RoutineStore, RoutineTicker, checkRoutine, dueRoutines, missedRoutines, nextFire, routineInput, type RoutineEvent } from "./routines.js";
 
 const at = (iso: string) => new Date(iso);
 
@@ -88,5 +88,50 @@ describe("a routine", () => {
 
   it("frames the owner's words for the model", () => {
     expect(routineInput({ id: "r00000001", agent: "a", message: "Check the repo.", createdAt: "x" })).toContain("A routine of your owner's says:\n\nCheck the repo.");
+  });
+});
+
+describe("the ticker", () => {
+  it("fires what is due once, waits on a busy agent, skips an agent that is gone, and keeps the run id", async () => {
+    const store = new RoutineStore(join(mkdtempSync(join(tmpdir(), "garu-routines-")), "routines"));
+    const made = at("2026-12-21T06:00:00Z");
+    const once = store.add({ agent: "rook", message: "Check the repo.", at: "2026-12-21T07:00:00Z" }, made);
+    const hourly = store.add({ agent: "tomay", message: "Hourly.", cron: "0 * * * *" }, made);
+    const gone = store.add({ agent: "nobody", message: "x", at: "2026-12-21T07:00:00Z" }, at("2026-12-21T06:00:01Z"));
+    const events: RoutineEvent[] = [];
+    const runs: { agent: string; input: string; dueAt?: Date }[] = [];
+    let busy = new Set<string>();
+    let clock = at("2026-12-21T07:00:20Z");
+    const ticker = new RoutineTicker({
+      store, everyMs: 0, now: () => clock,
+      hasAgent: (n) => n !== "nobody",
+      isBusy: (n) => busy.has(n),
+      run: async (r, input, dueAt) => { runs.push({ agent: r.agent, input, ...(dueAt ? { dueAt } : {}) }); return { runId: `run-${r.agent}` }; },
+      onEvent: (e) => events.push(e),
+    });
+    busy = new Set(["tomay"]);
+    expect(ticker.check()).toBe(1); // rook's one-off; tomay busy; nobody gone
+    expect(runs.map((r) => r.agent)).toEqual(["rook"]);
+    expect(runs[0]!.input).toContain("Check the repo.");
+    expect(runs[0]!.dueAt).toBeUndefined(); // 20 s after its time is on time
+    expect(events.map((e) => e.type)).toEqual(["fire", "skip.busy", "skip.gone"]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(store.get(once.id)).toBeNull(); // the one-off is gone
+    expect(events.at(-1)).toMatchObject({ type: "done", runId: "run-rook" });
+    // Same minute again: nothing fires twice.
+    expect(ticker.check()).toBe(0);
+    // Tomay free, an hour and a half later: the 8:00 fire goes, marked late, with when it was due.
+    busy = new Set();
+    clock = at("2026-12-21T08:30:00Z");
+    expect(ticker.check()).toBe(1);
+    expect(runs.at(-1)).toMatchObject({ agent: "tomay", dueAt: at("2026-12-21T08:00:00Z") });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(store.get(hourly.id)).toMatchObject({ lastRunAt: "2026-12-21T08:00:00.000Z", lastRunId: "run-tomay" });
+    // The one for the agent that is gone is still there, and after the window it is marked missed.
+    expect(store.get(gone.id)?.missed).toBeUndefined();
+    clock = at("2026-12-21T13:30:00Z");
+    ticker.check();
+    expect(store.get(gone.id)?.missed).toBe(true);
+    expect(events.some((e) => e.type === "missed")).toBe(true);
   });
 });

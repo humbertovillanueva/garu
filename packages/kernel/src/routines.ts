@@ -9,7 +9,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { assertValidCron, lastDue } from "./scheduler.js";
+import { assertValidCron, lastDue, LATE_FIRE_MS } from "./scheduler.js";
 
 export interface Routine {
   id: string;
@@ -197,4 +197,77 @@ export class RoutineStore {
 /** The run's input: the owner's words, framed so the model knows where they came from. */
 export function routineInput(r: Routine): string {
   return `A routine of your owner's says:\n\n${r.message}\n\nCarry it out now, with your standing instructions in mind.`;
+}
+
+export type RoutineEvent =
+  | { type: "fire"; routine: Routine; dueAt: Date; late: boolean }
+  | { type: "skip.busy"; routine: Routine }
+  | { type: "skip.gone"; routine: Routine }
+  | { type: "missed"; routine: Routine }
+  | { type: "done"; routine: Routine; runId: string }
+  | { type: "failed"; routine: Routine; error: string };
+
+export interface RoutineTickerOptions {
+  store: RoutineStore;
+  /** Whether this agent exists here (its Garufile is discovered). */
+  hasAgent: (name: string) => boolean;
+  /** A run of the agent is going already: the routine waits for the next check. */
+  isBusy: (name: string) => boolean;
+  /** Start the run: the agent, the routine, and when it was due if the fire is late, as a cron's catch-up says. Resolves with the run's id. */
+  run: (routine: Routine, input: string, dueAt?: Date) => Promise<{ runId: string }>;
+  onEvent?: (e: RoutineEvent) => void;
+  now?: () => Date;
+  /** How often to check; 0 means only when check() is called (tests). Default 30 s. */
+  everyMs?: number;
+}
+
+/**
+ * Every half minute: the routines due now go, one run each, recorded as fired first so a long run is not
+ * started twice; a one-off missed by more than the window is marked instead. Nothing here throws out.
+ */
+export class RoutineTicker {
+  private timer: NodeJS.Timeout | undefined;
+  private readonly firing = new Set<string>();
+  constructor(private readonly opts: RoutineTickerOptions) {}
+
+  start(): void {
+    this.check();
+    const every = this.opts.everyMs ?? 30_000;
+    if (every > 0) { this.timer = setInterval(() => this.check(), every); this.timer.unref?.(); }
+  }
+  stop(): void { if (this.timer) clearInterval(this.timer); }
+
+  /** One pass. Returns how many fired. */
+  check(): number {
+    const now = (this.opts.now ?? (() => new Date()))();
+    let fired = 0;
+    try {
+      for (const r of this.opts.store.markMissed(now)) this.emit({ type: "missed", routine: r });
+      for (const { routine: r, dueAt } of dueRoutines(this.opts.store.list(), now)) {
+        if (this.firing.has(r.id)) continue;
+        if (!this.opts.hasAgent(r.agent)) { this.emit({ type: "skip.gone", routine: r }); continue; }
+        if (this.opts.isBusy(r.agent)) { this.emit({ type: "skip.busy", routine: r }); continue; }
+        const late = now.getTime() - dueAt.getTime() >= LATE_FIRE_MS;
+        this.firing.add(r.id);
+        this.opts.store.fired(r.id, "", dueAt);
+        this.emit({ type: "fire", routine: r, dueAt, late });
+        fired++;
+        this.opts.run(r, routineInput(r), late ? dueAt : undefined)
+          .then(({ runId }) => { this.note(r.id, runId); this.emit({ type: "done", routine: r, runId }); })
+          .catch((e: unknown) => this.emit({ type: "failed", routine: r, error: (e as Error).message }))
+          .finally(() => this.firing.delete(r.id));
+      }
+    } catch (e) {
+      this.emit({ type: "failed", routine: { id: "", agent: "", message: "", createdAt: "" }, error: (e as Error).message });
+    }
+    return fired;
+  }
+
+  /** The run's id, once known, on a repeating routine (a one-off is already gone). */
+  private note(id: string, runId: string): void {
+    const r = this.opts.store.get(id);
+    if (r && r.cron) this.opts.store.fired(id, runId, r.lastRunAt ? new Date(r.lastRunAt) : undefined);
+  }
+
+  private emit(e: RoutineEvent): void { try { this.opts.onEvent?.(e); } catch { /* a listener's problem */ } }
 }
