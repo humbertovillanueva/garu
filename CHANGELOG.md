@@ -5,6 +5,7 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 ## 2026-12-21
 
 - docs: garu replay and the run page's panel
+- changelog: today
 
 ## 2026-12-20
 
@@ -17,6 +18,14 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 ## 2026-12-18
 
 - kernel: a past run through today's rules
+
+## 2026-12-17
+
+- garu replay --all: every run of the agent
+
+## 2026-12-16
+
+- help: where to see what a rule change would have done
 
 ## 2026-12-15
 
