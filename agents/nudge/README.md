@@ -11,10 +11,11 @@ On the schedule `0 21 * * *` (this computer's time zone), while Garu's control r
 ## What it touches
 
 - `web`: runs `node packages/mcp-fetch/dist/index.js` on this computer
+- `phone`: runs `node packages/mcp-fetch/dist/index.js` on this computer
 
 ## What it may do
 
-- On its own: web.fetch_json when url matches ^https://api\.github\.com/search/commits\?, web.post_message
+- On its own: web.fetch_json when url matches ^https://api\.github\.com/search/commits\?, web.post_message, phone.post_message
 - Anything else: blocked
 
 ## Limits
@@ -24,7 +25,7 @@ at most $0.01 per run · at most 4 model turns per run
 ## What it needs
 
 Model: `gemini/gemini-3.5-flash-lite`.
-In `.env`: `BRIEF_WEBHOOK_URL`.
+In `.env`: `BRIEF_WEBHOOK_URL`, `GARU_NOTIFY_URL`.
 
 ## Install it
 

@@ -49,7 +49,8 @@
       "source": "github:humbertovillanueva/garu/agents/nudge/Garufile.es.yaml",
       "readme": "https://github.com/humbertovillanueva/garu/blob/main/agents/nudge/README.md",
       "needs": [
-        "BRIEF_WEBHOOK_URL"
+        "BRIEF_WEBHOOK_URL",
+        "GARU_NOTIFY_URL"
       ],
       "signIn": []
     },

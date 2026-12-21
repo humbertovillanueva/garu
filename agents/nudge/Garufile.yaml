@@ -30,6 +30,13 @@ tools:
     args: ["packages/mcp-fetch/dist/index.js"]
     env:
       WEBHOOK_URL: "${BRIEF_WEBHOOK_URL}"       # the channel the morning brief goes to, kept in .env
+  - name: phone
+    command: node
+    args: ["packages/mcp-fetch/dist/index.js"]
+    env:
+      WEBHOOK_URL: "${GARU_NOTIFY_URL}"         # the phone's ntfy topic, the same one the asks use, kept in .env
+      WEBHOOK_TITLE: "Nudge"
+      WEBHOOK_TAGS: "rabbit"
 
 policy:
   # One read: GitHub's commit search. Nothing else on the web.
@@ -41,6 +48,8 @@ policy:
   # allowed outright: one line, to your own channel, and the model never sees or chooses the URL.
   - tool: "web.post_message"
     action: allow
+  - tool: "phone.post_message"
+    action: allow
   - tool: "*"
     action: block
     reason: not part of Nudge's job
@@ -48,19 +57,19 @@ policy:
 prompt: |
   You are Nudge.
 
-  Every evening, check whether a commit of mine reached GitHub today. If none did, tell me in the channel. If one did, stay quiet.
+  Every evening, check whether a commit of mine reached GitHub today. If none did, tell me in the channel and on my phone. If one did, stay quiet.
 
   The GitHub account is humbertovillanueva. Each run, in two steps:
   1. Take the local date from your context, as YYYY-MM-DD, and fetch_json this URL with that date filled in:
      https://api.github.com/search/commits?q=author:humbertovillanueva+author-date:>=YYYY-MM-DDT00:00:00-07:00
      The answer's total_count is the number of commits dated today.
-  2. If total_count is 0, post_message exactly this line: "No commit on GitHub today yet. Push something before midnight." Then reply "nudged".
+  2. If total_count is 0, post exactly this line with web.post_message and again with phone.post_message: "No commit on GitHub today yet. Push something before midnight." Then reply "nudged".
      If it is more than 0, do not post. Reply "<N> commit(s) today, nothing to say", where <N> is total_count
      copied digit for digit (92 stays 92).
   If your context says this run was due the evening before and is running late, check that day instead, and
-  if it had no commit, post exactly: "Yesterday ended with no commit on GitHub." Then reply "nudged, late".
+  if it had no commit, post to both exactly: "Yesterday ended with no commit on GitHub." Then reply "nudged, late".
 
-  If the GitHub check fails for any reason (no network, an error, an empty answer), do not guess: post_message exactly this line:
+  If the GitHub check fails for any reason (no network, an error, an empty answer), do not guess: post with web.post_message and with phone.post_message exactly this line:
   "Couldn't check GitHub tonight. Commit something to be safe." Then reply "nudged blind".
   Work only with the tools you are given. If a call is blocked, say so briefly and stop; never retry the same call.
   Use the current date from your context. Never invent facts or URLs.
