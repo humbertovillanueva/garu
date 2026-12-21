@@ -12,6 +12,7 @@ import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rea
 import { basename, dirname, extname, join, normalize, relative, resolve } from "node:path";
 import { Cron } from "croner";
 import {
+  replayRun,
   ChatStore,
   GrantStore,
   Inbox,
@@ -1024,6 +1025,15 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
             .map((r) => (inLogs.has(r.runId) ? { ...r, match: inLogs.get(r.runId) } : r));
         }
         return json(res, all.slice(offset, offset + limit));
+      }
+      // A past run through today's rules (the run page's "With today's rules"): nothing runs, it only compares.
+      const replayM = /^\/api\/runs\/([^/]+)\/([^/]+)\/replay$/.exec(path);
+      if (replayM) {
+        const agentName = decodeURIComponent(replayM[1]!);
+        const g = discover().agents.find((x) => x.garufile.name === agentName)?.garufile;
+        if (!g) return json(res, { error: t("no such agent") }, 404);
+        const events = store.run(agentName, decodeURIComponent(replayM[2]!));
+        return events ? json(res, replayRun(events, g.policy)) : json(res, { error: t("no such run") }, 404);
       }
       const m = /^\/api\/runs\/([^/]+)\/([^/]+)$/.exec(path);
       if (m) {

@@ -834,3 +834,23 @@ describe("searching the runs", () => {
     expect(((await (await get("/api/runs?q=nowhere-at-all")).json()) as unknown[]).length).toBe(0);
   });
 });
+
+describe("a past run through today's rules", () => {
+  it("lists the calls that would go another way now, and 404s for a run or an agent that is not there", async () => {
+    // vault's rules: fs.write_file asks, everything else is blocked. A log where a read went through and a write was blocked.
+    const r = new Recorder({ root: join(root, ".garu", "runs"), agent: "vault" });
+    r.record({ type: "run.start", agent: "vault", model: "fake/any", trigger: "manual" });
+    r.record({ type: "tool.request", callId: "a", request: { server: "fs", tool: "read_file", args: { path: "notes.md" } } });
+    r.record({ type: "policy.decision", callId: "a", decision: { action: "allow", ruleIndex: 0, matched: "fs.read_*", reason: "r" } });
+    r.record({ type: "tool.request", callId: "b", request: { server: "fs", tool: "write_file", args: { path: "notes.md" } } });
+    r.record({ type: "policy.decision", callId: "b", decision: { action: "block", ruleIndex: 1, matched: "*", reason: "r" } });
+    r.record({ type: "run.end", status: "ok" });
+    const res = await get(`/api/runs/vault/${r.runId}/replay`);
+    expect(res.status).toBe(200);
+    const replay = (await res.json()) as { calls: number; changed: { tool: string; was: string; now: { action: string } }[] };
+    expect(replay.calls).toBe(2);
+    expect(replay.changed.map((c) => [c.tool, c.was, c.now.action])).toEqual([["fs.read_file", "allow", "block"], ["fs.write_file", "block", "ask"]]);
+    expect((await get("/api/runs/vault/nope/replay")).status).toBe(404);
+    expect((await get(`/api/runs/nobody/${r.runId}/replay`)).status).toBe(404);
+  });
+});

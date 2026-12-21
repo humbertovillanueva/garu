@@ -11,7 +11,7 @@
   import Timeline from "../lib/components/Timeline.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
   import Empty from "../lib/components/Empty.svelte";
-  import type { Envelope } from "../lib/types";
+  import type { Envelope, Replay } from "../lib/types";
   import { t } from "../lib/i18n.svelte";
   import { explainRun } from "@garu/kernel/why";
 
@@ -140,6 +140,17 @@
     return last ? String(last.event["text"]) : String(end?.event["summary"] ?? "");
   });
   const quota = $derived(end?.event["quota"] as { model: string; retryAt: string } | undefined);
+  // With today's rules: the same calls decided again with the policy as it stands, for after an edit to the rules.
+  // Asked for once the run is over, and again when the agent's file changes (the live list carries its rules).
+  let replay = $state<Replay | null>(null);
+  $effect(() => {
+    live.tick;
+    if (!end || !a?.configured) { replay = null; return; }
+    void api.replay(agent, runId).then((r) => (replay = r)).catch(() => (replay = null));
+  });
+  const wordFor = (action: string | null) => (action === "allow" ? t("went through") : action === "ask" ? t("asked you") : action === "block" ? t("was blocked") : t("was never decided"));
+  const wouldFor = (action: string) => (action === "allow" ? t("would go through") : action === "ask" ? t("would ask you") : t("would be blocked"));
+  const ruleFor = (c: Replay["changed"][number]) => (c.now.ruleIndex >= 0 ? t("rule {n} ({tool})", { n: c.now.ruleIndex + 1, tool: c.now.matched }) : t("no rule matches"));
   let steps = $state(false);
   $effect(() => { if (status === "running") steps = true; });
 </script>
@@ -203,6 +214,22 @@
           {#if why.hidden.length}<li>{why.hidden.length === 1 ? t("1 tool was never offered, since no rule could allow it: {list}", { list: why.hidden.join(", ") }) : t("{n} tools were never offered, since no rule could allow them: {list}", { n: why.hidden.length, list: why.hidden.join(", ") })}</li>{/if}
           {#if why.stopped}<li style="color: var(--color-bad)">{stoppedText}</li>{/if}
         </ul>
+      </div>
+    {/if}
+    {#if replay && replay.calls && why && (why.calls || why.hidden.length)}
+      <div class="panel rise p-4">
+        <h2 class="label mb-2">{t("With today's rules")}</h2>
+        {#if !replay.changed.length}
+          <p class="text-[13.5px] text-fg-2">{replay.calls === 1 ? t("Today's rules would do the same with its one call.") : t("Today's rules would do the same with all {n} calls.", { n: replay.calls })}</p>
+        {:else}
+          <p class="mb-1.5 text-[13.5px] text-fg-2">{replay.changed.length === 1 ? t("Of {n} calls, 1 would go another way with today's rules:", { n: replay.calls }) : t("Of {n} calls, {k} would go another way with today's rules:", { n: replay.calls, k: replay.changed.length })}</p>
+          <ul class="list-disc space-y-1.5 pl-5 text-[13.5px] text-fg-2">
+            {#each replay.changed as c (c.callId)}
+              <li><span class="mono text-[12.5px]">{c.tool}</span>: {wordFor(c.was)}, {wouldFor(c.now.action)} <span class="text-mute">({ruleFor(c)})</span></li>
+            {/each}
+          </ul>
+        {/if}
+        <p class="mt-2 text-[12px] text-mute">{t("Nothing ran: the same calls, decided again with the rules as they stand now. Useful after you change them.")}</p>
       </div>
     {/if}
     <details class="panel" bind:open={steps}>

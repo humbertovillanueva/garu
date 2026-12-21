@@ -274,6 +274,11 @@ export interface NewAgentOptions {
   models: { model: string; why: string; cap: number | null }[];
   taken: string[];
 }
+/** A past run through today's rules (GET /api/runs/:agent/:run/replay). */
+export interface Replay {
+  calls: number;
+  changed: { callId: string; tool: string; args: Record<string, unknown>; was: "allow" | "ask" | "block" | null; now: { action: "allow" | "ask" | "block"; ruleIndex: number; matched: string; reason: string } }[];
+}
 /** One agent a catalog offers (GET /api/catalog), with whether it is already under agents/. */
 export interface CatalogAgent {
   name: string;

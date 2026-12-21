@@ -76,6 +76,8 @@ export const api = {
     return get<RunSummary[]>(s ? `/api/runs?${s}` : "/api/runs");
   },
   run: (agent: string, runId: string) => get<Envelope[]>(`/api/runs/${encodeURIComponent(agent)}/${encodeURIComponent(runId)}`),
+  /** The run's calls through the rules as they stand now. */
+  replay: (agent: string, runId: string) => get<import("./types").Replay>(`/api/runs/${encodeURIComponent(agent)}/${encodeURIComponent(runId)}/replay`),
   inbox: () => get<InboxResponse>("/api/inbox"),
   feed: (limit = 80) => get<FeedItem[]>(`/api/feed?limit=${limit}`),
   cost: (days = 14) => get<CostRow[]>(`/api/cost?days=${days}`),
