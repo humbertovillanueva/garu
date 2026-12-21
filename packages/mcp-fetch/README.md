@@ -7,7 +7,9 @@ written so the policy in the Garufile can be the only guard.
 - `fetch_text` GETs a page and returns its readable text (HTML stripped).
 - `post_message` posts text to one webhook (Slack, Discord, or anything that takes JSON). It
   exists only when the server was started with `WEBHOOK_URL`, so the model never chooses where a
-  message goes.
+  message goes. An ntfy topic (`ntfy.sh`, or `WEBHOOK_KIND=ntfy` for your own server) gets plain
+  text with `WEBHOOK_TITLE` and `WEBHOOK_TAGS` on it, so the message lands on your phone the way
+  Garu's own pushes do.
 
 ## What it refuses on its own
 

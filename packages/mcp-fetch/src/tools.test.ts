@@ -106,6 +106,19 @@ describe("post_message", () => {
     expect(JSON.parse(web.asked[1]!.body!)).toEqual({ text: "**hi**" });
   });
 
+  it("posts plain text with a title to an ntfy topic, so it lands on a phone", async () => {
+    const web = fakeWeb({ "https://ntfy.sh/": { body: "{}" }, "https://push.example.com/": { body: "{}" } });
+    const t = tools({ fetchFn: web.fetchFn, webhookUrl: "https://ntfy.sh/garu-abc", webhookTitle: "Nudge", webhookTags: "rabbit" });
+    expect(t.post_message!.description).toContain("phone");
+    const r = await run(t.post_message, { text: "No commit on GitHub today yet." });
+    expect(r.content[0]!.text).toBe("posted 30 chars to ntfy.sh");
+    expect(web.asked[0]).toMatchObject({ method: "POST", body: "No commit on GitHub today yet.", headers: { "content-type": "text/plain", Title: "Nudge", Tags: "rabbit", Priority: "high" } });
+    // A self-hosted one is named; without the name it is treated like any webhook.
+    await run(tools({ fetchFn: web.fetchFn, webhookUrl: "https://push.example.com/t", webhookKind: "ntfy" }).post_message, { text: "hi" });
+    expect(web.asked[1]).toMatchObject({ body: "hi", headers: { "content-type": "text/plain" } });
+    expect(web.asked[1]!.headers["Title"]).toBeUndefined();
+  });
+
   it("reports a refused post as an error", async () => {
     const web = fakeWeb({ "https://hooks.slack.com/": { status: 403, body: "invalid_token" } });
     const r = await run(tools({ fetchFn: web.fetchFn, webhookUrl: "https://hooks.slack.com/services/T/B/X" }).post_message, { text: "hi" });

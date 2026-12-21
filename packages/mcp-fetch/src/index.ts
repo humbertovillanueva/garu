@@ -8,8 +8,10 @@
  * this server may be asked to fetch. The tool stays dumb; the policy is smart.
  *
  * post_message — send text to one webhook (Slack or Discord incoming webhook, or
- * anything that accepts JSON). The URL comes from WEBHOOK_URL in this server's
- * environment, never from the model: it cannot choose where messages go.
+ * anything that accepts JSON; an ntfy topic gets plain text, so it lands on a phone). The URL
+ * comes from WEBHOOK_URL in this server's environment, never from the model: it cannot choose
+ * where messages go. WEBHOOK_TITLE and WEBHOOK_TAGS dress an ntfy push; WEBHOOK_KIND=ntfy names
+ * a self-hosted one.
  * The tools themselves live in tools.ts.
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -18,7 +20,7 @@ import { fetchTools } from "./tools.js";
 
 const server = new McpServer({ name: "garu-mcp-fetch", version: "0.1.0" });
 
-for (const [name, def] of Object.entries(fetchTools({ webhookUrl: process.env["WEBHOOK_URL"] }))) {
+for (const [name, def] of Object.entries(fetchTools({ webhookUrl: process.env["WEBHOOK_URL"], webhookKind: process.env["WEBHOOK_KIND"], webhookTitle: process.env["WEBHOOK_TITLE"], webhookTags: process.env["WEBHOOK_TAGS"] }))) {
   server.registerTool(name, { description: def.description, inputSchema: def.inputSchema, annotations: def.annotations }, async (args: unknown) => def.run(args as never));
 }
 

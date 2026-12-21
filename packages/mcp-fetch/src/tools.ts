@@ -109,6 +109,11 @@ const READS: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, ide
 export interface FetchToolsOptions {
   fetchFn?: typeof fetch;
   webhookUrl?: string | undefined;
+  /** "ntfy" says the webhook is an ntfy topic (a phone push), for a self-hosted one; ntfy.sh is known by its name. */
+  webhookKind?: string | undefined;
+  /** For an ntfy topic: the push's title and tags (an emoji name, like "rabbit"). */
+  webhookTitle?: string | undefined;
+  webhookTags?: string | undefined;
   /** DNS, injectable for tests: the addresses a host name resolves to. */
   lookupFn?: (host: string) => Promise<string[]>;
 }
@@ -201,8 +206,10 @@ export function fetchTools(opts: FetchToolsOptions = {}): Record<string, ToolDef
     if (h.protocol !== "https:" && !(h.protocol === "http:" && isHomeHost(h.hostname))) {
       throw new Error(`WEBHOOK_URL must be https://; http:// is fine only on your own network (e.g. http://192.168.1.20:8080/...)`);
     }
+    // An ntfy topic is a phone push: plain text with a title, the way Garu's own pushes go.
+    const ntfy = opts.webhookKind === "ntfy" || /(^|\.)ntfy\.sh$/.test(h.hostname);
     tools["post_message"] = tool(
-      "Post a text message to the configured channel (a Slack or Discord webhook set up by the user). Markdown-lite is fine. Keep it under 1900 characters.",
+      ntfy ? "Post a short text message to the user's phone (an ntfy push set up by the user). Plain text, no Markdown. Keep it under 1900 characters." : "Post a text message to the configured channel (a Slack or Discord webhook set up by the user). Markdown-lite is fine. Keep it under 1900 characters.",
       { text: z.string().min(1).max(1900) },
       // It adds a message and never removes anything, but each call posts again: not idempotent.
       { title: "Post to your channel", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -212,7 +219,9 @@ export function fetchTools(opts: FetchToolsOptions = {}): Record<string, ToolDef
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
         try {
-          const res = await fetchFn(u, { method: "POST", signal: ctrl.signal, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+          const res = ntfy
+            ? await fetchFn(u, { method: "POST", signal: ctrl.signal, headers: { "content-type": "text/plain", Priority: "high", ...(opts.webhookTitle ? { Title: opts.webhookTitle } : {}), ...(opts.webhookTags ? { Tags: opts.webhookTags } : {}) }, body: message })
+            : await fetchFn(u, { method: "POST", signal: ctrl.signal, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
           if (!res.ok) return text(`webhook answered HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`, true);
           return text(`posted ${message.length} chars to ${u.hostname}`);
         } finally {
