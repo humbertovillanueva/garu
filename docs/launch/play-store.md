@@ -344,6 +344,16 @@ them is `testers.md`)
 A reply that led to no change still gets its row, with "no change: …" and why, so the count of replies
 is honest and the reasoning is on record.
 
+## Build 7 (prepared 2026-12-21, not uploaded; builds 5 and 6 never were, so this one carries all three)
+
+versionCode 7, versionName 0.1.0, signed bundle at
+`packages/app/android/app/build/outputs/bundle/release/app-release.aab`. Added since build 6 was prepared: the
+runs are searchable by any word, down to what the agents read and wrote, with the line it was found in; a run's
+page says what today's rules would do with its calls ("With today's rules"); on the computer, the rules editor
+tries a change on the last 30 days of runs before it is saved, New agent brings one of Garu's own agents by name
+or a shared Garufile by address, ⌘K searches the runs, and / focuses the search on Runs; Nudge taps the phone
+too. The What's new card (`build-7`) lists the phone-side ones. Everything below from build 6 is in it as well.
+
 ## Build 6 (prepared 2026-11-25, not uploaded; build 5 never was, so this one carries both)
 
 versionCode 6, versionName 0.1.0, signed bundle at

@@ -1,6 +1,6 @@
-# The note to the testers, build 6
+# The note to the testers, build 7
 
-One WhatsApp message to the "Garu Testers" group when build 6 is on the closed track (build 5 was never uploaded; this one carries both). Short, three
+One WhatsApp message to the "Garu Testers" group when build 7 is on the closed track (builds 5 and 6 were never uploaded; this one carries all three). Short, three
 things to try, one question. The replies are the feedback Google asked to see; each one goes into
 `play-store.md` under "Applying for production" with the change it led to.
 
@@ -10,7 +10,8 @@ things to try, one question. The replies are the feedback Google asked to see; e
 >
 > New this time: swipe a card right to approve or left to decline, or tap Edit and approve your own
 > words; open the app after a few hours and Home tells you what happened while you were away; a run's
-> page says why it did what it did; and the faces move.
+> page says why it did what it did, and what today's rules would do with it; search the runs for any
+> word; and the faces move.
 >
 > Three things to try, two minutes:
 > 1. Open the app. A "What's new" card shows up; read it and tap Got it.
@@ -27,7 +28,8 @@ things to try, one question. The replies are the feedback Google asked to see; e
 >
 > Lo nuevo: desliza una tarjeta a la derecha para aprobar o a la izquierda para rechazar, o toca Editar y
 > aprueba con tus propias palabras; abre la app tras unas horas e Inicio te cuenta qué pasó mientras no
-> estabas; la página de una ejecución dice por qué hizo lo que hizo; y las caras se mueven.
+> estabas; la página de una ejecución dice por qué hizo lo que hizo, y qué harían las reglas de hoy con
+> ella; busca cualquier palabra en las ejecuciones; y las caras se mueven.
 >
 > Tres cosas por probar, dos minutos:
 > 1. Abre la app. Sale una tarjeta de "Novedades"; léela y toca Entendido.
