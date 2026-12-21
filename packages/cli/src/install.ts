@@ -143,3 +143,23 @@ export function installGarufile(text: string, root: string, opts: { name?: strin
   writeFileSync(file, out.endsWith("\n") ? out : `${out}\n`);
   return { file, garufile };
 }
+
+/**
+ * `garu new`'s first question: one of the catalog's agents, or your own. The catalog is fetched with a short
+ * patience; when it can't be, the question is skipped and `garu new` goes on as before. Returns the name picked, or null.
+ */
+export async function offerCatalog(
+  url: string,
+  pick: (label: string, choices: { key: string; label: string }[], def: string) => Promise<string>,
+  fetchFn: typeof fetch = (u) => fetch(u, { signal: AbortSignal.timeout(4000) }),
+): Promise<string | null> {
+  let agents: CatalogEntry[];
+  try { agents = (await fetchCatalog(url, fetchFn)).agents; } catch { return null; }
+  if (!agents.length) return null;
+  const w = Math.max(...agents.map((a) => a.name.length));
+  const choice = await pick(t("Start from one of Garu's agents, or make your own?"), [
+    { key: "own", label: t("my own, from a few questions") },
+    ...agents.map((a) => ({ key: a.name, label: `${a.name.padEnd(w)}  ${a.tagline ?? a.description}` })),
+  ], "own");
+  return choice === "own" ? null : agents.some((a) => a.name === choice) ? choice : null;
+}

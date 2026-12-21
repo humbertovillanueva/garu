@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseGarufile } from "@garu/kernel";
-import { describeForInstall, fetchSource, installGarufile, installedAgents, installedFrom, lookUp, planUpdate, resolveSource, stampInstalled } from "./install.js";
+import { describeForInstall, fetchSource, installGarufile, installedAgents, installedFrom, lookUp, offerCatalog, planUpdate, resolveSource, stampInstalled } from "./install.js";
 
 const FILE = `name: pond
 description: Watches the pond.
@@ -152,5 +152,23 @@ describe("where an agent came from", () => {
     expect(p.same).toBe(false);
     expect(p.added).toBe(2);
     expect(p.removed).toBe(1);
+  });
+});
+
+describe("garu new's first question", () => {
+  const catalog = (async () => new Response(JSON.stringify({ agents: [{ name: "pond", tagline: "Watches the pond.", source: "https://example.com/pond.yaml" }] }))) as typeof fetch;
+  it("offers the catalog's agents and your own, and hands back the pick", async () => {
+    const seen: { label: string; keys: string[]; def: string }[] = [];
+    const picks = (answer: string) => async (label: string, choices: { key: string; label: string }[], def: string) => { seen.push({ label, keys: choices.map((c) => c.key), def }); return answer; };
+    expect(await offerCatalog("https://example.com/agents.json", picks("pond"), catalog)).toBe("pond");
+    expect(seen[0]).toEqual({ label: "Start from one of Garu's agents, or make your own?", keys: ["own", "pond"], def: "own" });
+    expect(await offerCatalog("https://example.com/agents.json", picks("own"), catalog)).toBeNull();
+    expect(await offerCatalog("https://example.com/agents.json", picks("nope"), catalog)).toBeNull();
+  });
+  it("skips the question when the catalog can't be read", async () => {
+    let asked = false;
+    const r = await offerCatalog("https://example.com/agents.json", async () => { asked = true; return "own"; }, (async () => { throw new Error("offline"); }) as typeof fetch);
+    expect(r).toBeNull();
+    expect(asked).toBe(false);
   });
 });

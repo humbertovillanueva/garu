@@ -74,7 +74,7 @@ import { Reach } from "./ui-reach.js";
 import { VERSION } from "./version.js";
 import { KINDS, SCHEDULES, cronFor, fetchServerPath, isFreeModel, renderGarufile, suggestModel, type Kind, type Schedule, type ScaffoldAnswers } from "./scaffold.js";
 import { policyLines } from "./words.js";
-import { describeForInstall, fetchSource, installGarufile, installedAgents, lookUp, planUpdate, resolveSource } from "./install.js";
+import { describeForInstall, fetchSource, installGarufile, installedAgents, lookUp, offerCatalog, planUpdate, resolveSource } from "./install.js";
 import { catalogLines, catalogOf, catalogUrlFor, fetchCatalog } from "./catalog.js";
 import { acrossLine, replayAcross, replayLines } from "./replay.js";
 import { garufileMarkdown } from "./garufile-doc.js";
@@ -1073,6 +1073,25 @@ program
 
     try {
       if (rl) stdout.write(`\n${t("Let's make an agent. Enter accepts the default.")}\n`);
+
+      // Or one of Garu's own, by name: the page's "Or bring one that exists", in the terminal. Only when nothing was given on the line.
+      if (rl && !opts.task && !nameArg) {
+        section("");
+        const picked = await offerCatalog(catalogUrlFor(locale()), pick);
+        if (picked) {
+          const src = resolveSource(picked, catalogUrlFor(locale()));
+          if (src.kind !== "catalog") fail(t("no agent called \"{name}\" in {catalog}; `garu install` with no name lists them", { name: picked, catalog: catalogUrlFor(locale()) }));
+          const found = await lookUp(src);
+          const text = await fetchSource(found.source);
+          const g = parseGarufile(text, picked);
+          stdout.write(`\n${describeForInstall(g, process.env).map((l) => `  ${l}`).join("\n")}\n\n`);
+          if (!(await yesNo(t("Install it as agents/{name}/Garufile.yaml?", { name: g.name }), true))) { stdout.write(`${t("Nothing written.")}\n`); return; }
+          const r = installGarufile(text, process.cwd(), { from: found.entry.source, ...(opts.force ? { force: true } : {}) });
+          stdout.write(`✔ ${relative(process.cwd(), r.file)}\n`);
+          stdout.write(`  ${t("or open the control room (npm run garu -- ui --up), click {name}, and press Run job.", { name: r.garufile.name })}\n`);
+          return;
+        }
+      }
 
       // Task first: it's easier to name something once you've said what it does.
       let task = opts.task?.trim() ?? "";
