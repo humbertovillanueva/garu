@@ -26,6 +26,8 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - garu routine: list, add, pause, resume, remove
 - control room: routines on the page and the phone
 - docs: routines
+- changelog: today
+- routines test: a fixed order
 
 ## 2026-12-20
 
