@@ -14,6 +14,7 @@ import { createInterface } from "node:readline/promises";
 import { stdin, stdout, stderr } from "node:process";
 import { join, relative, resolve } from "node:path";
 import {
+  nextFire,
   RoutineTicker,
   RoutineStore,
   AUTH_CALLBACK_PORT,
@@ -719,6 +720,59 @@ program
     if (!pick || !existsSync(join(dir, pick))) fail(t("no run {run} for agent \"{agent}\"", { run: run ?? "", agent }));
     stdout.write(`${agent} · ${pick.replace(/\.jsonl$/, "")}\n`);
     for (const line of whyLines(readRun(join(dir, pick)))) stdout.write(`  · ${line}\n`);
+  });
+
+const routineCmd = program
+  .command("routine")
+  .description(t("Scheduled messages to an agent, made without touching its Garufile: list, add, pause, resume, remove"));
+const routineStore = () => new RoutineStore(resolve(process.cwd(), ".garu", "routines"));
+routineCmd
+  .command("list", { isDefault: true })
+  .description(t("Every routine, with when it fires next"))
+  .action(() => {
+    const all = routineStore().list();
+    if (!all.length) { stdout.write(`${t("No routines yet. garu routine add <agent> \"<words>\" --at <time> | --cron <pattern>")}\n`); return; }
+    const now = new Date();
+    for (const r of all) {
+      const next = nextFire(r, now);
+      const when = r.cron ? `cron ${r.cron}` : t("once, {time}", { time: new Date(r.at!).toLocaleString() });
+      const state = r.missed ? t("missed") : r.paused ? t("paused") : next ? t("next {time}", { time: next.toLocaleString() }) : t("done");
+      stdout.write(`${r.id}  ${r.agent.padEnd(8)} ${when}  · ${state}\n    ${r.message.replace(/\s+/g, " ").slice(0, 100)}\n`);
+    }
+  });
+routineCmd
+  .command("add")
+  .argument("<agent>", t("agent name"))
+  .argument("<message>", t("what to tell it, in your words"))
+  .option("--at <time>", t("once, at this time (ISO or anything Date reads, this computer's zone)"))
+  .option("--cron <pattern>", t("repeating, on this cron pattern"))
+  .description(t("Make a routine: once at a time, or repeating on a cron"))
+  .action((agent: string, message: string, opts: { at?: string; cron?: string }) => {
+    if (!discoverGarufiles(process.cwd()).agents.some((a) => a.garufile.name === agent)) fail(t("no agent called \"{agent}\" under this folder", { agent }));
+    if (opts.at && Number.isNaN(Date.parse(opts.at))) fail(t("\"{at}\" is not a time; try 2026-12-22T07:00 or \"Dec 22 2026 07:00\"", { at: opts.at }));
+    let r;
+    try { r = routineStore().add({ agent, message, ...(opts.at ? { at: new Date(opts.at).toISOString() } : {}), ...(opts.cron ? { cron: opts.cron } : {}) }); } catch (e) { fail((e as Error).message); }
+    const next = nextFire(r);
+    stdout.write(`✔ ${r.id}: ${agent}, ${r.cron ? `cron ${r.cron}` : t("once, {time}", { time: new Date(r.at!).toLocaleString() })}${next ? ` · ${t("next {time}", { time: next.toLocaleString() })}` : ""}\n`);
+    stdout.write(`  ${t("It fires while the control room runs the schedules (garu ui --up, or the login service) or garu up.")}\n`);
+  });
+for (const [verb, paused] of [["pause", true], ["resume", false]] as const) {
+  routineCmd
+    .command(verb)
+    .argument("<id>", t("the routine's id, from garu routine list"))
+    .description(paused ? t("Keep a routine but stop it firing") : t("Let a paused routine fire again"))
+    .action((id: string) => {
+      try { routineStore().update(id, { paused }); } catch (e) { fail((e as Error).message); }
+      stdout.write(`✔ ${id} ${paused ? t("paused") : t("resumed")}\n`);
+    });
+}
+routineCmd
+  .command("remove")
+  .argument("<id>", t("the routine's id, from garu routine list"))
+  .description(t("Remove a routine"))
+  .action((id: string) => {
+    if (!routineStore().remove(id)) fail(t("no routine {id}", { id }));
+    stdout.write(`✔ ${id} ${t("removed")}\n`);
   });
 
 program

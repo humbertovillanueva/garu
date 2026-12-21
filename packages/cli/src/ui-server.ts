@@ -197,7 +197,10 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
   const approver = withGrants(inbox.approver(opts.demo ? {} : { holdMs: ASK_HOLD_MS }), grants);
 
   const watchers: FSWatcher[] = [];
-  for (const dir of [opts.logRoot, opts.inboxRoot]) {
+  // The routines folder is made now, so a routine added from the terminal while the control room runs shows up live.
+  const routinesRoot = opts.routinesRoot ?? join(opts.root, ".garu", "routines");
+  if (!opts.demo) { try { mkdirSync(routinesRoot, { recursive: true }); } catch { /* read-only folder: the page still works */ } }
+  for (const dir of [opts.logRoot, opts.inboxRoot, routinesRoot]) {
     if (!existsSync(dir)) continue;
     try {
       // A decision written straight into the inbox folder (`garu approve`) is a reason to look at the parked runs.
@@ -470,7 +473,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
   }
   // Routines: scheduled messages to an agent, made from the page or the phone. They run when the schedules do
   // (--up), the way a cron does; without --up they wait, and the page says so.
-  const routines = new RoutineStore(opts.routinesRoot ?? join(opts.root, ".garu", "routines"));
+  const routines = new RoutineStore(routinesRoot);
   const routineTicker = opts.up && !opts.demo ? new RoutineTicker({
     store: routines,
     hasAgent: (name) => discover().agents.some((x) => x.garufile.name === name),
