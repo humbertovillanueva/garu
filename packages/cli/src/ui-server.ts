@@ -12,6 +12,8 @@ import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rea
 import { basename, dirname, extname, join, normalize, relative, resolve } from "node:path";
 import { Cron } from "croner";
 import {
+  editPolicyText,
+  readRun,
   replayRun,
   ChatStore,
   GrantStore,
@@ -87,6 +89,7 @@ import { desktopNotify, desktopNotifyEnabled } from "./desktop.js";
 import { KINDS, SCHEDULES, cronFor, fetchServerPath, isFreeModel, renderGarufile, suggestModel, type Kind, type Schedule, type ScaffoldAnswers } from "./scaffold.js";
 import { CATALOG_URL, catalogUrlFor, fetchCatalog, type Catalog } from "./catalog.js";
 import { describeForInstall, fetchSource, installGarufile, resolveSource } from "./install.js";
+import { replayAcross } from "./replay.js";
 
 /** How long the catalog "New agent" shows is kept before it is fetched again. */
 const CATALOG_CACHE_MS = 3600_000;
@@ -899,6 +902,27 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         return json(res, { tool: qualified, action: d.action, ruleIndex: d.ruleIndex, matched: d.matched, reason: d.reason });
       }
 
+      // The rules editor's "Try on past runs": the draft (the file's rules plus the pending edits, never written) over the
+      // agent's last 30 days of runs, with how many calls would go another way and the first few as examples. Read-only.
+      const polReplayM = /^\/api\/agents\/([^/]+)\/policy\/replay$/.exec(path);
+      if (polReplayM && req.method === "POST") {
+        const name = decodeURIComponent(polReplayM[1]!);
+        if (!/^[a-z][a-z0-9-]*$/.test(name)) return json(res, { error: t("bad agent name") }, 400);
+        const a = discover().agents.find((x) => x.garufile.name === name);
+        if (!a) return json(res, { error: t("no such agent") }, 404);
+        const body = (await readBody(req)) as { edits?: unknown };
+        const edits = Array.isArray(body.edits) ? (body.edits as PolicyEdit[]) : [];
+        let rules;
+        try { rules = edits.length ? editPolicyText(readFileSync(a.path, "utf8"), edits, a.path).garufile.policy : a.garufile.policy; } catch (e) { return json(res, { error: (e as Error).message }, 400); }
+        const since = Date.now() - 30 * 86_400_000;
+        const logs: { runId: string; startedAt: string; events: Envelope[] }[] = [];
+        for (const r of store.runs(name).filter((r) => Date.parse(r.startedAt) >= since).slice(0, 200)) {
+          try { logs.push({ runId: r.runId, startedAt: r.startedAt, events: readRun(r.path) }); } catch { /* a log that can't be read is left out */ }
+        }
+        const across = replayAcross(logs, rules);
+        const examples = across.changed.flatMap((c) => c.replay.changed.map((x) => ({ runId: c.runId, startedAt: logs.find((l) => l.runId === c.runId)!.startedAt, tool: x.tool, was: x.was, now: { action: x.now.action, ruleIndex: x.now.ruleIndex, matched: x.now.matched } })));
+        return json(res, { runs: across.runs, calls: across.calls, changed: examples.length, examples: examples.slice(0, 12) });
+      }
       const polM = /^\/api\/agents\/([^/]+)\/policy$/.exec(path);
       if (polM && req.method === "POST") {
         if (opts.demo) return json(res, { error: t("This is the demo: it can't do that. Garu on your own computer can.") }, 403);

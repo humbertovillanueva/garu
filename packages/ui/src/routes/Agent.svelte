@@ -3,7 +3,7 @@
   import { scrollBehavior } from "../lib/a11y.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
   import { href } from "../lib/router.svelte";
-  import { usd, humanTime, statusLine, runStatus, until, duration, cronLabel, triggerLabel, plainTimes, dayLabel } from "../lib/format";
+  import { usd, humanTime, statusLine, runStatus, until, duration, cronLabel, triggerLabel, plainTimes, dayLabel, actionWord, wouldWord } from "../lib/format";
   import Mark from "../lib/components/Mark.svelte";
   import Status from "../lib/components/Status.svelte";
   import Decision from "../lib/components/Decision.svelte";
@@ -176,28 +176,43 @@
   let savingRules = $state(false);
   function startRules() {
     rules = (a?.policy?.list ?? []).map((r, index) => ({ tool: r.tool, action: r.action, reason: r.reason ?? "", ...(r.when ? { when: r.when } : {}), index }));
-    removed = []; rulesError = null; editingRules = true;
+    removed = []; rulesError = null; rulesTry = null; editingRules = true;
   }
   const whenText = (w: Record<string, Record<string, unknown>>) => Object.entries(w).map(([k, p]) => `${k} ${Object.entries(p).map(([op, v]) => `${op} ${typeof v === "string" ? v : JSON.stringify(v)}`).join(", ")}`).join("; ");
+  /** The edits that turn the file's rules into the list as it stands in the editor. */
+  function buildEdits(): import("../lib/types").PolicyEdit[] {
+    const before = a?.policy?.list ?? [];
+    const edits: import("../lib/types").PolicyEdit[] = [];
+    // Changes to rules that were there, by their old position; then removals from the bottom up; then additions by their new position.
+    for (const r of rules) {
+      if (r.index === null) continue;
+      const old = before[r.index]!;
+      const e: import("../lib/types").PolicyEdit = { op: "set", index: r.index };
+      if (r.tool.trim() !== old.tool) e.tool = r.tool.trim();
+      if (r.action !== old.action) e.action = r.action;
+      if ((r.reason.trim() || null) !== (old.reason ?? null)) e.reason = r.reason.trim() || null;
+      if (e.tool !== undefined || e.action !== undefined || e.reason !== undefined) edits.push(e);
+    }
+    for (const i of [...removed].sort((x, y) => y - x)) edits.push({ op: "remove", index: i });
+    // After removals the survivors shift up; a new rule's position is where it sits in the edited list.
+    rules.forEach((r, at) => { if (r.index === null) edits.push({ op: "add", index: at, rule: { tool: r.tool.trim(), action: r.action, ...(r.reason.trim() ? { reason: r.reason.trim() } : {}) } }); });
+    return edits;
+  }
+  // "Try on past runs": the list as edited, over the last 30 days of runs, before anything is saved.
+  let rulesTry = $state<import("../lib/types").PolicyReplay | null>(null);
+  let tryingRules = $state(false);
+  async function tryRules() {
+    if (tryingRules || !a) return;
+    tryingRules = true; rulesError = null;
+    try { rulesTry = await api.replayPolicy(a.name, buildEdits()); }
+    catch (e) { rulesError = errorText(e); rulesTry = null; }
+    finally { tryingRules = false; }
+  }
   async function saveRules() {
     if (savingRules || !a) return;
     savingRules = true; rulesError = null;
     try {
-      const before = a.policy?.list ?? [];
-      const edits: import("../lib/types").PolicyEdit[] = [];
-      // Changes to rules that were there, by their old position; then removals from the bottom up; then additions by their new position.
-      for (const r of rules) {
-        if (r.index === null) continue;
-        const old = before[r.index]!;
-        const e: import("../lib/types").PolicyEdit = { op: "set", index: r.index };
-        if (r.tool.trim() !== old.tool) e.tool = r.tool.trim();
-        if (r.action !== old.action) e.action = r.action;
-        if ((r.reason.trim() || null) !== (old.reason ?? null)) e.reason = r.reason.trim() || null;
-        if (e.tool !== undefined || e.action !== undefined || e.reason !== undefined) edits.push(e);
-      }
-      for (const i of [...removed].sort((x, y) => y - x)) edits.push({ op: "remove", index: i });
-      // After removals the survivors shift up; a new rule's position is where it sits in the edited list.
-      rules.forEach((r, at) => { if (r.index === null) edits.push({ op: "add", index: at, rule: { tool: r.tool.trim(), action: r.action, ...(r.reason.trim() ? { reason: r.reason.trim() } : {}) } }); });
+      const edits = buildEdits();
       if (!edits.length) { editingRules = false; return; }
       await api.editPolicy(a.name, edits);
       editingRules = false;
@@ -399,8 +414,26 @@
             <!-- A new rule goes above a closing catch-all ("*"), where it can still win; otherwise at the end. -->
             <button class="btn mt-2 py-1 text-[13px]" onclick={() => { const at = rules.length && rules[rules.length - 1]!.tool.trim() === "*" ? rules.length - 1 : rules.length; rules = [...rules.slice(0, at), { tool: "", action: "ask", reason: "", index: null }, ...rules.slice(at)]; }}>{t("Add a rule")}</button>
             {#if rulesError}<p class="mt-2 text-[12.5px]" style="color: var(--color-bad)">{rulesError}</p>{/if}
-            <div class="mt-3 flex gap-2">
+            {#if rulesTry}
+              <div class="mt-3 rounded-lg border hairline p-3 text-[13px]">
+                {#if !rulesTry.calls}
+                  <p class="text-fg-2">{t("No calls in {runs} runs, so there is nothing to compare.", { runs: rulesTry.runs })}</p>
+                {:else if !rulesTry.changed}
+                  <p class="text-fg-2">{t("Across {runs} runs and {calls} calls, these rules would do the same with every one.", { runs: rulesTry.runs, calls: rulesTry.calls })}</p>
+                {:else}
+                  <p class="mb-1.5 text-fg-2">{rulesTry.changed === 1 ? t("Across {runs} runs and {calls} calls, 1 would go another way with these rules:", { runs: rulesTry.runs, calls: rulesTry.calls }) : t("Across {runs} runs and {calls} calls, {k} would go another way with these rules:", { runs: rulesTry.runs, calls: rulesTry.calls, k: rulesTry.changed })}</p>
+                  <ul class="list-disc space-y-1 pl-5 text-fg-2">
+                    {#each rulesTry.examples as x, i (`${x.runId}-${i}`)}
+                      <li><span class="mono text-[12.5px]">{x.tool}</span>: {actionWord(x.was)}, {wouldWord(x.now.action)} <span class="text-mute">({x.now.ruleIndex >= 0 ? t("rule {n} ({tool})", { n: x.now.ruleIndex + 1, tool: x.now.matched }) : t("no rule matches")})</span> · <a class="text-mute hover:text-fg" href={href("run", a.name, x.runId)}>{humanTime(x.startedAt)}</a></li>
+                    {/each}
+                  </ul>
+                  {#if rulesTry.changed > rulesTry.examples.length}<p class="mt-1 text-[12px] text-mute">{t("and {n} more", { n: rulesTry.changed - rulesTry.examples.length })}</p>{/if}
+                {/if}
+              </div>
+            {/if}
+            <div class="mt-3 flex flex-wrap gap-2">
               <button class="btn btn-primary" disabled={savingRules || rules.some((r) => !r.tool.trim())} onclick={saveRules}>{t("Save to the Garufile")}</button>
+              <button class="btn" disabled={tryingRules || rules.some((r) => !r.tool.trim())} onclick={tryRules}>{tryingRules ? t("Trying…") : t("Try on past runs")}</button>
               <button class="btn" disabled={savingRules} onclick={() => (editingRules = false)}>{t("Cancel")}</button>
             </div>
             <p class="mt-2 text-[12px] text-mute">{t("A rule's conditions stay as written; edit the file for those. The next run uses the new rules.")}</p>

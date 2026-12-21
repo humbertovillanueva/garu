@@ -851,6 +851,16 @@ describe("a past run through today's rules", () => {
     expect(replay.calls).toBe(2);
     expect(replay.changed.map((c) => [c.tool, c.was, c.now.action])).toEqual([["fs.read_file", "allow", "block"], ["fs.write_file", "block", "ask"]]);
     expect((await get("/api/runs/vault/nope/replay")).status).toBe(404);
+    // The editor's "Try on past runs": the file's rules, then a draft that lets the read through (never written).
+    const now = (await (await post("/api/agents/vault/policy/replay", { edits: [] })).json()) as { runs: number; calls: number; changed: number; examples: { tool: string; was: string; now: { action: string } }[] };
+    expect(now).toMatchObject({ calls: 2, changed: 2 });
+    expect(now.runs).toBeGreaterThanOrEqual(1);
+    const draft = (await (await post("/api/agents/vault/policy/replay", { edits: [{ op: "add", index: 0, rule: { tool: "fs.read_file", action: "allow" } }] })).json()) as { changed: number; examples: { tool: string }[] };
+    expect(draft.changed).toBe(1);
+    expect(draft.examples.map((e) => e.tool)).toEqual(["fs.write_file"]);
+    expect((await (await post("/api/agents/vault/policy/replay", { edits: [] })).json() as { changed: number }).changed).toBe(2); // the draft was never written
+    expect((await post("/api/agents/vault/policy/replay", { edits: [{ op: "remove", index: 99 }] })).status).toBe(400);
+    expect((await post("/api/agents/nobody/policy/replay", { edits: [] })).status).toBe(404);
     expect((await get(`/api/runs/nobody/${r.runId}/replay`)).status).toBe(404);
   });
 });

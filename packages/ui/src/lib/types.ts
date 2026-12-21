@@ -274,6 +274,13 @@ export interface NewAgentOptions {
   models: { model: string; why: string; cap: number | null }[];
   taken: string[];
 }
+/** A draft of the rules over the last 30 days of runs (POST /api/agents/:agent/policy/replay). */
+export interface PolicyReplay {
+  runs: number;
+  calls: number;
+  changed: number;
+  examples: { runId: string; startedAt: string; tool: string; was: "allow" | "ask" | "block" | null; now: { action: "allow" | "ask" | "block"; ruleIndex: number; matched: string } }[];
+}
 /** A past run through today's rules (GET /api/runs/:agent/:run/replay). */
 export interface Replay {
   calls: number;

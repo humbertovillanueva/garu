@@ -183,3 +183,12 @@ export function plainTimes(text: string): string {
     return Number.isNaN(d.getTime()) ? iso : humanTime(iso);
   });
 }
+
+/** A policy decision in the past tense, for a replay: what the call did then. */
+export function actionWord(action: string | null): string {
+  return action === "allow" ? t("went through") : action === "ask" ? t("asked you") : action === "block" ? t("was blocked") : t("was never decided");
+}
+/** The same, as what a rule set would do with it. */
+export function wouldWord(action: string): string {
+  return action === "allow" ? t("would go through") : action === "ask" ? t("would ask you") : t("would be blocked");
+}

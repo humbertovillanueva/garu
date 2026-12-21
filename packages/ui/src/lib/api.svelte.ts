@@ -109,6 +109,8 @@ export const api = {
   makeBackup: () => post<{ name: string; at: string; bytes: number; backups: import("./types").Settings["backups"] }>("/api/backups"),
   /** What the policy would do with one call: the decision and the rule that made it. */
   tryPolicy: (agent: string, tool: string, args: Record<string, unknown>) => post<{ tool: string; action: "allow" | "ask" | "block"; ruleIndex: number; matched: string; reason: string }>(`/api/agents/${encodeURIComponent(agent)}/policy/try`, { tool, args }),
+  /** The rules as edited (not saved) over the agent's recent runs: how many calls would go another way. */
+  replayPolicy: (agent: string, edits: import("./types").PolicyEdit[]) => post<import("./types").PolicyReplay>(`/api/agents/${encodeURIComponent(agent)}/policy/replay`, { edits }),
   editPolicy: (agent: string, edits: import("./types").PolicyEdit[]) => post<import("./types").Agent>(`/api/agents/${encodeURIComponent(agent)}/policy`, { edits }),
   /** Retire an agent: its folder goes aside under .garu/retired; the terminal brings it back. */
   retire: (agent: string) => post<{ name: string; movedTo: string }>(`/api/agents/${encodeURIComponent(agent)}/retire`),

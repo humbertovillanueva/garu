@@ -3,7 +3,7 @@
   import { announce } from "../lib/a11y.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
   import { href } from "../lib/router.svelte";
-  import { usd, span, humanTime, clock, cronLabel, triggerLabel, plainTimes, until, statusLabel } from "../lib/format";
+  import { usd, span, humanTime, clock, cronLabel, triggerLabel, plainTimes, until, statusLabel, actionWord, wouldWord } from "../lib/format";
   import { renderMarkdown } from "../lib/md";
   import Mark from "../lib/components/Mark.svelte";
   import Status from "../lib/components/Status.svelte";
@@ -148,8 +148,6 @@
     if (!end || !a?.configured) { replay = null; return; }
     void api.replay(agent, runId).then((r) => (replay = r)).catch(() => (replay = null));
   });
-  const wordFor = (action: string | null) => (action === "allow" ? t("went through") : action === "ask" ? t("asked you") : action === "block" ? t("was blocked") : t("was never decided"));
-  const wouldFor = (action: string) => (action === "allow" ? t("would go through") : action === "ask" ? t("would ask you") : t("would be blocked"));
   const ruleFor = (c: Replay["changed"][number]) => (c.now.ruleIndex >= 0 ? t("rule {n} ({tool})", { n: c.now.ruleIndex + 1, tool: c.now.matched }) : t("no rule matches"));
   let steps = $state(false);
   $effect(() => { if (status === "running") steps = true; });
@@ -225,7 +223,7 @@
           <p class="mb-1.5 text-[13.5px] text-fg-2">{replay.changed.length === 1 ? t("Of {n} calls, 1 would go another way with today's rules:", { n: replay.calls }) : t("Of {n} calls, {k} would go another way with today's rules:", { n: replay.calls, k: replay.changed.length })}</p>
           <ul class="list-disc space-y-1.5 pl-5 text-[13.5px] text-fg-2">
             {#each replay.changed as c (c.callId)}
-              <li><span class="mono text-[12.5px]">{c.tool}</span>: {wordFor(c.was)}, {wouldFor(c.now.action)} <span class="text-mute">({ruleFor(c)})</span></li>
+              <li><span class="mono text-[12.5px]">{c.tool}</span>: {actionWord(c.was)}, {wouldWord(c.now.action)} <span class="text-mute">({ruleFor(c)})</span></li>
             {/each}
           </ul>
         {/if}
