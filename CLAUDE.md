@@ -50,7 +50,7 @@ docs/video/remotion the launch video's source (Remotion 4, React); see "Launch v
 
 ```
 npm install && npm run build          # all workspaces
-npm run typecheck && npm test         # tsc -b, vitest (442 tests, one of them over the built CLI); run before every commit
+npm run typecheck && npm test         # tsc -b, vitest (446 tests, one of them over the built CLI); run before every commit
 npx svelte-check --workspace packages/ui
 npm run garu -- <cmd>                 # the CLI from the repo (no global install yet)
 npm run garu -- service install|status|logs|restart|uninstall   # Garu as a login service (launchd)
@@ -200,10 +200,15 @@ temp path hidden); `scripts/play-shots.mjs` makes the Play and App Store cards f
   for it with `?lang=es`, the terminal under `GARU_LANG=es`), `--from` on install picks another, `GARU_CATALOG_URL` points the
   control room at one. "New agent" offers it under
   "Or bring one that exists" (`GET /api/catalog` cached an hour; `POST /api/install {source}` looks, `{confirm: true}` writes;
-  names and URLs only, never a file).
+  names and URLs only, never a file). An installed file carries `# installed from: <address> · <day>` under the schema line;
+  `garu install --update [name]` refetches, compares without the stamp (`planUpdate`), asks, rewrites.
 - Replay (`kernel/src/replay.ts`): `replayRun(events, rules)` decides a past run's calls again with the rules as they stand and lists
   the ones that change (`was` → `now`, with the rule); `garu replay <agent> [run]` (`cli/src/replay.ts`, `replayLines`) and the run
   page's "With today's rules" panel (`GET /api/runs/<agent>/<run>/replay`, asked once the run is over) say it in the same sentences.
+  The rules editor's "Try on past runs" (`POST /api/agents/<agent>/policy/replay {edits}`: `editPolicyText` for the draft, never
+  written, over `replayAcross` on the last 30 days, 200 logs at most) says how many calls would go another way, twelve examples.
+- mcp-fetch's `post_message` to an ntfy topic (`ntfy.sh`, or `WEBHOOK_KIND=ntfy`) sends plain text with `WEBHOOK_TITLE` / `WEBHOOK_TAGS`,
+  so an agent's line lands on the phone; Nudge has a second server, `phone`, on `GARU_NOTIFY_URL` and posts to both.
 - Search: `GET /api/runs?q=` looks in summaries, the asks' text and the last 30 days of what the agents read and wrote
   (`RunStore.search` over `runText`, `kernel/src/store.ts`; at most 400 logs, texts cached by mtime); a log hit carries `match`,
   a snippet the Runs page shows. ⌘K's last item searches the runs for the word (`#/runs?q=…`; the router carries `route.query`).
@@ -266,7 +271,7 @@ temp path hidden); `scripts/play-shots.mjs` makes the Play and App Store cards f
 
 Built and running: kernel, CLI, control room (with everything an owner does from the page: a new agent, its job,
 its rules and a call to try, retire, backups, the month's budget, sign in again), Android app (debug and the
-signed Play build 6), iPhone app in the Simulator, login service with catch-up, the Google agents, Nudge, the
+signed Play build 7), iPhone app in the Simulator, login service with catch-up, the Google agents, Nudge, the
 public demos, brand, Owner's Guide, launch video v10, Spanish end to end. Both audits are done (`docs/audit-2026-10-12.md`,
 `docs/audit-2026-10-27.md`), including their last two decisions: the v6 videos and the WAV left the
 tree, and the iPhone pairs by scanning a `garu://pair` code with its own camera (the pairing panel's
@@ -279,7 +284,7 @@ Spanish screenshots; the opt-in link is https://play.google.com/apps/testing/io.
 twelve family testers have been opted in since 2026-10-16. The first production application (2026-10-31)
 was answered on 2026-11-01: "more testing required", testers not engaged, no feedback-and-update cycle. The
 clock restarted that day: keep at least twelve testers opted in without a gap, and "Apply for production"
-opens again on **2026-11-15**. Until then: collect one piece of feedback per tester (WhatsApp), ship build 6 (versionCode 6, prepared 2026-11-25; build 5 never went up)
+opens again on **2026-11-15**. Until then: collect one piece of feedback per tester (WhatsApp), ship build 7 (versionCode 7, prepared 2026-12-21; builds 5 and 6 never went up)
 to the closed track with a change that came from it, and rewrite the answers with what really happened.
 The verdict, the plan and the answers as sent are in `docs/launch/play-store.md` ("Applying for
 production"). Also due, by 2027-02-01: declare non-trader status in the Play Console (Manage account →
