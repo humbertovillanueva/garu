@@ -14,6 +14,7 @@
   import Icon from "../lib/components/Icon.svelte";
   import { isApp } from "../lib/server.svelte";
   import { renderMarkdown } from "../lib/md";
+  import { headline } from "../lib/text";
   import { t, parts } from "../lib/i18n.svelte";
   import { ticker } from "../lib/clock.svelte";
   import { prefs, setPref } from "../lib/prefs.svelte";
@@ -70,8 +71,8 @@
   /** The dot under an avatar: what the agent is up to, at a glance. */
   const dotColor = (s: string) => s === "working" ? "var(--color-ok)" : s === "waiting" || s === "needs-setup" ? "var(--color-ask)" : "var(--color-mute)";
   const ratio = (v: number, max: number) => (max > 0 ? Math.max(v / max, v > 0 ? 0.12 : 0) : 0);
-  /** A result as one line: no Markdown, no line breaks, the first sentence or so. */
-  const oneLine = (s: string) => plainTimes(s).replace(/[#*_`>]/g, "").replace(/\s+/g, " ").trim();
+  /** A result as one line: the first sentence, no Markdown, machine times said as times. */
+  const oneLine = (s: string) => headline(plainTimes(s));
   // Yesterday in one folded row: its runs and spend from the week's days.
   const yesterday = $derived.by(() => { const d = new Date(ticker.now); d.setDate(d.getDate() - 1); const key = localDay(d); return week?.days.find((x) => x.day === key) ?? null; });
   // The month against the budget, and the pace.

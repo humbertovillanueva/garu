@@ -10,6 +10,7 @@
   import { renderMarkdown } from "../md";
   import { t } from "../i18n.svelte";
   import type { ChatMessage } from "../types";
+  import { plainWords } from "../text";
 
   let { agent, messages }: { agent: string; messages: ChatMessage[] } = $props();
 
@@ -32,7 +33,6 @@
   const key = (runs: ChatMessage[]) => runs[0]!.id;
   /** "no change", "nothing changed", "ok" and the like: the run had nothing to say. */
   const quiet = (s: string) => /^\W*(no change|nothing (changed|new|to report)|ok|done)\W*$/i.test(s.trim());
-  const oneLine = (s: string) => s.replace(/[#*_`>]/g, "").replace(/\s+/g, " ").trim();
   function headline(runs: ChatMessage[]): string {
     const n = runs.length;
     const allQuiet = runs.every((r) => quiet(r.text));
@@ -58,7 +58,7 @@
             <button class="flex min-h-11 w-full items-start gap-2 py-1.5 text-left" onclick={() => (open[k] = !open[k])} aria-expanded={Boolean(open[k])}>
               <span class="min-w-0 flex-1">
                 <span class="block text-[12px] text-mute">{headline(runs)}</span>
-                {#if !open[k] && !allQuiet}<span class="mt-0.5 line-clamp-2 block text-[13px] text-fg-2">{plainTimes(oneLine(([...runs].reverse().find((r) => !quiet(r.text)) ?? latest).text))}</span>{/if}
+                {#if !open[k] && !allQuiet}<span class="mt-0.5 line-clamp-2 block text-[13px] text-fg-2">{plainTimes(plainWords(([...runs].reverse().find((r) => !quiet(r.text)) ?? latest).text))}</span>{/if}
               </span>
               <span class="mt-0.5 flex-none text-mute transition-transform" style="transform: rotate({open[k] ? 90 : 0}deg)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>
             </button>
