@@ -102,6 +102,8 @@
     if (!live.up && scheduled) return t("Nothing has run today, and nothing will: schedules are off.");
     return t("Quiet so far today. Nothing needs you.");
   });
+  // The "what's new" strip, unfolded.
+  let moreNew = $state(false);
   let lastStatus: string | null = null;
   $effect(() => { const s = statusText; if (lastStatus !== null && s !== lastStatus) announce(s); lastStatus = s; });
 </script>
@@ -116,20 +118,6 @@
       <button type="button" class="hidden min-w-[240px] items-center gap-2 rounded-xl border hairline bg-panel px-3 py-2 text-left text-[13.5px] text-mute transition hover:border-line-2 hover:text-fg lg:flex" onclick={openPalette}><Icon name="spark" size={15} /><span>{t("Jump or search")}</span><span class="mono ml-auto text-[12px]">⌘K</span></button>
     {/if}
   </div>
-
-  {#if prefs.seenRelease !== latest.id}
-    <!-- What the update brought, once per release: on the phone the change a tester's remark made, on the desktop what the last deploy changed. -->
-    <div class="panel-raised rise p-4" role="region" aria-label={t("What's new")}>
-      <div class="flex items-baseline justify-between gap-3">
-        <div class="text-[15px] font-semibold">{isApp ? t("What's new in this version") : t("What's new")}</div>
-        {#if isApp}<div class="text-[12px] text-mute">{latest.version}</div>{/if}
-      </div>
-      <ul class="mt-2 list-disc space-y-1 pl-5 text-[13.5px] text-fg-2">
-        {#each latest.lines() as line}<li>{line}</li>{/each}
-      </ul>
-      <div class="mt-3"><button class="btn py-1 text-[12.5px]" onclick={() => setPref("seenRelease", latest.id)}>{t("Got it")}</button></div>
-    </div>
-  {/if}
 
   {#if live.loaded && live.agents.length}
     <!-- Every agent in a row: a face, a name, and a dot for what it is up to. Only where the rail isn't: the phone. -->
@@ -292,4 +280,23 @@
       {/if}
     </aside>
   </div>
+
+  {#if prefs.seenRelease !== latest.id}
+    <!-- What the update brought, once per release, after the day: one line folded, the rest a tap away. It used to open
+         Home, and on a phone the first screen was release notes while an ask waited below. -->
+    <div class="panel rise px-4 py-3" role="region" aria-label={t("What's new")}>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13.5px]">
+        <span class="tag tag-accent">{isApp ? t("New in this version") : t("New")}</span>
+        <span class="min-w-0 flex-1 basis-full text-fg-2 sm:basis-0" class:line-clamp-2={!moreNew}>{latest.lines()[0]}</span>
+        {#if latest.lines().length > 1}<button type="button" class="tap flex-none text-mute hover:text-fg" onclick={() => (moreNew = !moreNew)} aria-expanded={moreNew}>{moreNew ? t("less") : t("and {n} more", { n: latest.lines().length - 1 })}</button>{/if}
+        <button type="button" class="btn flex-none !py-1 !text-[12.5px]" onclick={() => setPref("seenRelease", latest.id)}>{t("Got it")}</button>
+      </div>
+      {#if moreNew}
+        <ul class="mt-2 list-disc space-y-1 pl-5 text-[13.5px] text-fg-2">
+          {#each latest.lines().slice(1) as line}<li>{line}</li>{/each}
+        </ul>
+        {#if isApp}<div class="mt-2 text-[12px] text-mute">{latest.version}</div>{/if}
+      {/if}
+    </div>
+  {/if}
 </section>
