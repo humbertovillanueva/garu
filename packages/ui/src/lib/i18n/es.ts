@@ -312,7 +312,6 @@ export const es: Record<string, string> = {
   "Coming up": "Próximamente",
   "This week": "Esta semana",
   "Spent": "Gastado",
-  "times": "veces",
   "approved": "aprobado",
   "expired": "expiró",
   "declined": "rechazado",
@@ -756,6 +755,11 @@ export const es: Record<string, string> = {
   "last ran {time}": "corrió {time}",
   "Resume": "Reanudar",
   "Open": "Abrir",
+  // ---- Runs
+  "Every run, searchable down to what the agents read and wrote.": "Cada ejecución, buscable hasta lo que los agentes leyeron y escribieron.",
+  "All agents": "Todos los agentes",
+  "1 run mentions “{q}”": "1 ejecución menciona “{q}”",
+  "{n} runs mention “{q}”": "{n} ejecuciones mencionan “{q}”",
   // ---- Inbox
   "Waiting": "En espera",
   "1 waiting": "1 en espera",

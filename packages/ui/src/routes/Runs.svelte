@@ -5,7 +5,8 @@
    * 1:00 – 6:00 PM") that opens on tap, so a heartbeat agent doesn't bury the runs that matter.
    */
   import { untrack } from "svelte";
-  import { api, live, loader, errorText } from "../lib/api.svelte";
+  import { api, live, loader, errorText, agentByName } from "../lib/api.svelte";
+  import { KIND_COLOR, NO_FACE_COLOR } from "../lib/colors";
   import LoadError from "../lib/components/LoadError.svelte";
   import { href, route } from "../lib/router.svelte";
   import { usd, clock, dayLabel, duration, statusLabel, runStatus, triggerLabel, plainTimes } from "../lib/format";
@@ -40,14 +41,19 @@
     search?.focus();
     search?.select();
   }
-  $effect(() => { live.tick; q; const n = untrack(() => shown); load(api.runs(undefined, { limit: n, ...(q ? { q } : {}) }), (r) => { runs = r; error = null; }, (m) => (error = m)); });
+  // One agent, or all of them: pills under the title; the server filters.
+  let agentFilter = $state("");
+  $effect(() => { live.tick; q; agentFilter; const n = untrack(() => shown); load(api.runs(agentFilter || undefined, { limit: n, ...(q ? { q } : {}) }), (r) => { runs = r; error = null; }, (m) => (error = m)); });
+  const colorOf = (name: string) => { const k = agentByName(name)?.persona?.kind ?? live.agents.find((a) => a.name === name)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
+  /** The snippet with the searched word lit, as safe text pieces. */
+  const lit = (match: string) => { if (!q) return [{ text: match, hit: false }]; const out: { text: string; hit: boolean }[] = []; const lower = match.toLowerCase(), needle = q.toLowerCase(); let i = 0; for (;;) { const at = lower.indexOf(needle, i); if (at < 0) { out.push({ text: match.slice(i), hit: false }); break; } if (at > i) out.push({ text: match.slice(i, at), hit: false }); out.push({ text: match.slice(at, at + needle.length), hit: true }); i = at + needle.length; } return out; };
   // Fewer than asked for means the list ends here; a full page may have more behind it.
   const maybeMore = $derived(runs !== null && runs.length >= shown);
   async function showOlder() {
     if (older || !runs) return;
     older = true;
     try {
-      const more = await api.runs(undefined, { offset: runs.length, limit: PAGE, ...(q ? { q } : {}) });
+      const more = await api.runs(agentFilter || undefined, { offset: runs.length, limit: PAGE, ...(q ? { q } : {}) });
       const seen = new Set(runs.map((r) => r.runId));
       runs = [...runs, ...more.filter((r) => !seen.has(r.runId))];
       // A short page means the list ends here, so the button goes away until new runs land.
@@ -78,70 +84,77 @@
 
 <svelte:window onkeydown={onKey} />
 
-<section class="space-y-5">
-  <div class="rise flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-    <h1 class="title">{t("Runs")}</h1>
-    <div class="flex w-full flex-wrap items-baseline gap-x-4 gap-y-2 sm:w-auto">
-      <input bind:this={search} class="field w-full py-1 text-[13px] sm:w-64" type="search" placeholder={t("Search runs")} aria-label={t("Search runs")} value={typed} oninput={(e) => onSearch(e.currentTarget.value)} />
-      {#if runs?.length}<a href={href("cost")} class="tap whitespace-nowrap text-[13px] text-mute hover:text-fg">{t("{total} total · Cost", { total: usd(total) })}</a>{/if}
+<section class="space-y-6">
+  <div class="rise flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <h1 class="title">{t("Runs")}</h1>
+      <p class="mt-2 text-[15px] text-mute">{t("Every run, searchable down to what the agents read and wrote.")}</p>
     </div>
+    <label class="flex w-full items-center gap-2 rounded-xl border bg-panel px-3 py-2 text-[13.5px] text-mute sm:w-[320px]" style="border-color: var(--color-line-2)">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input bind:this={search} class="w-full bg-transparent text-fg outline-none" type="search" placeholder={t("Search runs")} aria-label={t("Search runs")} value={typed} oninput={(e) => onSearch(e.currentTarget.value)} />
+    </label>
   </div>
+
+  {#if live.agents.length > 1}
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" class="tag !px-3 !py-1.5 !text-[13px]" class:tag-accent={agentFilter === ""} style={agentFilter === "" ? "" : "background: var(--color-panel); border: 1px solid var(--color-line); color: var(--color-fg-2)"} onclick={() => { agentFilter = ""; shown = PAGE; }}>{t("All agents")}</button>
+      {#each live.agents as a (a.name)}
+        <button type="button" class="tag !px-3 !py-1.5 !text-[13px]" style={agentFilter === a.name ? `background: color-mix(in oklab, ${colorOf(a.name)} 22%, transparent); color: ${colorOf(a.name)}` : "background: var(--color-panel); border: 1px solid var(--color-line); color: var(--color-fg-2)"} aria-pressed={agentFilter === a.name} onclick={() => { agentFilter = agentFilter === a.name ? "" : a.name; shown = PAGE; }}>{a.name}</button>
+      {/each}
+      {#if runs?.length && q}<span class="ml-auto text-[13px] text-mute">{runs.length === 1 ? t("1 run mentions “{q}”", { q }) : t("{n} runs mention “{q}”", { n: runs.length, q })}</span>
+      {:else if runs?.length}<a href={href("cost")} class="tap ml-auto whitespace-nowrap text-[13px] text-mute hover:text-fg">{t("{total} total · Cost", { total: usd(total) })}</a>{/if}
+    </div>
+  {/if}
+
   {#if runs === null}
-    {#if error}<LoadError message={error} />{:else}<Skeleton rows={6} h={44} />{/if}
+    {#if error}<LoadError message={error} />{:else}<Skeleton rows={6} h={52} />{/if}
   {:else if runs.length === 0 && q}
     <Empty title={t("No run matches “{q}”", { q })} hint={t("It looks in summaries, in what the asks said (a recipient, a subject, a file name) and in the last 30 days of what the agents read and wrote.")} />
   {:else if runs.length === 0}
     <Empty title={t("No runs yet")} hint={t("Open an agent and press Run now.")} />
   {:else}
     {#each days as d (d.day)}
-      <div>
-        <div class="mb-2 flex items-baseline justify-between text-[11px] text-mute">
-          <span class="uppercase tracking-wider">{d.day}</span>
-          <span>{d.count === 1 ? t("1 run") : t("{n} runs", { n: d.count })}{d.cost ? ` · ${usd(d.cost)}` : ""}</span>
+      <div class="space-y-3">
+        <div class="flex items-baseline justify-between">
+          <h2 class="label">{d.day}</h2>
+          <span class="text-[13px] text-mute">{d.count === 1 ? t("1 run") : t("{n} runs", { n: d.count })}{d.cost ? ` · ${usd(d.cost)}` : ""}</span>
         </div>
-        <div class="panel divide-y divide-line">
+        <div class="panel rise divide-y divide-line overflow-hidden">
           {#each d.rows as row (key(row))}
             {@const first = row.runs[0]!}
             {@const n = row.runs.length}
             {#if n === 1}
-              <a href={href("run", first.agent, first.runId)} class="card-hover flex items-center gap-3 px-3 py-2.5 first:rounded-t-xl last:rounded-b-xl">
-                <Mark name={first.agent} size={26} />
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-baseline gap-2 text-[13.5px]">
-                    <span class="font-medium">{first.agent}</span>
-                    <Status status={row.status} />
-                    <span class="ml-auto flex-none text-[12px] text-mute">{clock(first.startedAt)}</span>
-                  </div>
-                  <div class="truncate text-[12.5px] text-mute">{triggerLabel(first.trigger)}{summary(first) ? ` · ${summary(first)}` : ""}</div>
-                  {#if first.match}<div class="truncate text-[12px] text-fg-2">{first.match}</div>{/if}
+              <a href={href("run", first.agent, first.runId)} class="row flex flex-col gap-1.5 px-4 py-3">
+                <div class="flex items-center gap-3.5">
+                  <Mark name={first.agent} size={32} />
+                  <span class="w-[64px] flex-none truncate font-bold" style="color: {colorOf(first.agent)}">{first.agent}</span>
+                  <span class="min-w-0 flex-1 truncate text-[14.5px] text-fg-2" title={summary(first)}>{summary(first) || triggerLabel(first.trigger)}</span>
+                  <Status status={row.status} />
+                  <span class="w-[72px] flex-none text-right text-[13px] tabular-nums text-mute">{clock(first.startedAt)}</span>
                 </div>
+                {#if first.match}<div class="ml-[106px] truncate border-l-2 pl-2.5 text-[13px] text-mute" style="border-color: var(--color-line-2)">{#each lit(first.match) as piece, i (i)}{#if piece.hit}<mark class="rounded-sm px-0.5" style="background: color-mix(in oklab, var(--color-ask) 25%, transparent); color: var(--color-fg)">{piece.text}</mark>{:else}{piece.text}{/if}{/each}</div>{/if}
               </a>
             {:else}
               {@const k = key(row)}
               {@const last = row.runs.at(-1)!}
-              <div class="first:rounded-t-xl last:rounded-b-xl">
-                <button class="card-hover flex w-full items-center gap-3 px-3 py-2.5 text-left" onclick={() => (open[k] = !open[k])} aria-expanded={Boolean(open[k])}>
-                  <Mark name={first.agent} size={26} />
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-baseline gap-2 text-[13.5px]">
-                      <span class="font-medium">{first.agent}</span>
-                      <span class="text-mute"><span aria-hidden="true">×</span><span class="sr-only">{t("times")}</span> {n}</span>
-                      <Status status={row.status} />
-                      <span class="ml-auto flex-none text-[12px] text-mute">{clock(last.startedAt)} – {clock(first.startedAt)}</span>
-                    </div>
-                    <div class="truncate text-[12.5px] text-mute">{t("{n} runs, all {status}", { n, status: statusLabel(row.status) })}{summary(first) ? ` · ${t("latest: {summary}", { summary: summary(first) })}` : ""}</div>
-                  </div>
+              <div>
+                <button class="row flex w-full items-center gap-3.5 px-4 py-3 text-left" onclick={() => (open[k] = !open[k])} aria-expanded={Boolean(open[k])}>
+                  <Mark name={first.agent} size={32} />
+                  <span class="w-[64px] flex-none truncate font-bold" style="color: {colorOf(first.agent)}">{first.agent}</span>
+                  <span class="min-w-0 flex-1 truncate text-[14.5px] text-fg-2">{t("{n} runs, all {status}", { n, status: statusLabel(row.status) })}{summary(first) ? ` · ${t("latest: {summary}", { summary: summary(first) })}` : ""}</span>
+                  <span class="flex-none text-[13px] tabular-nums text-mute">{clock(last.startedAt)} – {clock(first.startedAt)}</span>
                   <span class="flex-none text-mute transition-transform" style="transform: rotate({open[k] ? 90 : 0}deg)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>
                 </button>
                 {#if open[k]}
                   <div class="divide-y divide-line border-t hairline bg-bg/40">
                     {#each row.runs as r (r.runId)}
-                      <a href={href("run", r.agent, r.runId)} class="card-hover flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2 pl-12 pr-3 text-[12.5px]">
+                      <a href={href("run", r.agent, r.runId)} class="row flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2.5 pl-[70px] pr-4 text-[13px]">
                         <span class="text-fg-2">{clock(r.startedAt)}</span>
                         <span class="text-mute">{triggerLabel(r.trigger)}</span>
                         <span class="min-w-0 flex-1 truncate text-mute">{summary(r)}</span>
                         <span class="hidden flex-none text-mute sm:inline">{r.endedAt ? duration(r.startedAt, r.endedAt, r.parkedMs) : ""}</span>
-                        {#if r.match}<span class="basis-full truncate text-[12px] text-fg-2">{r.match}</span>{/if}
+                        {#if r.match}<span class="basis-full truncate text-[12.5px] text-fg-2">{#each lit(r.match) as piece, i (i)}{#if piece.hit}<mark class="rounded-sm px-0.5" style="background: color-mix(in oklab, var(--color-ask) 25%, transparent); color: var(--color-fg)">{piece.text}</mark>{:else}{piece.text}{/if}{/each}</span>{/if}
                         {#if r.toolCalls.ask || r.blocked?.length}
                           <span class="basis-full text-[12px] text-mute">{[r.toolCalls.ask ? (r.toolCalls.ask === 1 ? t("asked you once") : t("asked you {n} times", { n: r.toolCalls.ask })) : "", r.blocked?.length ? t("blocked: {list}", { list: r.blocked.join(", ") }) : ""].filter(Boolean).join(" · ")}</span>
                         {/if}
