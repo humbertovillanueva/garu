@@ -84,7 +84,7 @@
     <div>
       <h1 class="title">{t("Inbox")}</h1>
       <p class="mt-2 text-[15px] text-mute">
-        {#if live.loaded}{live.pending.length === 1 ? t("1 waiting") : t("{n} waiting", { n: live.pending.length })} · {thisWeek.length === 1 ? t("1 decided this week") : t("{n} decided this week", { n: thisWeek.length })}{#if hasKeyboard && live.pending.length} · <span class="text-[13px]"><span class="mono">j</span> / <span class="mono">k</span> {t("to move")} · <span class="mono">a</span> {t("to approve")} · <span class="mono">d</span> {t("to decline")}</span>{/if}{/if}
+        {#if live.loaded}{live.pending.length === 1 ? t("1 waiting") : t("{n} waiting", { n: live.pending.length })} · {thisWeek.length === 1 ? t("1 decided this week") : t("{n} decided this week", { n: thisWeek.length })}{#if hasKeyboard && live.pending.length}<span class="hidden text-[13px] lg:inline">{" · "}<span class="mono">j</span> / <span class="mono">k</span> {t("to move")} · <span class="mono">a</span> {t("to approve")} · <span class="mono">d</span> {t("to decline")}</span>{/if}{/if}
       </p>
     </div>
     {#if !isApp}
