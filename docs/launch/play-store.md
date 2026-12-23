@@ -149,7 +149,8 @@ password "none", with these instructions (500 characters max, English), updated
   `inbox.png`, `agent.png`, `agents.png`, `cost.png`, `pair.png`. Made 2026-10-12
   from the demo data (`scripts/demo-data.mjs`) by capturing each screen at phone
   size from the demo control room and framing it with its caption; retake after
-  any big UI change.
+  any big UI change. Retaken 2026-12-23 in the new look, with the Spanish set and
+  both App Store sets, from the public demos with `scripts/play-shots.mjs`.
 - The Spanish set, same six screens and captions in Spanish, is `es/` beside
   them, made 2026-10-19 with `scripts/play-shots.mjs`: the phone build in a
   browser (`GARU_APP=1 npm run dev -w @garu/ui -- --port 5174`) paired to the
