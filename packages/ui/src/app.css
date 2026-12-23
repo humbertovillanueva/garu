@@ -173,13 +173,12 @@ input.toggle:checked { background: var(--color-ok); }
 input.toggle:checked::after { transform: translateX(18px); background: #fff; }
 
 /* Agent header facts */
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-panel); overflow: hidden; }
-.fact { padding: 10px 14px; border-right: 1px solid var(--color-line); min-width: 0; }
-.fact:last-child { border-right: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.fact { padding: 14px 16px; min-width: 0; background: var(--color-panel); border: 1px solid var(--color-line); border-radius: 16px; }
 .fact.wide { grid-column: span 2; }
 @media (max-width: 40rem) { .fact.wide { grid-column: span 1; } }
-.fact .k { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--color-mute); margin-bottom: 3px; }
-.fact .v { font-size: 13px; color: var(--color-fg); overflow-wrap: anywhere; line-height: 1.35; }
+.fact .k { font-size: 11px; text-transform: uppercase; letter-spacing: .14em; color: var(--color-mute); margin-bottom: 6px; font-weight: 600; }
+.fact .v { font-size: 14px; font-weight: 600; color: var(--color-fg); overflow-wrap: anywhere; line-height: 1.35; }
 .policybar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--color-line); gap: 2px; }
 .policybar span { display: block; height: 100%; }
 
@@ -190,8 +189,8 @@ input.toggle:checked::after { transform: translateX(18px); background: #fff; }
 .stat .s { margin-top: 2px; font-size: 12px; color: var(--color-fg-2); }
 :root { --tabbar: calc(3.75rem + env(safe-area-inset-bottom)); }
 @media (min-width: 64rem) { :root { --tabbar: 0px; } }
-.tab { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0 7px; font-size: 11.5px; overflow-wrap: anywhere; color: var(--color-mute); -webkit-tap-highlight-color: transparent; }
-.tab.active { color: var(--color-accent); }
+.tab { display: flex; flex-direction: column; align-items: center; gap: 3px; margin: 6px 5px; padding: 7px 0 6px; border-radius: 14px; font-size: 11.5px; overflow-wrap: anywhere; color: var(--color-mute); -webkit-tap-highlight-color: transparent; transition: background .15s, color .15s; }
+.tab.active { background: var(--color-accent); color: var(--color-accent-fg); font-weight: 600; }
 
 /* In the app, the phone bars are solid: a blurred translucent bar over a scrolling list leaves ghost frames in Android's WebView. */
 html.app .phonebar { background: var(--color-bg) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }

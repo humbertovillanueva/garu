@@ -5,6 +5,7 @@
   import { href } from "../lib/router.svelte";
   import { usd, humanTime, statusLine, runStatus, until, duration, cronLabel, triggerLabel, plainTimes, dayLabel, actionWord, wouldWord } from "../lib/format";
   import Mark from "../lib/components/Mark.svelte";
+  import { KIND_COLOR } from "../lib/colors";
   import Status from "../lib/components/Status.svelte";
   import Decision from "../lib/components/Decision.svelte";
   import { policyWords } from "@garu/kernel/words";
@@ -342,16 +343,16 @@
 {:else}
   <section class="space-y-6">
     <!-- Header: the character -->
-    <div class="rise flex items-start gap-4">
-      <Mark name={a.name} size={52} status={a.status} />
-      <div class="min-w-0 flex-1">
+    <div class="rise flex flex-wrap items-center gap-6">
+      <Mark name={a.name} size={112} status={a.status} />
+      <div class="min-w-0 flex-1 basis-[320px]">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 class="title">{a.name}</h1>
+          <h1 class="text-[40px] font-extrabold leading-none tracking-tight" style="color: {a.persona?.kind ? KIND_COLOR[a.persona.kind] : 'var(--color-fg)'}">{a.name}</h1>
           <Status status={a.status === "scheduled" ? "sleeping" : a.status} />
         </div>
-        {#if a.persona?.tagline}<p class="mt-0.5 text-[14px] italic text-fg-2">“{a.persona.tagline}”</p>{/if}
-        {#if a.description}<p class="mt-1 text-[14px] text-fg-2">{a.description}</p>{/if}
-        <p class="mt-1 text-[13px] text-mute">{a.status === "needs-setup" ? (isApp ? t("Needs setup on your computer") : statusLine(a)) : statusLine(a)}</p>
+        {#if a.persona?.tagline}<p class="mt-2 text-[17px] italic text-fg-2">“{a.persona.tagline}”</p>{/if}
+        {#if a.description}<p class="mt-1.5 max-w-[640px] text-[15px] leading-relaxed text-mute">{a.description}</p>{/if}
+        <p class="mt-1.5 text-[13px] text-mute">{a.status === "needs-setup" ? (isApp ? t("Needs setup on your computer") : statusLine(a)) : statusLine(a)}</p>
         {#each a.signInExpiring ?? [] as s (s.server)}
           <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] [overflow-wrap:anywhere]" style="color: var(--color-ask)"><span>{isApp ? t("Its {server} sign-in is {days} days old; Google ends it at 7. Sign in again on your computer.", { server: s.server, days: s.days }) : t("Its {server} sign-in is {days} days old; Google ends it at 7.", { server: s.server, days: s.days })}</span>{#if !isApp}<button type="button" class="btn py-0.5 text-[12.5px]" disabled={signingIn === s.server} onclick={() => signIn(s.server)}>{signingIn === s.server ? t("Waiting for the other tab…") : t("Sign in again")}</button>{/if}</p>
         {/each}
@@ -404,13 +405,13 @@
         {:else}
           {#if words}<p class="text-[12.5px] leading-relaxed text-fg-2 [overflow-wrap:anywhere]">{#each words as w, i (i)}{#if i}<span class="text-mute"> · </span>{/if}{w}{/each}</p>{/if}
           <div class="flex flex-wrap gap-x-4 gap-y-1">
-            <button class="tap text-[12px] text-mute hover:text-fg" onclick={startEdit}>{t("Change schedule, caps or notebook")}</button>
-            {#if !routineOpen && !live.demo}<button class="tap text-[12px] text-mute hover:text-fg" onclick={openRoutine}>{t("New routine")}</button>{/if}
-            {#if a.cron}<button class="tap text-[12px] text-mute hover:text-fg" disabled={pausing} onclick={togglePause}>{a.paused ? t("Resume the schedule") : t("Pause the schedule")}</button>{/if}
-            {#if !editingRules}<button class="tap text-[12px] text-mute hover:text-fg" onclick={startRules}>{t("Change the rules")}</button>{/if}
-            <button class="tap text-[12px] text-mute hover:text-fg" onclick={() => (tryOpen = !tryOpen)}>{t("Try a call")}</button>
-            {#if !editingJob}<button class="tap text-[12px] text-mute hover:text-fg" onclick={startJob}>{t("Change what it does")}</button>{/if}
-            {#if !isApp && !live.demo}<button class="tap text-[12px] text-mute hover:text-fg" disabled={retiring} onclick={retire}>{retiring ? t("Retiring…") : t("Retire")}</button>{/if}
+            <button class="btn !py-1.5 !text-[13px]" onclick={startEdit}>{t("Change schedule, caps or notebook")}</button>
+            {#if !routineOpen && !live.demo}<button class="btn !py-1.5 !text-[13px]" onclick={openRoutine}>{t("New routine")}</button>{/if}
+            {#if a.cron}<button class="btn !py-1.5 !text-[13px]" disabled={pausing} onclick={togglePause}>{a.paused ? t("Resume the schedule") : t("Pause the schedule")}</button>{/if}
+            {#if !editingRules}<button class="btn !py-1.5 !text-[13px]" onclick={startRules}>{t("Change the rules")}</button>{/if}
+            <button class="btn !py-1.5 !text-[13px]" onclick={() => (tryOpen = !tryOpen)}>{t("Try a call")}</button>
+            {#if !editingJob}<button class="btn !py-1.5 !text-[13px]" onclick={startJob}>{t("Change what it does")}</button>{/if}
+            {#if !isApp && !live.demo}<button class="btn !py-1.5 !text-[13px]" disabled={retiring} onclick={retire}>{retiring ? t("Retiring…") : t("Retire")}</button>{/if}
           </div>
           {#if jobError && !editingJob}<p class="mt-1 text-[12.5px]" style="color: var(--color-bad)">{jobError}</p>{/if}
         {/if}
