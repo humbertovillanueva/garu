@@ -14,6 +14,10 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - docs: the new look, in the project notes and the build card
 - launch notes: build 7 carries the new look
 - readme: the screenshots in the new look
+- changelog: today
+- phone: rows in two lines, and today is today
+- inbox: the keyboard hint only on a wide screen
+- store cards: the new look, both stores, both languages
 
 ## 2026-12-21
 
