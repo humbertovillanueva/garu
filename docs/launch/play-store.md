@@ -352,7 +352,10 @@ runs are searchable by any word, down to what the agents read and wrote, with th
 page says what today's rules would do with its calls ("With today's rules"); on the computer, the rules editor
 tries a change on the last 30 days of runs before it is saved, New agent brings one of Garu's own agents by name
 or a shared Garufile by address, ⌘K searches the runs, and / focuses the search on Runs; Nudge taps the phone
-too. The What's new card (`build-7`) lists the phone-side ones. Everything below from build 6 is in it as well.
+too. Added 2026-12-23: the new look, "the faces run the show": a deep blue-black ground, one violet accent, the agents'
+faces and colors everywhere that is theirs; Home is what needs you, then today as a feed, then the week at a glance; the
+asks are one sentence with a folded draft and a green Approve. The What's new card (`build-7`) lists the phone-side ones.
+Everything below from build 6 is in it as well.
 
 ## Build 6 (prepared 2026-11-25, not uploaded; build 5 never was, so this one carries both)
 

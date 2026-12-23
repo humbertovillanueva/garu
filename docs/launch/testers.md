@@ -8,8 +8,8 @@ things to try, one question. The replies are the feedback Google asked to see; e
 
 > Garu got an update. Open the Play Store, find Garu, tap Update (or wait a day, it updates itself).
 >
-> New this time: swipe a card right to approve or left to decline, or tap Edit and approve your own
-> words; open the app after a few hours and Home tells you what happened while you were away; a run's
+> New this time: a new look, with the agents' faces and colors up front and what needs you first; swipe a card
+> right to approve or left to decline, or tap Edit and approve your own words; open the app after a few hours and Home tells you what happened while you were away; a run's
 > page says why it did what it did, and what today's rules would do with it; search the runs for any
 > word; and the faces move.
 >
@@ -26,8 +26,9 @@ things to try, one question. The replies are the feedback Google asked to see; e
 > Garu tiene una actualización. Abre la Play Store, busca Garu y toca Actualizar (o espera un día, se
 > actualiza sola).
 >
-> Lo nuevo: desliza una tarjeta a la derecha para aprobar o a la izquierda para rechazar, o toca Editar y
-> aprueba con tus propias palabras; abre la app tras unas horas e Inicio te cuenta qué pasó mientras no
+> Lo nuevo: un nuevo aspecto, con las caras y los colores de los agentes al frente y lo que te necesita primero;
+> desliza una tarjeta a la derecha para aprobar o a la izquierda para rechazar, o toca Editar y aprueba con tus
+> propias palabras; abre la app tras unas horas e Inicio te cuenta qué pasó mientras no
 > estabas; la página de una ejecución dice por qué hizo lo que hizo, y qué harían las reglas de hoy con
 > ella; busca cualquier palabra en las ejecuciones; y las caras se mueven.
 >
