@@ -326,7 +326,6 @@ export const es: Record<string, string> = {
   "No schedules are set.": "No hay horarios configurados.",
   "Schedules aren't running right now.": "Los horarios no están corriendo ahora.",
   "Nothing waiting for you": "Nada espera tu respuesta",
-  "{n} waiting.": "{n} en espera.",
   "Approve all": "Aprobar todo",
   "Decline all": "Rechazar todo",
   "Read them first; \"all\" means all.": "Léelas primero; \"todo\" es todo.",
@@ -335,9 +334,7 @@ export const es: Record<string, string> = {
   "ends {until} · used {n}×": "termina {until} · usado {n}×",
   "Revoking…": "Revocando…",
   "Revoke": "Revocar",
-  "Recently decided": "Decididas hace poco",
   "nobody answered in time": "nadie respondió a tiempo",
-  "by {who}": "por {who}",
 
   // ---- one agent
   "It can't run until a key it needs is added and you sign in to {services}. Open Garu on that computer to finish.": "No puede ejecutarse hasta que se agregue una clave que necesita e inicies sesión en {services}. Abre Garu en esa computadora para terminar.",
@@ -759,6 +756,16 @@ export const es: Record<string, string> = {
   "last ran {time}": "corrió {time}",
   "Resume": "Reanudar",
   "Open": "Abrir",
+  // ---- Inbox
+  "Waiting": "En espera",
+  "1 waiting": "1 en espera",
+  "{n} waiting": "{n} en espera",
+  "1 decided this week": "1 decidida esta semana",
+  "{n} decided this week": "{n} decididas esta semana",
+  "Decided recently": "Decididas hace poco",
+  "None. \"Approve for 24h\" on a card makes one.": "Ninguno. \"Aprobar por 24 h\" en una tarjeta crea uno.",
+  "asked": "preguntadas",
+  "Every ask waits a day, then counts as declined.": "Cada pregunta espera un día y luego cuenta como rechazada.",
   // ---- Home, the glance column
   "Jump or search": "Ir a o buscar",
   "one thing needs you": "una cosa te necesita",

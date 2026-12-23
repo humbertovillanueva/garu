@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { api, live, refreshCore, errorText } from "../lib/api.svelte";
+  import { api, live, refreshCore, errorText, agentByName } from "../lib/api.svelte";
+  import { KIND_COLOR, NO_FACE_COLOR } from "../lib/colors";
+  import { isApp } from "../lib/server.svelte";
+  import { openPalette } from "../lib/palette.svelte";
+  import Icon from "../lib/components/Icon.svelte";
   import { announce } from "../lib/a11y.svelte";
   import { href } from "../lib/router.svelte";
   import { when, until, decidedBy, expired } from "../lib/format";
@@ -12,6 +16,11 @@
 
   // The decided ones come with every refresh (live.recent), so this page sends no request of its own.
   const recent = $derived(live.recent.filter((x) => x.decision));
+  const colorOf = (name: string) => { const k = agentByName(name)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
+  // The week's decisions in three numbers: asked, approved, declined (expired counts as declined).
+  const weekAgo = $derived(Date.now() - 7 * 86_400_000);
+  const thisWeek = $derived(recent.filter((r) => r.decision && Date.parse(r.decision.at) >= weekAgo));
+  const approvedN = $derived(thisWeek.filter((r) => r.decision?.approved).length);
   let busy = $state(false);
   // What the last bulk action or revoke couldn't do, in a sentence.
   let notice = $state<string | null>(null);
@@ -70,87 +79,110 @@
 
 <svelte:window onkeydown={onKey} />
 
-<section class="space-y-6">
-  <div class="rise">
-    <h1 class="title">{t("Inbox")}</h1>
+<section class="space-y-7">
+  <div class="rise flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <h1 class="title">{t("Inbox")}</h1>
+      <p class="mt-2 text-[15px] text-mute">
+        {#if live.loaded}{live.pending.length === 1 ? t("1 waiting") : t("{n} waiting", { n: live.pending.length })} · {thisWeek.length === 1 ? t("1 decided this week") : t("{n} decided this week", { n: thisWeek.length })}{#if hasKeyboard && live.pending.length} · <span class="text-[13px]"><span class="mono">j</span> / <span class="mono">k</span> {t("to move")} · <span class="mono">a</span> {t("to approve")} · <span class="mono">d</span> {t("to decline")}</span>{/if}{/if}
+      </p>
+    </div>
+    {#if !isApp}
+      <button type="button" class="hidden min-w-[240px] items-center gap-2 rounded-xl border hairline bg-panel px-3 py-2 text-left text-[13.5px] text-mute transition hover:border-line-2 hover:text-fg lg:flex" onclick={openPalette}><Icon name="spark" size={15} /><span>{t("Jump or search")}</span><span class="mono ml-auto text-[12px]">⌘K</span></button>
+    {/if}
   </div>
 
-  {#if !live.loaded}
-    <Skeleton rows={2} h={160} />
-  {:else if live.pending.length === 0}
-    <Empty title={t("Nothing waiting for you")} hint={nextUp} />
-  {:else}
-    {#if live.pending.length > 1}
-      <div class="flex flex-wrap items-center gap-2 text-[13px]">
-        <span class="text-fg-2">{t("{n} waiting.", { n: live.pending.length })}</span>
-        <button class="btn btn-ok" disabled={busy} onclick={() => batch(true)}>{t("Approve all")}</button>
-        <button class="btn btn-bad" disabled={busy} onclick={() => batch(false)}>{t("Decline all")}</button>
-        <span class="text-[12px] text-mute">{t("Read them first; \"all\" means all.")}</span>
-      </div>
-      {#if crowded.length > 0 && crowded.length < new Set(live.pending.map((p) => p.agent)).size + 1}
-        {#each crowded as c (c.agent)}
-          {#if c.count < live.pending.length}
+  <div class="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div class="min-w-0 space-y-7">
+      <div class="space-y-3">
+        <h2 class="label" class:label-ask={live.pending.length > 0}>{t("Waiting")}</h2>
+        {#if !live.loaded}
+          <Skeleton rows={2} h={160} />
+        {:else if live.pending.length === 0}
+          <Empty title={t("Nothing waiting for you")} hint={nextUp} />
+        {:else}
+          {#if live.pending.length > 1}
             <div class="flex flex-wrap items-center gap-2 text-[13px]">
-              <span class="text-fg-2">{t("{n} from {agent}.", { n: c.count, agent: c.agent })}</span>
-              <button class="btn btn-ok py-1 text-[12.5px]" disabled={busy} onclick={() => batch(true, c.agent)}>{t("Approve all from {agent}", { agent: c.agent })}</button>
-              <button class="btn btn-bad py-1 text-[12.5px]" disabled={busy} onclick={() => batch(false, c.agent)}>{t("Decline all from {agent}", { agent: c.agent })}</button>
+              <button class="btn btn-ok" disabled={busy} onclick={() => batch(true)}>{t("Approve all")}</button>
+              <button class="btn btn-bad" disabled={busy} onclick={() => batch(false)}>{t("Decline all")}</button>
+              <span class="text-[12px] text-mute">{t("Read them first; \"all\" means all.")}</span>
             </div>
-          {/if}
-        {/each}
-      {/if}
-    {/if}
-    <div class="space-y-3">{#each live.pending as r, i (r.id)}<div data-review-card><ReviewCard req={r} selected={i === selected} bind:this={cards[i]} /></div>{/each}</div>
-    {#if hasKeyboard}<p class="text-[11.5px] text-mute"><span class="mono">j</span> / <span class="mono">k</span> {t("to move")} · <span class="mono">a</span> {t("to approve")} · <span class="mono">d</span> {t("to decline")}</p>{/if}
-  {/if}
-
-  {#if notice}
-    <div class="panel flex items-center gap-3 px-4 py-3 text-[13.5px] text-fg-2" role="status"><span class="dot flex-none" style="background: var(--color-ask)"></span>{notice}</div>
-  {/if}
-
-  {#if live.suggestions.length}
-    <div class="space-y-3">
-      <h2 class="text-[11px] uppercase tracking-wider text-mute">{t("Garu noticed")}</h2>
-      {#each live.suggestions as s (s.id)}<SuggestionCard {s} />{/each}
-    </div>
-  {/if}
-
-  {#if live.grants.length}
-    <div>
-      <h2 class="mb-2 text-[11px] uppercase tracking-wider text-mute">{t("Temporary allows")}</h2>
-      <div class="panel divide-y divide-line">
-        {#each live.grants as g (g.id)}
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-[13px]">
-            <Mark name={g.agent} size={22} />
-            <span class="mono min-w-0 flex-1 basis-40 break-all text-fg-2">{g.label}</span>
-            <span class="text-[12px] text-mute">{t("ends {until} · used {n}×", { until: until(g.expiresAt), n: g.uses })}</span>
-            <button class="btn ml-auto py-1 text-[12px]" disabled={revoking === g.id} onclick={() => revoke(g.id)}>{revoking === g.id ? t("Revoking…") : t("Revoke")}</button>
-          </div>
-        {/each}
-      </div>
-    </div>
-  {/if}
-
-  {#if recent.length}
-    <div>
-      <h2 class="mb-2 text-[11px] uppercase tracking-wider text-mute">{t("Recently decided")}</h2>
-      <div class="panel divide-y divide-line">
-        {#each recent as r (r.id)}
-          <a href={href("run", r.agent, r.runId)} class="card-hover flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-3 text-[13px] first:rounded-t-xl last:rounded-b-xl">
-            <Mark name={r.agent} size={22} />
-            <span class="font-medium">{r.agent}</span>
-            <span class="mono text-fg-2">{r.tool}</span>
-            {#if expired(r.decision?.by)}
-              <span style="color: var(--color-bad)">{t("expired")}</span>
-              <span class="text-mute">{t("nobody answered in time")}</span>
-            {:else}
-              <span style="color: {r.decision?.approved ? 'var(--color-ok)' : 'var(--color-bad)'}">{r.decision?.approved ? t("approved") : t("declined")}</span>
-              <span class="text-mute">{t("by {who}", { who: decidedBy(r.decision?.by) })}</span>
+            {#if crowded.length > 0 && crowded.length < new Set(live.pending.map((p) => p.agent)).size + 1}
+              {#each crowded as c (c.agent)}
+                {#if c.count < live.pending.length}
+                  <div class="flex flex-wrap items-center gap-2 text-[13px]">
+                    <span class="text-fg-2">{t("{n} from {agent}.", { n: c.count, agent: c.agent })}</span>
+                    <button class="btn btn-ok py-1 text-[12.5px]" disabled={busy} onclick={() => batch(true, c.agent)}>{t("Approve all from {agent}", { agent: c.agent })}</button>
+                    <button class="btn btn-bad py-1 text-[12.5px]" disabled={busy} onclick={() => batch(false, c.agent)}>{t("Decline all from {agent}", { agent: c.agent })}</button>
+                  </div>
+                {/if}
+              {/each}
             {/if}
-            {#if r.decision?.note}<span class="italic text-fg-2">“{r.decision.note}”</span>{/if}
-            <span class="ml-auto text-[11.5px] text-mute">{when(r.decision?.at)}</span>
-          </a>
-        {/each}
+          {/if}
+          <div class="space-y-3">{#each live.pending as r, i (r.id)}<div data-review-card><ReviewCard req={r} selected={i === selected} bind:this={cards[i]} /></div>{/each}</div>
+        {/if}
       </div>
+
+      {#if notice}
+        <div class="panel flex items-center gap-3 px-4 py-3 text-[13.5px] text-fg-2" role="status"><span class="dot flex-none" style="background: var(--color-ask)"></span>{notice}</div>
+      {/if}
+
+      {#if live.suggestions.length}
+        <div class="space-y-3">
+          <h2 class="label">{t("Garu noticed")}</h2>
+          {#each live.suggestions as s (s.id)}<SuggestionCard {s} />{/each}
+        </div>
+      {/if}
+
+      {#if recent.length}
+        <div class="space-y-3">
+          <h2 class="label">{t("Decided recently")}</h2>
+          <div class="panel rise divide-y divide-line overflow-hidden">
+            {#each recent as r (r.id)}
+              <a href={href("run", r.agent, r.runId)} class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 text-[13.5px]">
+                <Mark name={r.agent} size={32} />
+                <span class="w-[64px] flex-none truncate font-bold" style="color: {colorOf(r.agent)}">{r.agent}</span>
+                <span class="mono min-w-0 flex-1 truncate text-fg-2" title={r.tool}>{r.tool}</span>
+                {#if expired(r.decision?.by)}
+                  <span class="tag tag-bad">{t("expired")}</span>
+                {:else}
+                  <span class="tag" class:tag-ok={r.decision?.approved} class:tag-bad={!r.decision?.approved}>{r.decision?.approved ? t("approved") : t("declined")}</span>
+                {/if}
+                <span class="w-[88px] flex-none text-right text-[13px] tabular-nums text-mute">{when(r.decision?.at)}</span>
+                {#if r.decision?.note}<span class="basis-full pl-[46px] text-[12.5px] italic text-mute">“{r.decision.note}”</span>{/if}
+              </a>
+            {/each}
+          </div>
+        </div>
+      {/if}
     </div>
-  {/if}
+
+    <aside class="min-w-0 space-y-4">
+      <div class="panel lift rise p-4">
+        <h2 class="label mb-2.5">{t("Temporary allows")}</h2>
+        {#if live.grants.length}
+          <div class="space-y-3">
+            {#each live.grants as g (g.id)}
+              <div class="text-[13.5px]">
+                <div class="flex items-start gap-2"><Mark name={g.agent} size={22} /><span class="min-w-0 [overflow-wrap:anywhere] leading-snug"><span class="font-bold" style="color: {colorOf(g.agent)}">{g.agent}</span> <span class="mono text-[12.5px] text-fg-2">{g.label}</span></span></div>
+                <div class="mt-1 flex items-center gap-3 pl-[30px] text-[12.5px] text-mute"><span>{t("ends {until} · used {n}×", { until: until(g.expiresAt), n: g.uses })}</span><button class="tap hover:text-fg" style="color: var(--color-accent)" disabled={revoking === g.id} onclick={() => revoke(g.id)}>{revoking === g.id ? t("Revoking…") : t("Revoke")}</button></div>
+              </div>
+            {/each}
+          </div>
+        {:else}
+          <p class="text-[13.5px] text-mute">{t("None. \"Approve for 24h\" on a card makes one.")}</p>
+        {/if}
+      </div>
+
+      <div class="panel lift rise p-4">
+        <h2 class="label mb-2.5">{t("This week")}</h2>
+        <div class="flex gap-5">
+          <div><div class="text-[22px] font-extrabold tabular-nums">{thisWeek.length}</div><div class="text-[12px] text-mute">{t("asked")}</div></div>
+          <div><div class="text-[22px] font-extrabold tabular-nums" style="color: var(--color-ok)">{approvedN}</div><div class="text-[12px] text-mute">{t("approved")}</div></div>
+          <div><div class="text-[22px] font-extrabold tabular-nums" style="color: var(--color-bad)">{thisWeek.length - approvedN}</div><div class="text-[12px] text-mute">{t("declined")}</div></div>
+        </div>
+        <p class="mt-2.5 text-[12.5px] text-mute">{t("Every ask waits a day, then counts as declined.")}</p>
+      </div>
+    </aside>
+  </div>
 </section>
