@@ -2,6 +2,19 @@
 
 Every change to Garu, by day, newest first: each line is one commit's title, as the history has it. Written by `node scripts/changelog.mjs`.
 
+## 2026-12-23
+
+- tokens: color comes back
+- rail: the agents as faces
+- home: what needs you, then today, then a glance
+- ask card: one sentence, a folded draft, a green yes
+- inbox: waiting, noticed, decided
+- runs: agent pills, rows, the hit lit
+- agent page and phone tabs: the hero in its color
+- docs: the new look, in the project notes and the build card
+- launch notes: build 7 carries the new look
+- readme: the screenshots in the new look
+
 ## 2026-12-21
 
 - docs: garu replay and the run page's panel
@@ -28,6 +41,7 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - docs: routines
 - changelog: today
 - routines test: a fixed order
+- changelog: today
 
 ## 2026-12-20
 
