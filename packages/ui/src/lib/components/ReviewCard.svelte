@@ -5,7 +5,8 @@
    * One paused tool call, shown as the thing it is: an email looks like an email,
    * a file write shows the file, a command shows the command. Approve or Decline.
    */
-  import { api, live, refreshCore, errorText } from "../api.svelte";
+  import { api, live, refreshCore, errorText, agentByName } from "../api.svelte";
+  import { KIND_COLOR, NO_FACE_COLOR } from "../colors";
   import { href } from "../router.svelte";
   import { until, when } from "../format";
   import Mark from "./Mark.svelte";
@@ -22,7 +23,11 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let showRaw = $state(false);
-
+  // The draft folds to two lines; a tap unfolds it. Editing always shows the whole thing.
+  let unfolded = $state(false);
+  const color = $derived.by(() => { const k = agentByName(req.agent)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; });
+  // The first recipient's name, so the header can say who the email is to.
+  const firstTo = $derived.by(() => { const x = (list("to") ?? list("recipients") ?? [])[0]; if (!x) return ""; const pp = person(x); return pp.name || pp.addr; });
   let declining = $state(false);
   let note = $state("");
   // Fix and go: the text of a draft, a message or a note can be edited in place and approved as edited.
@@ -113,7 +118,7 @@
   const postTo = $derived(str("channel") ?? str("room") ?? str("chat_id") ?? str("recipient"));
   // What the card is about, for the header and the spoken "Approved: bea, …". A call with no better name is named by its tool id, never "a command".
   const askAgent = $derived(str("agent") ?? "");
-  const object = $derived(shape === "file" ? fileName : shape === "email" ? t("an email") : shape === "post" ? (postTo ? t("a message to {to}", { to: postTo }) : t("a message")) : shape === "command" ? t("a command") : shape === "ask" ? t("a question for {agent}", { agent: askAgent }) : shape === "note" ? t("a note") : req.tool);
+  const object = $derived(shape === "file" ? fileName : shape === "email" ? (firstTo ? t("an email to {to}", { to: firstTo }) : t("an email")) : shape === "post" ? (postTo ? t("a message to {to}", { to: postTo }) : t("a message")) : shape === "command" ? t("a command") : shape === "ask" ? t("a question for {agent}", { agent: askAgent }) : shape === "note" ? t("a note") : req.tool);
   // A draft only waits in Drafts; saying "send" would promise more than happens.
   const verb = $derived(shape === "email" ? (/draft/i.test(tool) ? t("wants to draft") : t("wants to send")) : shape === "post" ? t("wants to post") : shape === "file" ? t("wants to write") : shape === "command" ? t("wants to run") : shape === "ask" ? t("wants to ask") : shape === "note" ? (req.tool === "garu.forget" ? t("wants to forget") : t("wants to remember")) : t("wants to call"));
 
@@ -147,30 +152,26 @@
   });
 </script>
 
-<div bind:this={cardEl} class="panel-raised rise overflow-hidden" role="group" aria-label="{req.agent}: {object}" onpointerdown={onPointerDown} onpointermove={onPointerMove} onpointerup={onPointerUp} onpointercancel={onPointerUp}
-     style="border-color: color-mix(in oklab, var(--color-ask) {selected ? 80 : 35}%, var(--color-line-2)); {selected ? 'outline: 2px solid var(--color-ask); outline-offset: 2px;' : ''} transform: translateX({dx}px); transition: {swiping ? 'none' : 'transform .22s ease, box-shadow .22s ease'}; {dx ? `box-shadow: inset ${dx > 0 ? 4 : -4}px 0 0 color-mix(in oklab, ${dx > 0 ? 'var(--color-ok)' : 'var(--color-bad)'} ${Math.min(100, Math.round(Math.abs(dx) / SWIPE * 100))}%, transparent)` : ''}; touch-action: pan-y">
-  <div class="flex flex-wrap items-start gap-3 px-4 pt-4">
-    <Mark name={req.agent} size={34} status="waiting" />
+<div bind:this={cardEl} class="panel lift rise overflow-hidden" role="group" aria-label="{req.agent}: {object}" onpointerdown={onPointerDown} onpointermove={onPointerMove} onpointerup={onPointerUp} onpointercancel={onPointerUp}
+     style="border-color: {selected ? 'var(--color-ask)' : 'var(--color-line-2)'}; {selected ? 'outline: 2px solid var(--color-ask); outline-offset: 2px;' : ''} transform: translateX({dx}px); transition: {swiping ? 'none' : 'transform .22s ease, box-shadow .22s ease'}; {dx ? `box-shadow: inset ${dx > 0 ? 4 : -4}px 0 0 color-mix(in oklab, ${dx > 0 ? 'var(--color-ok)' : 'var(--color-bad)'} ${Math.min(100, Math.round(Math.abs(dx) / SWIPE * 100))}%, transparent)` : ''}; touch-action: pan-y">
+  <div class="flex items-center gap-4 px-5 pt-5">
+    <Mark name={req.agent} size={compact ? 40 : 52} status="waiting" />
     <div class="min-w-0 flex-1">
-      <div class="flex flex-wrap items-baseline gap-x-2 text-[14px]">
-        <a href={href("agent", req.agent)} class="font-semibold hover:underline">{req.agent}</a>
-        <span class="text-fg-2">{verb}</span>
-        {#if shape === "generic"}
-          <span class="mono font-medium">{tool}</span>
-        {:else}
-          <span class="font-medium" class:mono={shape === "file"}>{object}</span>
-          <span class="mono rounded border hairline px-1.5 text-[11px] text-mute" title={req.tool}>{tool}</span>
-        {/if}
+      <div class="text-[18px] font-bold leading-snug tracking-tight [overflow-wrap:anywhere]">
+        <a href={href("agent", req.agent)} class="hover:underline" style="color: {color}">{req.agent}</a>
+        <span> {verb} </span>
+        {#if shape === "generic"}<span class="mono text-[15px]">{tool}</span>{:else}<span class:mono={shape === "file"}>{object}</span>{/if}
       </div>
-      <div class="mt-0.5 text-[13px] text-fg-2">{req.reason}</div>
-    </div>
-    <div class="flex w-full gap-3 text-[11.5px] text-mute sm:block sm:w-auto sm:text-right">
-      <div>{t("asked {when}", { when: when(req.createdAt) })}</div>
-      <div>{t("expires {until}", { until: until(req.expiresAt) })}</div>
+      <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-mute">
+        <span>{req.reason}</span>
+        {#if shape !== "generic"}<span aria-hidden="true">·</span><span class="mono text-[12px]" title={req.tool}>{req.tool}</span>{/if}
+        <span aria-hidden="true">·</span><span>{t("asked {when}", { when: when(req.createdAt) })}</span>
+        <span aria-hidden="true">·</span><span>{t("expires {until}", { until: until(req.expiresAt) })}</span>
+      </div>
     </div>
   </div>
 
-  <div class="px-4 pt-3">
+  <div class="px-5 pt-4">
     {#if shape === "email"}
       <div class="overflow-hidden rounded-lg border hairline bg-bg/60">
         <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-b hairline px-3 py-2 text-[13px]">
@@ -183,7 +184,15 @@
         {#if editing}
           {#each editable as k (k)}<textarea class="field w-full resize-y rounded-none border-0 px-3 py-3 text-[13px] leading-relaxed" rows={k === "subject" ? 1 : 8} aria-label={k} bind:value={draft[k]}></textarea>{/each}
         {:else}
-          <pre class="max-h-56 overflow-auto whitespace-pre-wrap px-3 py-3 text-[13px] leading-relaxed text-fg-2 [overflow-wrap:anywhere]" style="font-family: inherit">{str("body") ?? str("text") ?? str("message") ?? ""}</pre>
+          <div class="px-3 py-3">
+            {#if unfolded}
+              <pre class="whitespace-pre-wrap text-[14px] leading-relaxed text-fg-2 [overflow-wrap:anywhere]" style="font-family: inherit">{str("body") ?? str("text") ?? str("message") ?? ""}</pre>
+            {:else}
+              <!-- Folded: the words run on, so two lines hold the gist instead of a greeting and a blank line. -->
+              <p class="fold m-0 text-[14px] leading-relaxed text-fg-2 [overflow-wrap:anywhere]">{(str("body") ?? str("text") ?? str("message") ?? "").replace(/\s*\n\s*/g, " ")}</p>
+            {/if}
+            {#if ((str("body") ?? str("text") ?? str("message") ?? "").length > 160 || (str("body") ?? "").includes("\n"))}<button class="tap mt-1.5 text-[13px] hover:text-fg" style="color: var(--color-accent)" aria-expanded={unfolded} onclick={() => (unfolded = !unfolded)}>{unfolded ? t("fold the draft") : t("read the whole draft")}</button>{/if}
+          </div>
         {/if}
       </div>
     {:else if shape === "file"}
@@ -253,25 +262,25 @@
     {/if}
   </div>
 
-  <div class="mt-3 flex flex-wrap items-center gap-2 border-t hairline bg-bg/30 px-4 py-3">
-    <button class="btn btn-ok" disabled={busy} onclick={() => decide(true)}>{edited ? t("Approve as edited") : t("Approve")}</button>
-    {#if editing}
-      <button class="btn" disabled={busy} onclick={() => (editing = false)}>{t("Keep the original")}</button>
-    {:else}
-      {#if editable.length}<button class="btn" disabled={busy} onclick={startEdit}>{t("Edit")}</button>{/if}
-      <button class="btn" disabled={busy} title={grantHint} onclick={() => decide(true, "24h")}>{t("Approve for 24h")}</button>
-    {/if}
+  <div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 px-5 pb-5">
+    <button class="btn btn-ok !px-6 !py-3 !text-[15px]" disabled={busy} onclick={() => decide(true)}>{edited ? t("Approve as edited") : t("Approve")}</button>
     {#if !declining}
-      <button class="btn btn-bad" disabled={busy} onclick={() => (declining = true)}>{t("Decline")}</button>
+      <button class="btn btn-bad !py-3 !text-[15px]" disabled={busy} onclick={() => (declining = true)}>{t("Decline")}</button>
+    {/if}
+    {#if editing}
+      <button class="tap text-[13.5px] hover:text-fg" style="color: var(--color-accent)" disabled={busy} onclick={() => (editing = false)}>{t("Keep the original")}</button>
+    {:else}
+      {#if editable.length}<button class="tap text-[13.5px] hover:text-fg" style="color: var(--color-accent)" disabled={busy} onclick={startEdit}>{shape === "email" ? t("Edit the draft") : t("Edit")}</button>{/if}
+      <button class="tap text-[13.5px] hover:text-fg" style="color: var(--color-accent)" disabled={busy} title={grantHint} onclick={() => decide(true, "24h")}>{t("Approve for 24h")}</button>
     {/if}
     {#if error}<span class="text-[12.5px]" role="alert" style="color: var(--color-bad)">{error}</span>{/if}
-    <a href={href("run", req.agent, req.runId)} class="tap ml-auto text-[12px] text-mute hover:text-fg">{t("open run")} <span aria-hidden="true">→</span></a>
+    <a href={href("run", req.agent, req.runId)} class="tap ml-auto text-[12.5px] text-mute hover:text-fg">{t("open the run")} <span aria-hidden="true">→</span></a>
     <!-- What the 24h button really grants, on the card itself: a tooltip never shows on a phone. -->
     <span class="basis-full text-[11.5px] text-mute">{grantNote}</span>
   </div>
   {#if declining}
     <!-- A decline can carry a reason. The agent reads it before its next step, so "wrong repo" fixes the run instead of just stopping one call. -->
-    <div class="flex flex-wrap items-center gap-2 border-t hairline bg-bg/30 px-4 py-3">
+    <div class="flex flex-wrap items-center gap-2 border-t hairline bg-bg/30 px-5 py-3">
       <!-- svelte-ignore a11y_autofocus -->
       <input class="field min-w-0 flex-1" aria-label={t("Why you're declining (optional)")} placeholder={t("Why? Optional. {agent} reads this before its next step, e.g. shorter, and don't promise a date", { agent: req.agent })} bind:value={note} onkeydown={onNoteKey} autofocus />
       <button class="btn btn-bad" disabled={busy} onclick={() => decide(false)}>{note.trim() ? t("Decline with note") : t("Decline")}</button>
@@ -279,3 +288,8 @@
     </div>
   {/if}
 </div>
+
+<style>
+  /* The draft, folded: two lines and a fade; "read the whole draft" opens it. */
+  .fold { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+</style>
