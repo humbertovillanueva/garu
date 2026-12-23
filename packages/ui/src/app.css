@@ -5,21 +5,24 @@
 @import "@fontsource/jetbrains-mono/400.css";
 @import "@fontsource/jetbrains-mono/500.css";
 
-/* Garu control room — black and white, data in monospace, colour only where it means something: agents, and status. */
+/* Garu control room — a deep blue-black ground, one violet accent for what you press, and the agents' own
+   colors for everything that is theirs. allow, ask and block keep green, amber and red. Data in monospace. */
 @theme {
-  --color-bg: #0a0c0f;
-  --color-panel: #11141a;
-  --color-panel-2: #171b22;
-  --color-panel-3: #1d222b;
-  --color-line: #1e232c;
-  --color-line-2: #2a303b;
-  --color-fg: #e6eaf0;
-  --color-fg-2: #aeb6c2;
-  --color-mute: #7f8899;
-  --color-accent: #f4f1ea;
+  --color-bg: #0b0f1a;
+  --color-panel: #121829;
+  --color-panel-2: #0e1322;
+  --color-panel-3: #161d33;
+  --color-line: #1f2740;
+  --color-line-2: #2a3350;
+  --color-fg: #eef0f6;
+  --color-fg-2: #c4c9d9;
+  --color-mute: #8f98b3;
+  --color-accent: #6e5cff;
+  /* Text on the accent: white in both themes. */
+  --color-accent-fg: #ffffff;
   --color-ok: #43c979;
-  --color-ask: #d9b24c;
-  --color-bad: #ef5350;
+  --color-ask: #e6c45a;
+  --color-bad: #ff8a87;
   /* Ink on paper: the creatures' lines and eyes, and the pairing code. The light theme leaves these two
      alone, so a face reads on its orb in any theme and a camera always sees the same dark-on-light code. */
   --color-ink: #0a0c0f;
@@ -32,29 +35,30 @@
 /* The one color for an agent with no face, and for "everyone else" in charts. Agent colors come from lib/colors.ts. */
 :root {
   --color-s-other: #5b6472;
-  --shadow-panel: 0 1px 0 rgba(255,255,255,.03) inset, 0 12px 40px -20px rgba(0,0,0,.8);
+  --shadow-panel: 0 1px 0 rgba(255,255,255,.03) inset, 0 18px 40px -24px rgba(0,0,0,.9);
   /* The light that sweeps a loading skeleton: a touch of white on dark panels, a touch of black on light ones. */
   --shimmer: rgba(255,255,255,.04);
   color-scheme: dark;
 }
 
-/* The light theme: the same tokens, flipped. Still black and white; status colors a shade deeper so they read on white. */
+/* The light theme: the same tokens on warm white; the accent and the status colors a shade deeper so they read on it. */
 :root[data-theme="light"] {
-  --color-bg: #f5f4f0;
+  --color-bg: #f6f5f1;
   --color-panel: #ffffff;
-  --color-panel-2: #f1efea;
-  --color-panel-3: #e8e5df;
-  --color-line: #e2dfd8;
-  --color-line-2: #cdc8bf;
+  --color-panel-2: #f3f1ec;
+  --color-panel-3: #ebe8e1;
+  --color-line: #e3e0d8;
+  --color-line-2: #cfcac0;
   --color-fg: #15171b;
-  --color-fg-2: #474e5b;
+  --color-fg-2: #3f4654;
   --color-mute: #5e6674;          /* 4.9:1 on panel-2; #666e7c sat just under 4.5 */
-  --color-accent: #15171b;
-  --color-ok: #197a42;
+  --color-accent: #5847d6;
+  --color-accent-fg: #ffffff;
+  --color-ok: #1f9a52;
   --color-ask: #8a6a10;
   --color-bad: #c62828;
   --color-s-other: #6b7280;
-  --shadow-panel: 0 1px 0 rgba(255,255,255,.7) inset, 0 8px 24px -16px rgba(20,20,30,.28);
+  --shadow-panel: 0 1px 0 rgba(255,255,255,.7) inset, 0 18px 40px -28px rgba(20,20,30,.35);
   --shimmer: rgba(0,0,0,.05);
   color-scheme: light;
 }
@@ -71,23 +75,36 @@ body {
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.93em; }
 
 /* One size for every page title (Home, Inbox, Runs, Settings…). A run's header is a sub-page of its agent and stays smaller. */
-.title { font-size: 24px; font-weight: 600; letter-spacing: -.025em; }
+.title { font-size: 30px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
 /* Home's greeting: the one line that may be bigger than a title. */
-.display { font-size: 32px; font-weight: 650; letter-spacing: -.03em; line-height: 1.1; }
-/* A section label: small caps, with a rule running to the edge. */
-.label { display: flex; align-items: center; gap: 10px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--color-mute); }
-.label::after { content: ""; flex: 1; height: 1px; background: var(--color-line); }
+.display { font-size: 36px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
+/* A section label: small caps, quiet. */
+.label { display: flex; align-items: center; gap: 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .14em; color: var(--color-mute); font-weight: 600; }
+/* The amber label over what needs you. */
+.label-ask { color: var(--color-ask); }
 /* A little more type on a wide screen; the phone keeps 14px, where every point of width counts. */
 @media (min-width: 1024px) { body { font-size: 15px; } }
 
 /* Surfaces */
-.panel { background: var(--color-panel); border: 1px solid var(--color-line); border-radius: 12px; }
+.panel { background: var(--color-panel); border: 1px solid var(--color-line); border-radius: 18px; }
 .panel-raised {
   background: linear-gradient(180deg, color-mix(in oklab, var(--color-panel-2) 100%, white 2%) 0%, var(--color-panel) 100%);
   border: 1px solid var(--color-line-2);
-  border-radius: 14px;
+  border-radius: 18px;
   box-shadow: var(--shadow-panel);
 }
+/* A card that answers the mouse: a lift and a brighter edge. A row that does: a tint. */
+.lift { transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.lift:hover { transform: translateY(-2px); border-color: var(--color-line-2); box-shadow: var(--shadow-panel); }
+.row { transition: background .15s ease; }
+.row:hover { background: var(--color-panel-3); }
+/* A status tag: soft tint, the color's own text. */
+.tag { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--color-panel-3); color: var(--color-fg-2); }
+.tag-ok { background: color-mix(in oklab, var(--color-ok) 16%, transparent); color: var(--color-ok); }
+.tag-ask { background: color-mix(in oklab, var(--color-ask) 18%, transparent); color: var(--color-ask); }
+.tag-bad { background: color-mix(in oklab, var(--color-bad) 16%, transparent); color: var(--color-bad); }
+.tag-accent { background: color-mix(in oklab, var(--color-accent) 20%, transparent); color: color-mix(in oklab, var(--color-accent) 70%, var(--color-fg)); }
+@media (prefers-reduced-motion: reduce) { .lift, .row { transition: none } }
 .hairline { border-color: var(--color-line); }
 .card-hover { transition: border-color .15s ease, transform .15s ease, background .15s ease; }
 .card-hover:hover { border-color: var(--color-line-2); background: var(--color-panel-2); }
@@ -101,7 +118,7 @@ body {
 /* Entry motion */
 .rise { animation: rise .35s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
-@media (prefers-reduced-motion: reduce) { .rise, .pulse, .skel::after { animation: none !important } }
+@media (prefers-reduced-motion: reduce) { .rise, .pulse, .skel::after { animation: none !important } .btn, .btn:hover { transition: none; transform: none } }
 
 /* Skeletons */
 .skel { position: relative; overflow: hidden; background: var(--color-panel-2); border-radius: 6px; }
@@ -109,8 +126,9 @@ body {
 @keyframes shimmer { to { transform: translateX(100%) } }
 
 /* Controls */
-.btn { border-radius: 9px; padding: 7px 13px; font-size: 13px; font-weight: 500; border: 1px solid var(--color-line-2); background: var(--color-panel-2); color: var(--color-fg); transition: all .12s ease; cursor: pointer; }
-.btn:hover { border-color: var(--color-mute); background: var(--color-panel-3); }
+.btn { border-radius: 12px; padding: 9px 15px; font-size: 13.5px; font-weight: 600; border: 1px solid var(--color-line-2); background: var(--color-panel-3); color: var(--color-fg); transition: transform .12s ease, filter .12s ease, background .12s ease, border-color .12s ease; cursor: pointer; }
+.btn:hover { border-color: var(--color-mute); filter: brightness(1.08); transform: translateY(-1px); }
+.btn:active { transform: translateY(0); }
 .btn:disabled { opacity: .45; cursor: default; }
 /* The unselected choices of a segment (7d · 14d · 30d, Dark · Light): the muted text token, not opacity, which fell under AA on the light theme. */
 .btn-dim { color: var(--color-mute); }
@@ -118,12 +136,14 @@ body {
 @media (pointer: coarse) { .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; } }
 /* Small text links ("open run", "see the run", "show all") get the same fingertip height on a touch screen. */
 @media (pointer: coarse) { .tap { min-height: 44px; display: inline-flex; align-items: center; } }
-.btn-primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-bg); font-weight: 600; }
-.btn-primary:hover { background: color-mix(in oklab, var(--color-accent) 88%, white); border-color: transparent; }
-.btn-ok { border-color: color-mix(in oklab, var(--color-ok) 55%, transparent); color: var(--color-ok); }
-.btn-ok:hover { background: color-mix(in oklab, var(--color-ok) 14%, var(--color-panel-2)); }
-.btn-bad { border-color: color-mix(in oklab, var(--color-bad) 55%, transparent); color: var(--color-bad); }
-.btn-bad:hover { background: color-mix(in oklab, var(--color-bad) 14%, var(--color-panel-2)); }
+.btn-primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-fg); font-weight: 700; box-shadow: 0 10px 30px -14px color-mix(in oklab, var(--color-accent) 80%, transparent); }
+.btn-primary:hover { border-color: transparent; }
+/* Approve: solid green, the one button that says yes. */
+.btn-ok { background: var(--color-ok); border-color: var(--color-ok); color: #06130b; font-weight: 700; }
+.btn-ok:hover { border-color: transparent; }
+:root[data-theme="light"] .btn-ok { color: #ffffff; }
+.btn-bad { background: transparent; border-color: var(--color-line-2); color: var(--color-bad); }
+.btn-bad:hover { background: color-mix(in oklab, var(--color-bad) 12%, transparent); }
 .chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 3px 10px; font-size: 12px; border: 1px solid var(--color-line-2); background: var(--color-panel-2); color: var(--color-fg-2); white-space: nowrap; }
 /* A box you can find before you focus it: the border clears 3:1 against the page (the hairline doesn't). */
 .field-border { border-color: color-mix(in oklab, var(--color-mute) 60%, var(--color-bg)); }
