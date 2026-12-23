@@ -5,11 +5,11 @@ ready to paste once Humberto says so. The files are in `docs/video/`:
 
 | Channel | File | Notes |
 |---|---|---|
-| YouTube (the main upload) | `garu-v10-16x9.mp4` | 45 s, 1920×1080, with the score. Unlisted first, then public with the posts. |
-| YouTube Shorts, Instagram Reels, TikTok | `garu-v10-9x16.mp4` | 45 s, 1080×1920. Nothing readable sits under their buttons. |
-| Reels and X, the short one | `garu-v10-15s-9x16.mp4` | 15 s: hook, control, ask, end card. |
-| X, LinkedIn (in the post itself) | `garu-v10-16x9.mp4` | Feeds autoplay muted; the cut reads without sound. |
-| Thumbnail | `garu-v10-16x9-poster.jpg`, `garu-v10-9x16-poster.jpg` | The first held frame: the headline and the night clock. |
+| YouTube (the main upload) | `garu-v11-16x9.mp4` | 45 s, 1920×1080, with the score. Unlisted first, then public with the posts. |
+| YouTube Shorts, Instagram Reels, TikTok | `garu-v11-9x16.mp4` | 45 s, 1080×1920. Nothing readable sits under their buttons. |
+| Reels and X, the short one | `garu-v11-15s-9x16.mp4` | 15 s: hook, control, ask, end card. |
+| X, LinkedIn (in the post itself) | `garu-v11-16x9.mp4` | Feeds autoplay muted; the cut reads without sound. |
+| Thumbnail | `garu-v11-16x9-poster.jpg`, `garu-v11-9x16-poster.jpg` | The first held frame: the headline and the night clock. |
 
 Before posting anything: garuagents.com and the demo answer, Tailscale is up on the Mac, and the
 Play listing is where the post says it is (the app is still in closed testing until Play approves it;
@@ -102,7 +102,7 @@ Free, open source. garuagents.com
 
 ## LinkedIn
 
-The LinkedIn post is its own draft in `linkedin.md`; attach `garu-v10-16x9.mp4` to it. Its "Audio"
+The LinkedIn post is its own draft in `linkedin.md`; attach `garu-v11-16x9.mp4` to it. Its "Audio"
 section predates the v10 score and is kept there for the record.
 
 ---

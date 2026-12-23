@@ -7,7 +7,7 @@ Before posting: check that garuagents.com and the demo answer, and that Tailscal
 
 **What to attach.** One of these, not both (LinkedIn takes a video or images per post):
 
-- The launch video, `docs/video/garu-v10-16x9.mp4` (45 s, on this Mac). The feed autoplays it muted,
+- The launch video, `docs/video/garu-v11-16x9.mp4` (45 s, on this Mac). The feed autoplays it muted,
   which that cut was made for. Its score (piano and strings, `tools/score.py`) was picked by Humberto
   from five candidates on 2026-11-17; the captions for the other channels are in `video.md`.
 - Four images, in this order: `docs/launch/play/home.png`, `inbox.png`, `agent.png`, `cost.png`
