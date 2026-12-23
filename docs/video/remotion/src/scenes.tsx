@@ -56,9 +56,10 @@ const Finger: React.FC<{ at: number; u: number; ripple?: string }> = ({ at, u, r
 };
 
 const Btn: React.FC<{ u: number; tone?: "ok" | "bad"; fill?: number; dim?: number; scale?: number; children: React.ReactNode }> = ({ u, tone, fill = 0, dim = 0, scale = 1, children }) => {
-  const col = tone === "ok" ? C.allow : tone === "bad" ? C.block : C.fg;
+  // Like the control room's buttons: Approve is solid green from the start, Decline is quiet, the rest a raised panel.
+  const col = tone === "ok" ? "#06130b" : tone === "bad" ? C.block : C.fg;
   return (
-    <div style={{ display: "inline-flex", alignItems: "center", height: 36 * u, padding: `0 ${14 * u}px`, borderRadius: 9 * u, fontSize: 13.5 * u, fontWeight: 600, whiteSpace: "nowrap", color: fill > 0.5 ? C.bg : col, background: tone === "ok" ? `color-mix(in oklab, ${C.allow} ${fill * 100}%, ${C.panel2})` : C.panel2, boxShadow: `inset 0 0 0 ${u * 0.7}px ${tone ? `color-mix(in oklab, ${col} 55%, transparent)` : C.line2}`, opacity: 1 - dim * 0.55, transform: `scale(${scale})` }}>
+    <div style={{ display: "inline-flex", alignItems: "center", height: 36 * u, padding: `0 ${14 * u}px`, borderRadius: 12 * u, fontSize: 13.5 * u, fontWeight: 600, whiteSpace: "nowrap", color: col, background: tone === "ok" ? `color-mix(in oklab, white ${fill * 12}%, ${C.allow})` : C.panel3, boxShadow: tone === "ok" ? undefined : `inset 0 0 0 ${u * 0.7}px ${tone ? `color-mix(in oklab, ${col} 55%, transparent)` : C.line2}`, opacity: 1 - dim * 0.55, transform: `scale(${scale})` }}>
       {children}
     </div>
   );
@@ -704,7 +705,7 @@ export const Proof: React.FC = () => {
               <span style={{ color: C.allow }}>$</span> <span style={{ color: C.fg }}>{typed}</span>
             </div>
             <div style={{ opacity: l1 >= 20 ? 1 : 0 }}>
-              <span style={{ color: C.fg }}>garu control room</span> → <span style={{ color: C.paper, textDecoration: "underline" }}>http://127.0.0.1:4000</span>
+              <span style={{ color: C.fg }}>garu control room</span> → <span style={{ color: C.accent, textDecoration: "underline" }}>http://127.0.0.1:4000</span>
             </div>
             <div style={{ opacity: l1 >= 24 ? 1 : 0 }}>&nbsp;&nbsp;running 3 cron schedule(s) from Garufiles under ~/garu</div>
             <div style={{ opacity: l1 >= 28 ? 1 : 0 }}>Ctrl-C to stop.</div>
@@ -750,7 +751,7 @@ export const Logo: React.FC<{ dur?: number; fast?: boolean }> = ({ dur = S.logo.
   const size = land ? 190 : 240;
   return (
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", flexDirection: "column", opacity: end }}>
-      <AbsoluteFill style={{ background: `radial-gradient(circle at 50% ${land ? 38 : 40}%, ${rgba(C.paper, 0.16 * flash)}, ${rgba(C.paper, 0)} 45%)` }} />
+      <AbsoluteFill style={{ background: `radial-gradient(circle at 50% ${land ? 38 : 40}%, ${rgba(C.accent, 0.3 * flash)}, ${rgba(C.accent, 0)} 45%)` }} />
       <div style={{ position: "relative" }}>
         <GaruMark size={size} ring={ring} cat={cat} style={{ transform: `scale(${1.15 - 0.15 * ring})` }} />
         <div style={{ position: "absolute", left: "50%", top: "50%", width: 0, height: 0 }}>

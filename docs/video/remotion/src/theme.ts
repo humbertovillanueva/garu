@@ -6,23 +6,26 @@ export const { fontFamily: mono } = loadMono("normal", { weights: ["400", "500",
 
 /**
  * The control room's own tokens, copied by hand from the dark theme in packages/ui/src/app.css
- * (--color-bg … --color-bad; `paper` is --color-accent, `allow` is --color-ok, `block` is --color-bad).
+ * (--color-bg … --color-bad; `paper` is --color-fg, `accent` is --color-accent, `allow` is --color-ok, `block` is --color-bad).
  * Keep the values identical to that file.
  */
 export const C = {
-  bg: "#0a0c0f",
-  panel: "#11141a",
-  panel2: "#171b22",
-  panel3: "#1d222b",
-  line: "#1e232c",
-  line2: "#2a303b",
-  fg: "#e6eaf0",
-  fg2: "#aeb6c2",
-  mute: "#7f8899",
-  paper: "#f4f1ea",
+  bg: "#0b0f1a",
+  panel: "#121829",
+  panel2: "#0e1322",
+  panel3: "#161d33",
+  line: "#1f2740",
+  line2: "#2a3350",
+  fg: "#eef0f6",
+  fg2: "#c4c9d9",
+  mute: "#8f98b3",
+  /** Headlines and the wordmark: the foreground, since 2026-12-23 (the old paper white went with the old look). */
+  paper: "#eef0f6",
+  /** --color-accent: the one violet, for what you press and the glow behind the mark. */
+  accent: "#6e5cff",
   allow: "#43c979",
-  ask: "#d9b24c",
-  block: "#ef5350",
+  ask: "#e6c45a",
+  block: "#ff8a87",
 };
 
 /** A token at some opacity: rgba(C.allow, 0.4). */

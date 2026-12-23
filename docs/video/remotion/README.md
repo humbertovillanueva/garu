@@ -1,13 +1,13 @@
 # Garu launch video
 
-Remotion project for `docs/video/garu-v10-9x16.mp4` (1080×1920) and `garu-v10-16x9.mp4` (1920×1080). v10 (2026-11-17) opens on a night of notifications (three agents report what they did while you slept, and every "done" turns into a "?" under the question), moves more (faces fly in, sparks on every stamp and approval, a push on every cut, the four agents on the end card) and has a new score: piano and strings, a heartbeat kick, a snare roll into the hit. v9, the same day, was v8 plus the moving faces, the edited draft ("Approve as edited") and OpenAI in the proof; v8 was the pacing and safe-zone pass of 2026-10-27; v7 the same story before it; v6 told it with the old weather-brief Tomay.
+Remotion project for `docs/video/garu-v11-9x16.mp4` (1080×1920) and `garu-v11-16x9.mp4` (1920×1080). v11 (2026-12-23) is v10 in the control room's new look: the blue-black ground, the violet accent behind the mark and on links, the panels raised in the new greys, Approve solid green from the first frame; the same cut and the same score. v10 (2026-11-17) opens on a night of notifications (three agents report what they did while you slept, and every "done" turns into a "?" under the question), moves more (faces fly in, sparks on every stamp and approval, a push on every cut, the four agents on the end card) and has a new score: piano and strings, a heartbeat kick, a snare roll into the hit. v9, the same day, was v8 plus the moving faces, the edited draft ("Approve as edited") and OpenAI in the proof; v8 was the pacing and safe-zone pass of 2026-10-27; v7 the same story before it; v6 told it with the old weather-brief Tomay.
 
 ```
 npm install
 npm run dev                                   # Remotion Studio: scrub frame by frame
-npm run render:9x16                           # → ../garu-v10-9x16.mp4 (crf 16)
-npm run render:16x9                           # → ../garu-v10-16x9.mp4
-npm run render:15s                            # → ../garu-v10-15s-9x16.mp4
+npm run render:9x16                           # → ../garu-v11-9x16.mp4 (crf 16)
+npm run render:16x9                           # → ../garu-v11-16x9.mp4
+npm run render:15s                            # → ../garu-v11-15s-9x16.mp4
 npm run render:16x9 -- --props='{"voice":true}'   # the spoken version: bed.wav + voice-<scene>.wav, see voice-over.md
 ```
 
@@ -15,12 +15,12 @@ npm run render:16x9 -- --props='{"voice":true}'   # the spoken version: bed.wav 
 
 | File | Size | For |
 |---|---|---|
-| `garu-v10-9x16.mp4` | 12.2 MB, 44.8 s, 1080×1920 | YouTube Shorts, Instagram Reels, TikTok |
-| `garu-v10-16x9.mp4` | 9.4 MB, 44.8 s, 1920×1080 | the site, the README, YouTube, X |
-| `garu-v10-15s-9x16.mp4` | 4.8 MB, 15.0 s, 1080×1920 | Reels and X: hook, control, ask, end card, with the score spliced on bar lines (the `Garu-15s-9x16` composition, not a trim) |
-| `garu-v10-9x16-web.mp4` | 2.2 MB, 720×1280 | the site's hero on a phone held upright (`<source media="(max-aspect-ratio: 3/4)">`): the same encode with `-vf scale=720:1280` |
-| `garu-v10-16x9-web.mp4` | 1.8 MB, 720p | the site's hero: `ffmpeg -i garu-v10-16x9.mp4 -vf scale=1280:720 -c:v libx264 -preset slow -crf 28 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart garu-v10-16x9-web.mp4` |
-| `garu-v10-9x16-poster.jpg`, `garu-v10-16x9-poster.jpg` | 53 KB, 46 KB | the poster frame (`<video poster>`, thumbnails): the first held frame, `ffmpeg -ss 0.5 -i … -frames:v 1 -q:v 4` |
+| `garu-v11-9x16.mp4` | 12.2 MB, 44.8 s, 1080×1920 | YouTube Shorts, Instagram Reels, TikTok |
+| `garu-v11-16x9.mp4` | 9.4 MB, 44.8 s, 1920×1080 | the site, the README, YouTube, X |
+| `garu-v11-15s-9x16.mp4` | 4.8 MB, 15.0 s, 1080×1920 | Reels and X: hook, control, ask, end card, with the score spliced on bar lines (the `Garu-15s-9x16` composition, not a trim) |
+| `garu-v11-9x16-web.mp4` | 2.2 MB, 720×1280 | the site's hero on a phone held upright (`<source media="(max-aspect-ratio: 3/4)">`): the same encode with `-vf scale=720:1280` |
+| `garu-v11-16x9-web.mp4` | 1.8 MB, 720p | the site's hero: `ffmpeg -i garu-v11-16x9.mp4 -vf scale=1280:720 -c:v libx264 -preset slow -crf 28 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart garu-v11-16x9-web.mp4` |
+| `garu-v11-9x16-poster.jpg`, `garu-v11-16x9-poster.jpg` | 53 KB, 46 KB | the poster frame (`<video poster>`, thumbnails): the first held frame, `ffmpeg -ss 0.5 -i … -frames:v 1 -q:v 4` |
 
 ## Design
 

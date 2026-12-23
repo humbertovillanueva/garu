@@ -143,9 +143,9 @@ export const raise = (u: number, k = 1) => `0 ${30 * u * k}px ${70 * u * k}px -$
 export const Panel: React.FC<{ u: number; style?: React.CSSProperties; raised?: boolean; children: React.ReactNode }> = ({ u, style, raised, children }) => (
   <div
     style={{
-      background: raised ? `linear-gradient(180deg, color-mix(in oklab, ${C.panel2} 100%, white 2%) 0%, ${C.panel} 100%)` : C.panel,
+      background: raised ? `linear-gradient(180deg, ${C.panel3} 0%, ${C.panel} 100%)` : C.panel,
       border: `${Math.max(1.5, u * 0.7)}px solid ${raised ? C.line2 : C.line}`,
-      borderRadius: 14 * u,
+      borderRadius: 16 * u,
       boxShadow: raised ? `0 1px 0 rgba(255,255,255,.03) inset, ${raise(u)}` : undefined,
       fontFamily: inter,
       color: C.fg,
@@ -263,7 +263,7 @@ export const Backdrop: React.FC = () => {
   const land = useLand();
   return (
     <AbsoluteFill style={{ background: C.bg }}>
-      <AbsoluteFill style={{ background: `radial-gradient(ellipse ${land ? "45% 70% at 70% 50%" : "80% 45% at 50% 62%"}, ${rgba(C.paper, 0.045)}, ${rgba(C.paper, 0)} 70%)` }} />
+      <AbsoluteFill style={{ background: `radial-gradient(ellipse ${land ? "45% 70% at 70% 50%" : "80% 45% at 50% 62%"}, ${rgba(C.accent, 0.1)}, ${rgba(C.accent, 0)} 70%)` }} />
     </AbsoluteFill>
   );
 };
