@@ -18,6 +18,9 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - phone: rows in two lines, and today is today
 - inbox: the keyboard hint only on a wide screen
 - store cards: the new look, both stores, both languages
+- changelog: today
+- launch video: the new look
+- site and readme: the v11 video
 
 ## 2026-12-21
 
