@@ -2,14 +2,16 @@
   import { api, live, loader, agentByName } from "../lib/api.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
   import { href } from "../lib/router.svelte";
-  import { usd, clock, dayLabel, longDate, statusLabel, statusLine, until, cronLabel, humanTime, plainTimes } from "../lib/format";
+  import { usd, longDate, statusLabel, statusLine, until, cronLabel, humanTime, plainTimes, localDay } from "../lib/format";
   import { KIND_COLOR, NO_FACE_COLOR } from "../lib/colors";
   import Mark from "../lib/components/Mark.svelte";
   import ReviewCard from "../lib/components/ReviewCard.svelte";
   import SuggestionCard from "../lib/components/SuggestionCard.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
   import Empty from "../lib/components/Empty.svelte";
-  import type { FeedItem, ApprovalRequest, TodayResponse, SinceResponse } from "../lib/types";
+  import type { TodayResponse, SinceResponse, Settings } from "../lib/types";
+  import { openPalette } from "../lib/palette.svelte";
+  import Icon from "../lib/components/Icon.svelte";
   import { isApp } from "../lib/server.svelte";
   import { renderMarkdown } from "../lib/md";
   import { t, parts } from "../lib/i18n.svelte";
@@ -18,14 +20,12 @@
   import { latest } from "../lib/whatsnew";
   import { announce } from "../lib/a11y.svelte";
 
-  let feed = $state<FeedItem[] | null>(null);
-  let feedError = $state<string | null>(null);
-  // What the agents produced lately (a brief, a sorted inbox) and the week in numbers.
+  // What the agents produced today (a brief, a sorted inbox) and the week in numbers; the month's spend for the glance column.
   let today = $state<TodayResponse | null>(null);
-  const load = loader();
+  let settings = $state<Settings | null>(null);
   const loadToday = loader();
-  $effect(() => { live.tick; load(api.feed(60), (f) => { feed = f; feedError = null; }, (m) => (feedError = m)); });
   $effect(() => { live.tick; loadToday(api.today(), (r) => (today = r), () => {}); });
+  $effect(() => { live.tick; void api.settings().then((r) => (settings = r)).catch(() => {}); });
 
   // "While you were away": six hours or more since this device last looked at Home, and Home opens with what
   // happened meanwhile. The moment is kept on the device, so each phone and browser has its own.
@@ -63,31 +63,30 @@
   $effect(() => { live.tick; void api.routines().then((r) => (routines = r.routines.filter((x) => x.nextAt))).catch(() => (routines = [])); });
   const routinesUp = $derived([...routines].sort((a, b) => a.nextAt!.localeCompare(b.nextAt!)).slice(0, 4));
   const week = $derived(today?.week ?? null);
-  /** The agent's color, for the stripe on its card. */
+  /** The agent's color, for its name in a row. */
   const colorOf = (name: string) => { const k = agentByName(name)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
   /** The dot under an avatar: what the agent is up to, at a glance. */
   const dotColor = (s: string) => s === "working" ? "var(--color-ok)" : s === "waiting" || s === "needs-setup" ? "var(--color-ask)" : "var(--color-mute)";
   const ratio = (v: number, max: number) => (max > 0 ? Math.max(v / max, v > 0 ? 0.12 : 0) : 0);
-
-  // Feed minus pending approvals (they get their own cards up top), grouped by day. An agent that
-  // finished several runs in a row with the same outcome takes one line, so a heartbeat doesn't bury the day.
-  type Row = { items: FeedItem[] };
-  const groups = $derived.by(() => {
-    const items = (feed ?? []).filter((i) => i.kind !== "approval.pending" && i.kind !== "run.start");
-    const out: { day: string; rows: Row[] }[] = [];
-    for (const i of items) {
-      const day = dayLabel(i.ts);
-      let g = out.at(-1);
-      if (!g || g.day !== day) { g = { day, rows: [] }; out.push(g); }
-      const last = g.rows.at(-1);
-      const prev = last?.items[0];
-      if (prev && prev.agent === i.agent && prev.kind === i.kind && i.kind.startsWith("run.")) last.items.push(i);
-      else g.rows.push({ items: [i] });
-    }
+  /** A result as one line: no Markdown, no line breaks, the first sentence or so. */
+  const oneLine = (s: string) => plainTimes(s).replace(/[#*_`>]/g, "").replace(/\s+/g, " ").trim();
+  // Yesterday in one folded row: its runs and spend from the week's days.
+  const yesterday = $derived.by(() => { const d = new Date(ticker.now); d.setDate(d.getDate() - 1); const key = localDay(d); return week?.days.find((x) => x.day === key) ?? null; });
+  // The month against the budget, and the pace.
+  const budget = $derived(settings?.monthlyBudgetUsd ?? null);
+  const spent = $derived(settings?.monthSpentUsd ?? 0);
+  const monthEnd = $derived.by(() => { const d = new Date(ticker.now); return new Date(d.getFullYear(), d.getMonth() + 1, 0); });
+  const pace = $derived.by(() => { const d = new Date(ticker.now); const gone = d.getDate(); return gone ? (spent / gone) * monthEnd.getDate() : 0; });
+  // The system's own health, as lines with a dot: green when fine, amber when something wants you.
+  const health = $derived.by(() => {
+    const out: { ok: boolean; text: string; to?: string }[] = [];
+    out.push(live.up ? { ok: true, text: t("schedules running") } : { ok: false, text: isApp ? t("schedules off; start Garu on your computer with the login service") : t("schedules off; start Garu with --up or the login service"), to: href("settings") });
+    if (live.reach) out.push({ ok: false, text: t("your phone can't reach this computer; Tailscale stopped {when}", { when: humanTime(live.reach.since) }), to: href("settings") });
+    else if (!isApp) out.push({ ok: true, text: t("the phone's address is served") });
+    for (const a of signInSoon) for (const x of a.signInExpiring ?? []) out.push({ ok: false, text: t("{agent}'s {server} sign-in ends in {days} days", { agent: a.name, server: x.server, days: Math.max(0, 7 - x.days) }), to: href("agent", a.name) });
+    for (const a of needsSetup) out.push({ ok: false, text: isApp ? t("{agent} needs setup on your computer", { agent: a.name }) : t("{agent} needs setup: {what}", { agent: a.name, what: [...a.needs.map((v) => t("add {name} to .env", { name: v })), ...a.signIn.map((s) => t("sign in to {server}", { server: s }))].join(", ") }), to: href("agent", a.name) });
     return out;
   });
-  const oneLine = (s: string) => plainTimes(s).replace(/[#*_`>]/g, "").replace(/\s+/g, " ").trim();
-  const kindColor = (k: string) => k === "run.ok" ? "var(--color-ok)" : k === "run.offline" ? "var(--color-mute)" : k.startsWith("run.") ? "var(--color-bad)" : "var(--color-mute)";
 
   // The status line under the greeting, as plain words. A screen reader hears it when it changes, and
   // only then: every refresh recomputes it, and a live region would have read the same sentence each tick.
@@ -105,15 +104,15 @@
   $effect(() => { const s = statusText; if (lastStatus !== null && s !== lastStatus) announce(s); lastStatus = s; });
 </script>
 
-<section class="space-y-8">
-  <div class="rise">
-    <h1 class="display">{live.you ? t("{greeting}, {name}.", { greeting, name: live.you }) : `${greeting}.`}</h1>
-    <div class="mt-1.5 text-[13px] text-mute">{longDate(new Date(ticker.now))}</div>
-    <p class="mt-2 text-[14.5px] text-fg-2">
-      {#if live.loaded && live.pending.length === 1}{#each parts("{n} decision is waiting for you.", { n: 1 }) as p}{#if p.name}<span class="font-medium text-fg">{p.text}</span>{:else}{p.text}{/if}{/each}
-      {:else if live.loaded && live.pending.length}{#each parts("{n} decisions are waiting for you.", { n: live.pending.length }) as p}{#if p.name}<span class="font-medium text-fg">{p.text}</span>{:else}{p.text}{/if}{/each}
-      {:else}{statusText}{/if}
-    </p>
+<section class="space-y-7">
+  <div class="rise flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <h1 class="display">{live.you ? t("{greeting}, {name}.", { greeting, name: live.you }) : `${greeting}.`}</h1>
+      <p class="mt-2 text-[15px] text-mute">{longDate(new Date(ticker.now))} · {#if live.loaded && live.pending.length === 1}<span class="font-semibold" style="color: var(--color-ask)">{t("one thing needs you")}</span>{:else if live.loaded && live.pending.length}<span class="font-semibold" style="color: var(--color-ask)">{t("{n} things need you", { n: live.pending.length })}</span>{:else}{statusText}{/if}</p>
+    </div>
+    {#if !isApp}
+      <button type="button" class="hidden min-w-[240px] items-center gap-2 rounded-xl border hairline bg-panel px-3 py-2 text-left text-[13.5px] text-mute transition hover:border-line-2 hover:text-fg lg:flex" onclick={openPalette}><Icon name="spark" size={15} /><span>{t("Jump or search")}</span><span class="mono ml-auto text-[12px]">⌘K</span></button>
+    {/if}
   </div>
 
   {#if prefs.seenRelease !== latest.id}
@@ -131,7 +130,7 @@
   {/if}
 
   {#if live.loaded && live.agents.length}
-    <!-- Every agent in a row: a face, a name, and a dot for what it is up to. Only where the sidebar isn't: the phone. -->
+    <!-- Every agent in a row: a face, a name, and a dot for what it is up to. Only where the rail isn't: the phone. -->
     <div class="rise -mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] lg:hidden">
       {#each live.agents as a (a.name)}
         <a href={href("agent", a.name)} class="tap flex w-[68px] flex-none flex-col items-center gap-1.5 rounded-xl py-2 text-center hover:bg-panel" title={statusLine(a)}>
@@ -142,23 +141,6 @@
           <span class="w-full truncate text-[11.5px] text-fg-2">{a.name}</span>
         </a>
       {/each}
-    </div>
-  {/if}
-
-  {#if live.loaded}
-    <div class="rise space-y-2">
-      {#if live.reach}
-        <div class="panel flex items-center gap-3 px-4 py-3 text-[13.5px]" style="border-color: color-mix(in oklab, var(--color-bad) 35%, var(--color-line))">
-          <span class="dot" style="background: var(--color-bad)"></span>
-          <div class="min-w-0"><div class="font-medium">{t("Your phone can't reach this computer")}</div><div class="text-[12.5px] text-fg-2">{t("Tailscale hasn't served Garu since {since}. Open Tailscale on this computer and it comes back on its own.", { since: humanTime(live.reach.since) })}</div></div>
-        </div>
-      {/if}
-      {#if !live.up}
-        <div class="panel flex items-center gap-3 px-4 py-3 text-[13.5px]" style="border-color: color-mix(in oklab, var(--color-ask) 35%, var(--color-line))">
-          <span class="dot" style="background: var(--color-ask)"></span>
-          <div class="min-w-0"><div class="font-medium">{t("Schedules are off")}</div><div class="text-[12.5px] text-fg-2">{isApp ? t("Garu on your computer is running, but not its schedules. Start it there with the login service.") : t("Start Garu with --up, or install the login service, and the schedules below will fire.")}</div></div>
-        </div>
-      {/if}
     </div>
   {/if}
 
@@ -179,36 +161,6 @@
     </div>
   {/if}
 
-  {#if signInSoon.length}
-    <div>
-      <h2 class="label mb-3">{t("Sign in again soon")}</h2>
-      <div class="panel divide-y divide-line">
-        {#each signInSoon as a (a.name)}
-          <a href={href("agent", a.name)} class="card-hover flex items-center gap-3 px-3 py-2.5 first:rounded-t-xl last:rounded-b-xl">
-            <Mark name={a.name} size={26} status={a.status} />
-            <span class="font-medium">{a.name}</span>
-            <span class="min-w-0 text-[12.5px] [overflow-wrap:anywhere]" style="color: var(--color-ask)">{#each a.signInExpiring ?? [] as s, i}{i ? " · " : ""}{isApp ? t("Its {server} sign-in is {days} days old; Google ends it at 7. Sign in again on your computer.", { server: s.server, days: s.days }) : t("Its {server} sign-in is {days} days old; Google ends it at 7. Sign in again from its page.", { server: s.server, days: s.days })}{/each}</span>
-          </a>
-        {/each}
-      </div>
-    </div>
-  {/if}
-
-  {#if needsSetup.length}
-    <div>
-      <h2 class="label mb-3">{t("Needs setup")}</h2>
-      <div class="panel divide-y divide-line">
-        {#each needsSetup as a (a.name)}
-          <a href={href("agent", a.name)} class="card-hover flex items-center gap-3 px-3 py-2.5 first:rounded-t-xl last:rounded-b-xl">
-            <Mark name={a.name} size={26} status={a.status} />
-            <span class="font-medium">{a.name}</span>
-            <span class="min-w-0 text-[12.5px] [overflow-wrap:anywhere]" style="color: var(--color-ask)">{isApp ? t("needs setup on your computer") : [...a.needs.map((v) => t("add {name} to .env", { name: v })), ...a.signIn.map((s) => `npm run garu -- auth ${a.source} ${s}`)].join(" · ")}</span>
-          </a>
-        {/each}
-      </div>
-    </div>
-  {/if}
-
   {#if away}
     <div class="panel rise p-4">
       <h2 class="label mb-1">{t("While you were away")}</h2>
@@ -226,154 +178,116 @@
     </div>
   {/if}
 
-  {#if live.pending.length || live.suggestions.length}
-    <div class="space-y-3">
-      <h2 class="label">{t("Needs you")}</h2>
-      {#each live.pending as r (r.id)}<ReviewCard req={r} />{/each}
-      {#each live.suggestions.slice(0, 2) as s (s.id)}<SuggestionCard {s} />{/each}
-    </div>
-  {/if}
+  <div class="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div class="min-w-0 space-y-7">
+      {#if live.pending.length || live.suggestions.length}
+        <div class="space-y-3">
+          <h2 class="label label-ask">{t("Needs you")}</h2>
+          {#each live.pending as r (r.id)}<ReviewCard req={r} />{/each}
+          {#each live.suggestions.slice(0, 2) as s (s.id)}<SuggestionCard {s} />{/each}
+        </div>
+      {/if}
 
-  {#if today?.results.length}
-    <div>
-      <h2 class="label mb-3">{t("Latest from your agents")}</h2>
-      <!-- Two aligned columns; a document preview is capped so the rows stay close in height. -->
-      <div class="grid gap-3 md:grid-cols-2">
-        {#each today.results.slice(0, 4) as r (r.agent + r.runId)}
-          {@const waiting = live.pending.filter((p) => p.agent === r.agent).length}
-          <div class="panel-raised rise flex min-w-0 flex-col p-4" style="box-shadow: inset 3px 0 0 {colorOf(r.agent)}, var(--shadow-panel)">
-            <div class="flex items-center gap-3">
-              <Mark name={r.agent} size={30} />
-              <div class="min-w-0 flex-1">
-                <div class="text-[14px] font-medium">{r.agent}</div>
-                <div class="text-[12px] text-mute">{humanTime(r.endedAt)}{#if r.asked || r.blocked?.length} · {[r.asked ? (r.asked === 1 ? t("asked you once") : t("asked you {n} times", { n: r.asked })) : "", r.blocked?.length ? t("blocked: {list}", { list: r.blocked.join(", ") }) : ""].filter(Boolean).join(" · ")}{/if}</div>
-              </div>
-            </div>
-            {#if r.summary}<div class="md result mt-3 space-y-1 text-[13.5px] text-fg-2">{@html renderMarkdown(plainTimes(r.summary), { breaks: true })}</div>{/if}
-            {#if r.doc}
-              <!-- The document it wrote (Tomay's brief), the top of it; the rest is one tap away. -->
-              <div class="doc relative mt-3 max-h-36 overflow-hidden rounded-lg border hairline bg-bg/60 px-3 py-2">
-                <div class="md space-y-1 text-[13px]">{@html renderMarkdown(plainTimes(r.doc.content), { breaks: true })}</div>
-              </div>
+      <div class="space-y-3">
+        <div class="flex items-baseline justify-between gap-3">
+          <h2 class="label">{t("Today")}</h2>
+          {#if runsToday}<span class="text-[13px] text-mute">{runsToday === 1 ? t("1 run") : t("{n} runs", { n: runsToday })} · {usd(spendToday)}</span>{/if}
+        </div>
+        {#if !live.loaded || (today === null && runsToday)}
+          <Skeleton rows={3} h={52} />
+        {:else}
+          <div class="panel rise divide-y divide-line overflow-hidden">
+            {#each working as a (a.name)}
+              <a href={href("agent", a.name)} class="row flex items-center gap-3.5 px-4 py-3">
+                <Mark name={a.name} size={32} status={a.status} />
+                <span class="w-[64px] flex-none truncate font-bold" style="color: {colorOf(a.name)}">{a.name}</span>
+                <span class="min-w-0 flex-1 truncate text-[14.5px] text-fg-2">{statusLine(a)}</span>
+                <span class="tag tag-ok">{t("working now")}</span>
+              </a>
+            {/each}
+            {#each today?.results ?? [] as r (r.agent + r.runId)}
+              {@const waiting = live.pending.filter((p) => p.agent === r.agent).length}
+              <a href={href("run", r.agent, r.runId)} class="row flex items-center gap-3.5 px-4 py-3">
+                <Mark name={r.agent} size={32} />
+                <span class="w-[64px] flex-none truncate font-bold" style="color: {colorOf(r.agent)}">{r.agent}</span>
+                <span class="min-w-0 flex-1 truncate text-[14.5px] text-fg-2" title={r.summary ? oneLine(r.summary) : ""}>{r.summary ? oneLine(r.summary) : t("done")}</span>
+                {#if waiting}<span class="tag tag-ask">{t("waiting")}</span>
+                {:else if r.asked}<span class="tag tag-ask">{r.asked === 1 ? t("asked you once") : t("asked you {n} times", { n: r.asked })}</span>
+                {:else if r.blocked?.length}<span class="tag tag-bad">{t("blocked")}</span>{/if}
+                <span class="w-[72px] flex-none text-right text-[13px] tabular-nums text-mute">{humanTime(r.endedAt)}</span>
+              </a>
+            {/each}
+            {#if !working.length && !today?.results.length}
+              <div class="px-4 py-4 text-[14px] text-mute">{live.up ? t("Nothing has run yet today.") : t("Nothing has run today, and nothing will: schedules are off.")}</div>
             {/if}
-            <div class="mt-auto flex flex-wrap gap-x-4 pt-3 text-[12.5px]">
-              <a class="tap text-fg-2 underline decoration-mute underline-offset-2 hover:text-fg" href={href("run", r.agent, r.runId)}>{r.doc ? t("Read it all") : t("See the run")}</a>
-              {#if waiting}<a class="tap underline decoration-mute underline-offset-2" style="color: var(--color-ask)" href={href("inbox")}>{waiting === 1 ? t("1 waiting for you") : t("{n} waiting for you", { n: waiting })}</a>{/if}
-            </div>
+            {#if yesterday?.runs}
+              <a href={href("runs")} class="row flex items-center gap-3.5 px-4 py-3 text-[13.5px] text-mute">
+                <span class="w-8 flex-none"></span>
+                <span class="min-w-0 flex-1 truncate">{t("Yesterday · {n} runs · {cost}", { n: yesterday.runs, cost: usd(yesterday.costUsd, week?.priced ?? true) })}</span>
+                <span>{t("see all")} ›</span>
+              </a>
+            {/if}
           </div>
-        {/each}
+        {/if}
       </div>
     </div>
-  {/if}
 
-  {#if working.length}
-    <div>
-      <h2 class="label mb-3">{t("Right now")}</h2>
-      <div class="grid gap-2 sm:grid-cols-2">
-        {#each working as a (a.name)}
-          <a href={href("agent", a.name)} class="panel card-hover rise flex items-center gap-3 px-3 py-2.5">
-            <Mark name={a.name} size={30} status={a.status} />
-            <div class="min-w-0">
-              <div class="truncate text-[14px] font-medium">{a.name}</div>
-              <div class="truncate text-[12.5px] text-fg-2">{statusLine(a)}</div>
-            </div>
-          </a>
-        {/each}
-      </div>
-    </div>
-  {/if}
-
-  {#if live.up && (comingUp.length || routinesUp.length)}
-    <div>
-      <h2 class="label mb-3">{t("Coming up")}</h2>
-      <div class="flex flex-wrap gap-2">
-        {#each comingUp as a (a.name)}
-          <a href={href("agent", a.name)} class="chip card-hover tap gap-2 py-1 pl-1 pr-3" title={a.description || cronLabel(a.cron)}>
-            <Mark name={a.name} size={20} />
-            <span class="text-fg">{a.name}</span><span>{until(a.nextRun)}</span>
-          </a>
-        {/each}
-        {#each routinesUp as r (r.id)}
-          <a href={href("agent", r.agent)} class="chip card-hover tap gap-2 py-1 pl-1 pr-3" title={r.message}>
-            <Mark name={r.agent} size={20} />
-            <span class="text-fg">{r.agent}</span><span>{t("routine")} · {until(r.nextAt)}</span>
-          </a>
-        {/each}
-      </div>
-    </div>
-  {/if}
-
-  {#if week && week.runs}
-    <div>
-      <h2 class="label mb-3">{t("This week")}</h2>
-      <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {#each [[t("Runs"), String(week.runs), week.days.map((d) => d.runs)], [t("Done without asking"), String(week.actions), week.days.map((d) => d.actions)], [t("Asked you"), String(week.asked), week.days.map((d) => d.asked)], [t("Spent"), usd(week.costUsd, week.priced), week.days.map((d) => d.costUsd)]] as [label, value, series] (label)}
-          {@const max = Math.max(...(series as number[]))}
-          <div class="panel flex items-end justify-between gap-3 px-3 py-2.5">
-            <div class="min-w-0">
-              <div class="text-[12px] text-mute">{label}</div>
-              <div class="mt-0.5 text-[22px] font-semibold tracking-tight tabular-nums">{value}</div>
-            </div>
-            <!-- Seven bars, one per day, today last and in the foreground color. -->
-            <div class="flex h-7 flex-none items-end gap-[3px]" aria-hidden="true">
-              {#each series as number[] as v, i (i)}
-                <span class="w-[5px] rounded-sm" style="height: {Math.round(ratio(v, max) * 100)}%; min-height: 2px; background: {i === 6 ? 'var(--color-fg)' : 'var(--color-line-2)'}"></span>
-              {/each}
-            </div>
+    <aside class="min-w-0 space-y-4">
+      {#if week && week.runs}
+        {@const max = Math.max(...week.days.map((d) => d.runs))}
+        <div class="panel lift rise p-4">
+          <h2 class="label mb-3">{t("This week")}</h2>
+          <div class="flex h-16 items-end gap-1.5" aria-hidden="true">
+            {#each week.days as d, i (d.day)}
+              <div class="flex h-full flex-1 flex-col items-center justify-end gap-1">
+                <span class="w-full rounded-t-md rounded-b-sm" style="height: {Math.round(ratio(d.runs, max) * 52)}px; min-height: 3px; background: {i === week.days.length - 1 ? 'var(--color-accent)' : 'var(--color-line-2)'}" title="{d.day}: {d.runs}"></span>
+                <span class="text-[10.5px] text-mute">{new Date(d.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "narrow" })}</span>
+              </div>
+            {/each}
           </div>
-        {/each}
-      </div>
-    </div>
-  {/if}
+          <div class="mt-3 text-[13.5px] text-fg-2"><span class="font-bold text-fg">{week.runs === 1 ? t("1 run") : t("{n} runs", { n: week.runs })}</span> · {week.asked === 0 ? t("never asked you") : week.asked === 1 ? t("asked you once") : t("asked you {n} times", { n: week.asked })} · {t("{n} done without asking", { n: week.actions })}</div>
+        </div>
+      {/if}
 
-  <div>
-    <h2 class="label mb-3">{t("Activity")}</h2>
-    {#if feed === null}
-      {#if feedError}<LoadError message={feedError} />{:else}<Skeleton rows={4} h={52} />{/if}
-    {:else if groups.length === 0}
-      <Empty title={t("Nothing has happened yet")} hint={isApp ? t("When an agent runs, what it did shows up here.") : t("Run one with npm run garu -- run examples/pip/Garufile.yaml in your Garu folder.")}>
-        {#if live.agents.length}<p class="text-[13px] text-fg-2">{t("Or open an agent in Agents and press Run now.")}</p>{/if}
-      </Empty>
-    {:else}
-      {#each groups as g (g.day)}
-        <div class="mb-5">
-          <div class="mb-2 text-[11px] uppercase tracking-wider text-mute">{g.day}</div>
-          <div class="panel divide-y divide-line">
-            {#each g.rows as row (row.items[0]!.ts + row.items[0]!.kind + row.items[0]!.runId)}
-              {@const i = row.items[0]!}
-              {@const n = row.items.length}
-              {@const d = i.detail as ApprovalRequest | undefined}
-              <a href={n === 1 ? href("run", i.agent, i.runId) : href("agent", i.agent)} class="card-hover flex items-center gap-3 px-3 py-2.5 first:rounded-t-xl last:rounded-b-xl">
-                <Mark name={i.agent} size={26} />
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-baseline gap-2 text-[13.5px]">
-                    <span class="font-medium">{i.agent}</span>
-                    {#if n > 1}<span class="text-mute"><span aria-hidden="true">×</span><span class="sr-only">{t("times")}</span> {n}</span>{/if}
-                    {#if i.kind.startsWith("run.")}
-                      <span style="color: {kindColor(i.kind)}">{statusLabel(i.kind.slice(4))}</span>
-                    {:else if i.kind === "approval.decided"}
-                      <span class="text-fg-2">{d?.decision?.approved ? t("approved") : /expired/.test(d?.decision?.by ?? "") ? t("expired") : t("declined")}</span>
-                    {/if}
-                    <span class="ml-auto flex-none text-[12px] text-mute" title={humanTime(i.ts)}>{n === 1 ? clock(i.ts) : `${clock(row.items.at(-1)!.ts)} – ${clock(i.ts)}`}</span>
-                  </div>
-                  {#if i.kind === "approval.decided"}
-                    <div class="truncate text-[12.5px] text-mute">{i.text}</div>
-                  {:else if i.text && i.text !== i.kind.slice(4)}
-                    <div class="truncate text-[12.5px] text-mute">{oneLine(i.text)}</div>
-                  {/if}
-                </div>
+      <div class="panel lift rise p-4">
+        <h2 class="label mb-2">{t("Spent")}</h2>
+        <div class="text-[22px] font-extrabold tracking-tight tabular-nums">{usd(spent)} <span class="text-[13px] font-medium text-mute">{budget ? t("of {budget} this month", { budget: usd(budget) }) : t("this month")}</span></div>
+        {#if budget}<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-panel-3"><div class="h-full rounded-full" style="width: {Math.min(100, Math.round((spent / budget) * 100))}%; min-width: 4px; background: {spent >= budget ? 'var(--color-bad)' : spent >= budget * 0.8 ? 'var(--color-ask)' : 'var(--color-accent)'}"></div></div>{/if}
+        <div class="mt-2 text-[12.5px] text-mute">{pace > 0 ? t("on this pace, {amount} by the {day}", { amount: usd(pace), day: monthEnd.getDate() }) : t("nothing spent yet this month")}</div>
+      </div>
+
+      {#if live.up && (comingUp.length || routinesUp.length)}
+        <div class="panel lift rise p-4">
+          <h2 class="label mb-2.5">{t("Coming up")}</h2>
+          <div class="space-y-2.5">
+            {#each comingUp.slice(0, 4) as a (a.name)}
+              <a href={href("agent", a.name)} class="flex items-center gap-2.5 text-[13.5px]" title={a.description || cronLabel(a.cron)}>
+                <Mark name={a.name} size={24} /><span class="font-bold" style="color: {colorOf(a.name)}">{a.name}</span><span class="min-w-0 flex-1 truncate text-fg-2">{cronLabel(a.cron)}</span><span class="flex-none text-mute">{until(a.nextRun)}</span>
+              </a>
+            {/each}
+            {#each routinesUp.slice(0, 3) as r (r.id)}
+              <a href={href("agent", r.agent)} class="flex items-center gap-2.5 text-[13.5px]" title={r.message}>
+                <Mark name={r.agent} size={24} /><span class="font-bold" style="color: {colorOf(r.agent)}">{r.agent}</span><span class="min-w-0 flex-1 truncate text-fg-2">{t("routine")} · {r.message}</span><span class="flex-none text-mute">{until(r.nextAt)}</span>
               </a>
             {/each}
           </div>
         </div>
-      {/each}
-    {/if}
+      {/if}
+
+      {#if live.loaded}
+        <div class="panel lift rise p-4">
+          <h2 class="label mb-2.5">Garu</h2>
+          <div class="space-y-2">
+            {#each health as h, i (i)}
+              {#if h.to}
+                <a href={h.to} class="flex items-start gap-2.5 text-[13.5px] text-fg-2 hover:text-fg"><span class="dot mt-[6px]" style="background: {h.ok ? 'var(--color-ok)' : 'var(--color-ask)'}"></span><span class="[overflow-wrap:anywhere]">{h.text}</span></a>
+              {:else}
+                <div class="flex items-start gap-2.5 text-[13.5px] text-fg-2"><span class="dot mt-[6px]" style="background: {h.ok ? 'var(--color-ok)' : 'var(--color-ask)'}"></span><span class="[overflow-wrap:anywhere]">{h.text}</span></div>
+              {/if}
+            {/each}
+          </div>
+        </div>
+      {/if}
+    </aside>
   </div>
 </section>
-
-<style>
-  /* A result reads at a glance: a few lines of summary, the top of its document, the rest one tap away. */
-  .result { max-height: 7.5rem; overflow: hidden; }
-  .doc { max-height: 13rem; }
-  .doc::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2.5rem; background: linear-gradient(transparent, var(--color-panel)); pointer-events: none; }
-</style>
