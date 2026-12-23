@@ -126,24 +126,24 @@
             {@const n = row.runs.length}
             {#if n === 1}
               <a href={href("run", first.agent, first.runId)} class="row flex flex-col gap-1.5 px-4 py-3">
-                <div class="flex items-center gap-3.5">
+                <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1 sm:flex-nowrap">
                   <Mark name={first.agent} size={32} />
-                  <span class="w-[64px] flex-none truncate font-bold" style="color: {colorOf(first.agent)}">{first.agent}</span>
-                  <span class="min-w-0 flex-1 truncate text-[14.5px] text-fg-2" title={summary(first)}>{summary(first) || triggerLabel(first.trigger)}</span>
+                  <span class="min-w-0 flex-1 truncate font-bold sm:w-[64px] sm:flex-none" style="color: {colorOf(first.agent)}">{first.agent}</span>
+                  <span class="order-last min-w-0 basis-full truncate pl-[46px] text-[14.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0" title={summary(first)}>{summary(first) || triggerLabel(first.trigger)}</span>
                   <Status status={row.status} />
-                  <span class="w-[72px] flex-none text-right text-[13px] tabular-nums text-mute">{clock(first.startedAt)}</span>
+                  <span class="flex-none whitespace-nowrap text-right text-[13px] tabular-nums text-mute sm:w-[72px]">{clock(first.startedAt)}</span>
                 </div>
-                {#if first.match}<div class="ml-[106px] truncate border-l-2 pl-2.5 text-[13px] text-mute" style="border-color: var(--color-line-2)">{#each lit(first.match) as piece, i (i)}{#if piece.hit}<mark class="rounded-sm px-0.5" style="background: color-mix(in oklab, var(--color-ask) 25%, transparent); color: var(--color-fg)">{piece.text}</mark>{:else}{piece.text}{/if}{/each}</div>{/if}
+                {#if first.match}<div class="ml-[46px] truncate border-l-2 sm:ml-[106px] pl-2.5 text-[13px] text-mute" style="border-color: var(--color-line-2)">{#each lit(first.match) as piece, i (i)}{#if piece.hit}<mark class="rounded-sm px-0.5" style="background: color-mix(in oklab, var(--color-ask) 25%, transparent); color: var(--color-fg)">{piece.text}</mark>{:else}{piece.text}{/if}{/each}</div>{/if}
               </a>
             {:else}
               {@const k = key(row)}
               {@const last = row.runs.at(-1)!}
               <div>
-                <button class="row flex w-full items-center gap-3.5 px-4 py-3 text-left" onclick={() => (open[k] = !open[k])} aria-expanded={Boolean(open[k])}>
+                <button class="row flex w-full flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 text-left sm:flex-nowrap" onclick={() => (open[k] = !open[k])} aria-expanded={Boolean(open[k])}>
                   <Mark name={first.agent} size={32} />
-                  <span class="w-[64px] flex-none truncate font-bold" style="color: {colorOf(first.agent)}">{first.agent}</span>
-                  <span class="min-w-0 flex-1 truncate text-[14.5px] text-fg-2">{t("{n} runs, all {status}", { n, status: statusLabel(row.status) })}{summary(first) ? ` · ${t("latest: {summary}", { summary: summary(first) })}` : ""}</span>
-                  <span class="flex-none text-[13px] tabular-nums text-mute">{clock(last.startedAt)} – {clock(first.startedAt)}</span>
+                  <span class="min-w-0 flex-1 truncate font-bold sm:w-[64px] sm:flex-none" style="color: {colorOf(first.agent)}">{first.agent}</span>
+                  <span class="order-last min-w-0 basis-full truncate pl-[46px] text-[14.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0">{t("{n} runs, all {status}", { n, status: statusLabel(row.status) })}{summary(first) ? ` · ${t("latest: {summary}", { summary: summary(first) })}` : ""}</span>
+                  <span class="flex-none whitespace-nowrap text-[13px] tabular-nums text-mute">{clock(last.startedAt)} – {clock(first.startedAt)}</span>
                   <span class="flex-none text-mute transition-transform" style="transform: rotate({open[k] ? 90 : 0}deg)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>
                 </button>
                 {#if open[k]}

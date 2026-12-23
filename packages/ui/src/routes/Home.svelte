@@ -63,6 +63,8 @@
   $effect(() => { live.tick; void api.routines().then((r) => (routines = r.routines.filter((x) => x.nextAt))).catch(() => (routines = [])); });
   const routinesUp = $derived([...routines].sort((a, b) => a.nextAt!.localeCompare(b.nextAt!)).slice(0, 4));
   const week = $derived(today?.week ?? null);
+  const sameDay = (iso: string) => new Date(iso).toDateString() === new Date(ticker.now).toDateString();
+  const todays = $derived((today?.results ?? []).filter((r) => sameDay(r.endedAt)));
   /** The agent's color, for its name in a row. */
   const colorOf = (name: string) => { const k = agentByName(name)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
   /** The dot under an avatar: what the agent is up to, at a glance. */
@@ -198,26 +200,26 @@
         {:else}
           <div class="panel rise divide-y divide-line overflow-hidden">
             {#each working as a (a.name)}
-              <a href={href("agent", a.name)} class="row flex items-center gap-3.5 px-4 py-3">
+              <a href={href("agent", a.name)} class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap">
                 <Mark name={a.name} size={32} status={a.status} />
-                <span class="w-[64px] flex-none truncate font-bold" style="color: {colorOf(a.name)}">{a.name}</span>
-                <span class="min-w-0 flex-1 truncate text-[14.5px] text-fg-2">{statusLine(a)}</span>
+                <span class="min-w-0 flex-1 truncate font-bold sm:w-[64px] sm:flex-none" style="color: {colorOf(a.name)}">{a.name}</span>
+                <span class="order-last min-w-0 basis-full truncate pl-[46px] text-[14.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0">{statusLine(a)}</span>
                 <span class="tag tag-ok">{t("working now")}</span>
               </a>
             {/each}
-            {#each today?.results ?? [] as r (r.agent + r.runId)}
+            {#each todays as r (r.agent + r.runId)}
               {@const waiting = live.pending.filter((p) => p.agent === r.agent).length}
-              <a href={href("run", r.agent, r.runId)} class="row flex items-center gap-3.5 px-4 py-3">
+              <a href={href("run", r.agent, r.runId)} class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap">
                 <Mark name={r.agent} size={32} />
-                <span class="w-[64px] flex-none truncate font-bold" style="color: {colorOf(r.agent)}">{r.agent}</span>
-                <span class="min-w-0 flex-1 truncate text-[14.5px] text-fg-2" title={r.summary ? oneLine(r.summary) : ""}>{r.summary ? oneLine(r.summary) : t("done")}</span>
+                <span class="min-w-0 flex-1 truncate font-bold sm:w-[64px] sm:flex-none" style="color: {colorOf(r.agent)}">{r.agent}</span>
+                <span class="order-last min-w-0 basis-full truncate pl-[46px] text-[14.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0" title={r.summary ? oneLine(r.summary) : ""}>{r.summary ? oneLine(r.summary) : t("done")}</span>
                 {#if waiting}<span class="tag tag-ask">{t("waiting")}</span>
                 {:else if r.asked}<span class="tag tag-ask">{r.asked === 1 ? t("asked you once") : t("asked you {n} times", { n: r.asked })}</span>
                 {:else if r.blocked?.length}<span class="tag tag-bad">{t("blocked")}</span>{/if}
-                <span class="w-[72px] flex-none text-right text-[13px] tabular-nums text-mute">{humanTime(r.endedAt)}</span>
+                <span class="flex-none whitespace-nowrap text-right text-[13px] tabular-nums text-mute sm:w-[72px]">{humanTime(r.endedAt)}</span>
               </a>
             {/each}
-            {#if !working.length && !today?.results.length}
+            {#if !working.length && !todays.length}
               <div class="px-4 py-4 text-[14px] text-mute">{live.up ? t("Nothing has run yet today.") : t("Nothing has run today, and nothing will: schedules are off.")}</div>
             {/if}
             {#if yesterday?.runs}
@@ -262,12 +264,12 @@
           <div class="space-y-2.5">
             {#each comingUp.slice(0, 4) as a (a.name)}
               <a href={href("agent", a.name)} class="flex items-center gap-2.5 text-[13.5px]" title={a.description || cronLabel(a.cron)}>
-                <Mark name={a.name} size={24} /><span class="font-bold" style="color: {colorOf(a.name)}">{a.name}</span><span class="min-w-0 flex-1 truncate text-fg-2">{cronLabel(a.cron)}</span><span class="flex-none text-mute">{until(a.nextRun)}</span>
+                <Mark name={a.name} size={24} /><span class="min-w-0 flex-1 leading-tight"><span class="font-bold" style="color: {colorOf(a.name)}">{a.name}</span><span class="block truncate text-[12.5px] text-mute">{cronLabel(a.cron)}</span></span><span class="flex-none text-fg-2">{until(a.nextRun)}</span>
               </a>
             {/each}
             {#each routinesUp.slice(0, 3) as r (r.id)}
               <a href={href("agent", r.agent)} class="flex items-center gap-2.5 text-[13.5px]" title={r.message}>
-                <Mark name={r.agent} size={24} /><span class="font-bold" style="color: {colorOf(r.agent)}">{r.agent}</span><span class="min-w-0 flex-1 truncate text-fg-2">{t("routine")} · {r.message}</span><span class="flex-none text-mute">{until(r.nextAt)}</span>
+                <Mark name={r.agent} size={24} /><span class="min-w-0 flex-1 leading-tight"><span class="font-bold" style="color: {colorOf(r.agent)}">{r.agent}</span><span class="block truncate text-[12.5px] text-mute">{t("routine")} · {r.message}</span></span><span class="flex-none text-fg-2">{until(r.nextAt)}</span>
               </a>
             {/each}
           </div>

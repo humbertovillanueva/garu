@@ -141,15 +141,15 @@
             {#each recent as r (r.id)}
               <a href={href("run", r.agent, r.runId)} class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 text-[13.5px]">
                 <Mark name={r.agent} size={32} />
-                <span class="w-[64px] flex-none truncate font-bold" style="color: {colorOf(r.agent)}">{r.agent}</span>
-                <span class="mono min-w-0 flex-1 truncate text-fg-2" title={r.tool}>{r.tool}</span>
+                <span class="min-w-0 flex-1 truncate font-bold sm:w-[64px] sm:flex-none" style="color: {colorOf(r.agent)}">{r.agent}</span>
+                <span class="mono order-last min-w-0 basis-full truncate pl-[46px] text-[12.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0 sm:text-[13.5px]" title={r.tool}>{r.tool}</span>
                 {#if expired(r.decision?.by)}
                   <span class="tag tag-bad">{t("expired")}</span>
                 {:else}
                   <span class="tag" class:tag-ok={r.decision?.approved} class:tag-bad={!r.decision?.approved}>{r.decision?.approved ? t("approved") : t("declined")}</span>
                 {/if}
-                <span class="w-[88px] flex-none text-right text-[13px] tabular-nums text-mute">{when(r.decision?.at)}</span>
-                {#if r.decision?.note}<span class="basis-full pl-[46px] text-[12.5px] italic text-mute">“{r.decision.note}”</span>{/if}
+                <span class="flex-none whitespace-nowrap text-right text-[13px] tabular-nums text-mute sm:w-[88px]">{when(r.decision?.at)}</span>
+                {#if r.decision?.note}<span class="order-last basis-full pl-[46px] text-[12.5px] italic text-mute">“{r.decision.note}”</span>{/if}
               </a>
             {/each}
           </div>
@@ -164,7 +164,7 @@
           <div class="space-y-3">
             {#each live.grants as g (g.id)}
               <div class="text-[13.5px]">
-                <div class="flex items-start gap-2"><Mark name={g.agent} size={22} /><span class="min-w-0 [overflow-wrap:anywhere] leading-snug"><span class="font-bold" style="color: {colorOf(g.agent)}">{g.agent}</span> <span class="mono text-[12.5px] text-fg-2">{g.label}</span></span></div>
+                <div class="flex items-start gap-2"><Mark name={g.agent} size={22} /><span class="min-w-0 [overflow-wrap:anywhere] leading-snug"><span class="font-bold" style="color: {colorOf(g.agent)}">{g.agent}</span> <span class="mono text-[12.5px] text-fg-2">{g.label.startsWith(g.agent + " ") ? g.label.slice(g.agent.length + 1) : g.label}</span></span></div>
                 <div class="mt-1 flex items-center gap-3 pl-[30px] text-[12.5px] text-mute"><span>{t("ends {until} · used {n}×", { until: until(g.expiresAt), n: g.uses })}</span><button class="tap hover:text-fg" style="color: var(--color-accent)" disabled={revoking === g.id} onclick={() => revoke(g.id)}>{revoking === g.id ? t("Revoking…") : t("Revoke")}</button></div>
               </div>
             {/each}
