@@ -244,10 +244,16 @@ temp path hidden); `scripts/play-shots.mjs` makes the Play and App Store cards f
   (`GET/POST /api/agents/<agent>/memory`, `POST …/memory/forget`). Bea and Tomay have one, both editions.
 - On macOS a run holds the Mac out of idle sleep while it works (`kernel/src/awake.ts`, caffeinate), and a
   local server that signs in gets its access token renewed mid-run when it's about to run out (`bus.ts`).
-- UI: black and white, no orange, in a dark and a light theme: every color is a token in `app.css`
-  (the light theme flips them under `[data-theme="light"]`), never a hex in a component. Agent avatar
-  colors come from `packages/ui/src/lib/colors.ts` (KIND_COLOR) and are used everywhere an agent is
-  colored. Every sentence a person reads goes through `t("English sentence", vars)` from
+- UI (redesigned 2026-12-23, "the faces run the show"): a deep blue-black ground, one violet accent (`--color-accent`, white text
+  on it via `--color-accent-fg`) for what you press, and the agents' own colors for everything that is theirs; allow, ask and
+  block keep green, amber and red. Dark and light themes: every color is a token in `app.css` (the light theme flips them under
+  `[data-theme="light"]`), never a hex in a component. Agent colors come from `packages/ui/src/lib/colors.ts` (KIND_COLOR) and
+  are used everywhere an agent is colored (its name in a row, its hero). The desktop sidebar is a 92px rail: pages as icons, then
+  the agents as faces (hover grows one and pops its card: state, job, Approve or Run now, Open), a plus for a new agent. Home is
+  the ask first, today as a feed (one line per run) with yesterday folded, and a right column: the week as bars, the spend
+  against the budget, coming up, Garu's health (schedules, the phone's address, sign-ins, setup). Inbox and Runs share the
+  row shape (`.row`), statuses are soft tags (`.tag-ok/ask/bad/accent`), cards lift (`.lift`). The jump box opens from a
+  search field too (`lib/palette.svelte.ts`). Every sentence a person reads goes through `t("English sentence", vars)` from
   `lib/i18n.svelte.ts`, with the English as the key; the Spanish is in `lib/i18n/es.ts`, and
   `i18n.test.ts` fails on a sentence without Spanish, a stale entry or a lost placeholder. Keys are
   double-quoted literals, whole sentences, one key per plural form; agent names, tool ids, paths and
