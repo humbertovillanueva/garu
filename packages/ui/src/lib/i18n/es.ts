@@ -775,6 +775,7 @@ export const es: Record<string, string> = {
   "one thing needs you": "una cosa te necesita",
   "{n} things need you": "{n} cosas te necesitan",
   "Nothing has run yet today.": "Hoy todavía no ha corrido nada.",
+  "the network dropped before it could do anything; Garu will catch up": "la red se cayó antes de que pudiera hacer nada; Garu lo recuperará",
   "Yesterday · {n} runs · {cost}": "Ayer · {n} ejecuciones · {cost}",
   "see all": "ver todas",
   "working now": "trabajando ahora",

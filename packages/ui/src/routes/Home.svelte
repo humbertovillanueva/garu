@@ -2,14 +2,14 @@
   import { api, live, loader, agentByName } from "../lib/api.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
   import { href } from "../lib/router.svelte";
-  import { usd, longDate, statusLabel, statusLine, until, cronLabel, humanTime, plainTimes, localDay } from "../lib/format";
+  import { usd, longDate, statusLabel, statusLine, runStatus, until, cronLabel, humanTime, plainTimes, localDay } from "../lib/format";
   import { KIND_COLOR, NO_FACE_COLOR } from "../lib/colors";
   import Mark from "../lib/components/Mark.svelte";
   import ReviewCard from "../lib/components/ReviewCard.svelte";
   import SuggestionCard from "../lib/components/SuggestionCard.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
   import Empty from "../lib/components/Empty.svelte";
-  import type { TodayResponse, SinceResponse, Settings } from "../lib/types";
+  import type { TodayResponse, Settings, RunSummary } from "../lib/types";
   import { openPalette } from "../lib/palette.svelte";
   import Icon from "../lib/components/Icon.svelte";
   import { isApp } from "../lib/server.svelte";
@@ -33,7 +33,7 @@
   const AWAY_MS = 6 * 3_600_000;
   const lastLook = prefs.lastLook;
   setPref("lastLook", new Date().toISOString());
-  let away = $state<SinceResponse | null>(null);
+  let away = $state<import("../lib/types").SinceResponse | null>(null);
   if (lastLook && Date.now() - Date.parse(lastLook) >= AWAY_MS) void api.since(lastLook).then((r) => { if (r.runs || r.expired || r.waiting) away = r; }).catch(() => {});
   const awayLine = $derived.by(() => {
     if (!away) return "";
@@ -64,8 +64,34 @@
   $effect(() => { live.tick; void api.routines().then((r) => (routines = r.routines.filter((x) => x.nextAt))).catch(() => (routines = [])); });
   const routinesUp = $derived([...routines].sort((a, b) => a.nextAt!.localeCompare(b.nextAt!)).slice(0, 4));
   const week = $derived(today?.week ?? null);
-  const sameDay = (iso: string) => new Date(iso).toDateString() === new Date(ticker.now).toDateString();
-  const todays = $derived((today?.results ?? []).filter((r) => sameDay(r.endedAt)));
+  // Every run that started today, newest first, the ones that failed too: Home's feed is the day as it went, not the
+  // last good result per agent. Asked again on every live change, and when midnight passes under an open page.
+  const startOfDay = $derived.by(() => { const d = new Date(ticker.now); d.setHours(0, 0, 0, 0); return d.toISOString(); });
+  let todayRuns = $state<RunSummary[] | null>(null);
+  const loadRuns = loader();
+  $effect(() => { live.tick; const since = startOfDay; loadRuns(api.runs(undefined, { since }), (r) => (todayRuns = r), () => {}); });
+  // Filtered here too: a phone may be paired to a control room from before `since` was understood.
+  const runsOf = $derived((todayRuns ?? []).filter((r) => r.startedAt >= startOfDay));
+  // An agent at work whose run isn't in the list yet (the recorder hasn't written run.start) still gets its row.
+  const workingUnlisted = $derived(working.filter((a) => !runsOf.some((r) => r.agent === a.name && r.status === "running")));
+  /** The tag on a run's row: the one thing that happened to it, in the color of that thing. */
+  const rowTag = (r: RunSummary): { text: string; cls: string } | null => {
+    if (r.status === "running") return { text: t("working now"), cls: "tag-ok" };
+    if (r.status === "parked" || live.pending.some((p) => p.runId === r.runId)) return { text: t("waiting for you"), cls: "tag-ask" };
+    if (r.offline || r.busy) return { text: statusLabel(runStatus(r)), cls: "" };
+    if (r.status !== "ok") return { text: statusLabel(r.status), cls: "tag-bad" };
+    if (r.blocked?.length) return { text: t("blocked"), cls: "tag-bad" };
+    if (r.toolCalls.ask) return { text: r.toolCalls.ask === 1 ? t("asked you once") : t("asked you {n} times", { n: r.toolCalls.ask }), cls: "tag-ask" };
+    return null;
+  };
+  /** What the row says about the run: its result in one sentence, or what stopped it. */
+  const rowText = (r: RunSummary): string => {
+    if (r.status === "running") { const a = agentByName(r.agent); return a ? statusLine(a) : t("running"); }
+    if (r.summary) return oneLine(r.summary);
+    if (r.offline) return t("the network dropped before it could do anything; Garu will catch up");
+    if (r.status === "ok") return t("done");
+    return statusLabel(runStatus(r));
+  };
   /** The agent's color, for its name in a row. */
   const colorOf = (name: string) => { const k = agentByName(name)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
   /** The dot under an avatar: what the agent is up to, at a glance. */
@@ -184,31 +210,29 @@
           <h2 class="label">{t("Today")}</h2>
           {#if runsToday}<span class="text-[13px] text-mute">{runsToday === 1 ? t("1 run") : t("{n} runs", { n: runsToday })} · {usd(spendToday)}</span>{/if}
         </div>
-        {#if !live.loaded || (today === null && runsToday)}
+        {#if !live.loaded || (todayRuns === null && runsToday)}
           <Skeleton rows={3} h={52} />
         {:else}
           <div class="panel rise divide-y divide-line overflow-hidden">
-            {#each working as a (a.name)}
-              <a href={href("agent", a.name)} class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap">
-                <Mark name={a.name} size={32} status={a.status} />
-                <span class="min-w-0 flex-1 truncate font-bold sm:w-[64px] sm:flex-none" style="color: {colorOf(a.name)}">{a.name}</span>
-                <span class="order-last min-w-0 basis-full truncate pl-[46px] text-[14.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0">{statusLine(a)}</span>
+            {#each workingUnlisted as a (a.name)}
+              <a href={href("agent", a.name)} class="row flex flex-wrap items-start gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap sm:items-center">
+                <Mark name={a.name} size={34} status={a.status} />
+                <span class="min-w-0 flex-1 truncate pt-1.5 font-bold sm:w-[72px] sm:flex-none sm:pt-0" style="color: {colorOf(a.name)}">{a.name}</span>
+                <span class="order-last min-w-0 basis-full pl-[48px] text-[14px] leading-snug text-fg-2 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0">{statusLine(a)}</span>
                 <span class="tag tag-ok">{t("working now")}</span>
               </a>
             {/each}
-            {#each todays as r (r.agent + r.runId)}
-              {@const waiting = live.pending.filter((p) => p.agent === r.agent).length}
-              <a href={href("run", r.agent, r.runId)} class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap">
-                <Mark name={r.agent} size={32} />
-                <span class="min-w-0 flex-1 truncate font-bold sm:w-[64px] sm:flex-none" style="color: {colorOf(r.agent)}">{r.agent}</span>
-                <span class="order-last min-w-0 basis-full truncate pl-[46px] text-[14.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0" title={r.summary ? oneLine(r.summary) : ""}>{r.summary ? oneLine(r.summary) : t("done")}</span>
-                {#if waiting}<span class="tag tag-ask">{t("waiting")}</span>
-                {:else if r.asked}<span class="tag tag-ask">{r.asked === 1 ? t("asked you once") : t("asked you {n} times", { n: r.asked })}</span>
-                {:else if r.blocked?.length}<span class="tag tag-bad">{t("blocked")}</span>{/if}
-                <span class="flex-none whitespace-nowrap text-right text-[13px] tabular-nums text-mute sm:w-[72px]">{humanTime(r.endedAt)}</span>
+            {#each runsOf as r (r.agent + r.runId)}
+              {@const tag = rowTag(r)}
+              <a href={href("run", r.agent, r.runId)} class="row flex flex-wrap items-start gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap sm:items-center">
+                <Mark name={r.agent} size={34} status={r.status === "running" ? "working" : undefined} />
+                <span class="min-w-0 flex-1 truncate pt-1.5 font-bold sm:w-[72px] sm:flex-none sm:pt-0" style="color: {colorOf(r.agent)}">{r.agent}</span>
+                <span class="order-last min-w-0 basis-full pl-[48px] text-[14px] leading-snug text-fg-2 line-clamp-2 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0" title={r.summary ? oneLine(r.summary) : ""}>{rowText(r)}</span>
+                {#if tag}<span class="tag {tag.cls} mt-1.5 sm:mt-0">{tag.text}</span>{/if}
+                <span class="flex-none whitespace-nowrap pt-1.5 text-right text-[13px] tabular-nums text-mute sm:w-[72px] sm:pt-0">{humanTime(r.endedAt ?? r.startedAt)}</span>
               </a>
             {/each}
-            {#if !working.length && !todays.length}
+            {#if !workingUnlisted.length && !runsOf.length}
               <div class="px-4 py-4 text-[14px] text-mute">{live.up ? t("Nothing has run yet today.") : t("Nothing has run today, and nothing will: schedules are off.")}</div>
             {/if}
             {#if yesterday?.runs}
