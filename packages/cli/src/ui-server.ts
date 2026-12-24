@@ -1113,6 +1113,13 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         const limitParam = url.searchParams.get("limit");
         const limit = limitParam !== null && Number(limitParam) > 0 ? Math.floor(Number(limitParam)) : agent ? Infinity : 200;
         let all = agent ? store.runs(agent) : store.allRuns();
+        // `since` keeps the runs that started at that moment or after: Home asks for today's this way.
+        const sinceParam = url.searchParams.get("since");
+        if (sinceParam !== null) {
+          const since = Date.parse(sinceParam);
+          if (!Number.isFinite(since)) return json(res, { error: t("since must be a time") }, 400);
+          all = all.filter((r) => Date.parse(r.startedAt) >= since);
+        }
         // A search: the summaries, the asks' text (a draft's subject or body lives in the inbox, not the summary), and the
         // last 30 days of what the agents read and wrote, so "the run that mentioned the invoice" is one word away. A hit
         // in a log carries a snippet (`match`) so the row can show where.

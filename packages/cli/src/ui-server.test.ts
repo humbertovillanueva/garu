@@ -203,6 +203,19 @@ describe("who gets in", () => {
     }
   });
 
+  it("since keeps the runs from a moment on; a since that is not a time is refused", async () => {
+    const rec = new Recorder({ root: join(root, ".garu", "runs"), agent: "pip" });
+    rec.record({ type: "run.start", agent: "pip", model: "fake/any", trigger: "ui" });
+    rec.record({ type: "run.end", status: "ok" });
+    const all = (await (await get("/api/runs")).json()) as { startedAt: string }[];
+    expect(all.length).toBeGreaterThan(0);
+    const fromStart = (await (await get(`/api/runs?since=${encodeURIComponent(all.at(-1)!.startedAt)}`)).json()) as unknown[];
+    expect(fromStart.length).toBe(all.length);
+    const later = (await (await get(`/api/runs?since=${encodeURIComponent(new Date(Date.now() + 86_400_000).toISOString())}`)).json()) as unknown[];
+    expect(later).toEqual([]);
+    expect((await get("/api/runs?since=yesterday")).status).toBe(400);
+  });
+
   it("a traversal path serves the app, never a file outside it", async () => {
     const res = await get("/%2e%2e/%2e%2e/etc/passwd");
     expect(res.status).toBe(200);

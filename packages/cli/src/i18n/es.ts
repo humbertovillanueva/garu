@@ -486,6 +486,7 @@ export const es: Record<string, string> = {
   "{agent} is running right now; wait for the run to end": "{agent} está en ejecución ahora; espera a que termine",
   "{agent}: retired to {dir}; move it back under agents/ to bring it back": "{agent}: retirado a {dir}; muévelo de vuelta bajo agents/ para recuperarlo",
   "month must look like 2026-11": "el mes debe verse como 2026-11",
+  "since must be a time": "since debe ser una hora",
   "{spent} spent this month, past the {budget} budget. The agents keep running; lower their caps or pause them from their pages.": "{spent} gastados este mes, por encima del presupuesto de {budget}. Los agentes siguen corriendo; baja sus topes o páusalos desde sus páginas.",
   "{spent} spent this month, 80% of the {budget} budget; {projected} by the end at this pace.": "{spent} gastados este mes, el 80% del presupuesto de {budget}; {projected} al final a este ritmo.",
   "pushes at 80% and 100% of the month's budget": "avisa al 80% y al 100% del presupuesto del mes",
