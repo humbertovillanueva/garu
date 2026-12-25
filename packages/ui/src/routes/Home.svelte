@@ -2,9 +2,10 @@
   import { api, live, loader, agentByName } from "../lib/api.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
   import { href } from "../lib/router.svelte";
-  import { usd, longDate, statusLabel, statusLine, runStatus, until, cronLabel, humanTime, plainTimes, localDay } from "../lib/format";
+  import { usd, longDate, statusLabel, statusLine, runStatus, until, cronLabel, humanTime, clock, plainTimes, localDay } from "../lib/format";
   import { KIND_COLOR, NO_FACE_COLOR } from "../lib/colors";
   import Mark from "../lib/components/Mark.svelte";
+  import DayTrack from "../lib/components/DayTrack.svelte";
   import ReviewCard from "../lib/components/ReviewCard.svelte";
   import SuggestionCard from "../lib/components/SuggestionCard.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
@@ -15,6 +16,7 @@
   import { isApp } from "../lib/server.svelte";
   import { renderMarkdown } from "../lib/md";
   import { headline } from "../lib/text";
+  import { foldRuns } from "../lib/runs";
   import { t, parts } from "../lib/i18n.svelte";
   import { ticker } from "../lib/clock.svelte";
   import { prefs, setPref } from "../lib/prefs.svelte";
@@ -72,6 +74,8 @@
   $effect(() => { live.tick; const since = startOfDay; loadRuns(api.runs(undefined, { since }), (r) => (todayRuns = r), () => {}); });
   // Filtered here too: a phone may be paired to a control room from before `since` was understood.
   const runsOf = $derived((todayRuns ?? []).filter((r) => r.startedAt >= startOfDay));
+  // A heartbeat's hourly "nothing new" folds into one row where its newest run is; anything that happened stands alone.
+  const groups = $derived(foldRuns(runsOf));
   // An agent at work whose run isn't in the list yet (the recorder hasn't written run.start) still gets its row.
   const workingUnlisted = $derived(working.filter((a) => !runsOf.some((r) => r.agent === a.name && r.status === "running")));
   /** The tag on a run's row: the one thing that happened to it, in the color of that thing. */
@@ -146,21 +150,6 @@
     {/if}
   </div>
 
-  {#if live.loaded && live.agents.length}
-    <!-- Every agent in a row: a face, a name, and a dot for what it is up to. Only where the rail isn't: the phone. -->
-    <div class="rise -mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] lg:hidden">
-      {#each live.agents as a (a.name)}
-        <a href={href("agent", a.name)} class="tap flex w-[68px] flex-none flex-col items-center gap-1.5 rounded-xl py-2 text-center hover:bg-panel" title={statusLine(a)}>
-          <span class="relative">
-            <Mark name={a.name} size={44} status={a.status} />
-            <span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-bg" style="background: {dotColor(a.status)}"></span>
-          </span>
-          <span class="w-full truncate text-[11.5px] text-fg-2">{a.name}</span>
-        </a>
-      {/each}
-    </div>
-  {/if}
-
   {#if firstRun && !isApp}
     <div class="panel-raised rise p-5">
       <div class="mb-1 text-[15px] font-semibold">{t("Welcome. Three steps to your first agent.")}</div>
@@ -214,6 +203,8 @@
           <Skeleton rows={3} h={52} />
         {:else}
           <div class="panel rise divide-y divide-line overflow-hidden">
+            <!-- The day as a track: the faces at their hours, now as a line, what's still to come ahead. -->
+            <div class="px-4 pb-3 pt-4"><DayTrack runs={runsOf} agents={live.agents} {routines} /></div>
             {#each workingUnlisted as a (a.name)}
               <a href={href("agent", a.name)} class="row flex flex-wrap items-start gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap sm:items-center">
                 <Mark name={a.name} size={34} status={a.status} />
@@ -222,14 +213,15 @@
                 <span class="tag tag-ok">{t("working now")}</span>
               </a>
             {/each}
-            {#each runsOf as r (r.agent + r.runId)}
-              {@const tag = rowTag(r)}
+            {#each groups as g (g[0]!.agent + g[0]!.runId)}
+              {@const r = g[0]!}
+              {@const tag = g.length > 1 ? null : rowTag(r)}
               <a href={href("run", r.agent, r.runId)} class="row flex flex-wrap items-start gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap sm:items-center">
                 <Mark name={r.agent} size={34} status={r.status === "running" ? "working" : undefined} />
-                <span class="min-w-0 flex-1 truncate pt-1.5 font-bold sm:w-[72px] sm:flex-none sm:pt-0" style="color: {colorOf(r.agent)}">{r.agent}</span>
+                <span class="min-w-0 flex-1 truncate pt-1.5 font-bold sm:w-[72px] sm:flex-none sm:pt-0" style="color: {colorOf(r.agent)}">{r.agent}{#if g.length > 1}<span class="ml-1.5 text-[12px] font-semibold text-mute" title={t("{n} runs, the same result each time", { n: g.length })}>×{g.length}</span>{/if}</span>
                 <span class="order-last min-w-0 basis-full pl-[48px] text-[14px] leading-snug text-fg-2 line-clamp-2 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0" title={r.summary ? oneLine(r.summary) : ""}>{rowText(r)}</span>
                 {#if tag}<span class="tag {tag.cls} mt-1.5 sm:mt-0">{tag.text}</span>{/if}
-                <span class="flex-none whitespace-nowrap pt-1.5 text-right text-[13px] tabular-nums text-mute sm:w-[72px] sm:pt-0">{humanTime(r.endedAt ?? r.startedAt)}</span>
+                <span class="flex-none whitespace-nowrap pt-1.5 text-right text-[13px] tabular-nums text-mute sm:pt-0" class:sm:w-[72px]={g.length === 1}>{#if g.length > 1}{clock(g.at(-1)!.startedAt)} – {clock(r.endedAt ?? r.startedAt)}{:else}{humanTime(r.endedAt ?? r.startedAt)}{/if}</span>
               </a>
             {/each}
             {#if !workingUnlisted.length && !runsOf.length}

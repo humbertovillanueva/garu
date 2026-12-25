@@ -22,5 +22,6 @@ export default defineConfig({
   ],
   define: { "import.meta.env.VITE_GARU_APP": JSON.stringify(app ? "1" : "0"), "import.meta.env.VITE_GARU_BUILD": JSON.stringify(stamp) },
   build: { outDir: app ? "dist-app" : "dist", emptyOutDir: true, target: "es2022" },
-  server: { proxy: { "/api": "http://127.0.0.1:4000" } },
+  // The dev page talks to the control room on :4000; GARU_UI_PROXY points it at another one (a seeded demo, say).
+  server: { proxy: { "/api": process.env["GARU_UI_PROXY"] ?? "http://127.0.0.1:4000" } },
 });
