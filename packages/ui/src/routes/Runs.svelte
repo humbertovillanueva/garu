@@ -9,7 +9,7 @@
   import { KIND_COLOR, NO_FACE_COLOR } from "../lib/colors";
   import LoadError from "../lib/components/LoadError.svelte";
   import { href, route } from "../lib/router.svelte";
-  import { usd, clock, dayLabel, duration, statusLabel, runStatus, triggerLabel, plainTimes } from "../lib/format";
+  import { usd, clock, dayLabel, duration, statusLabel, runStatus, triggerLabel, plainTimes, localDay } from "../lib/format";
   import Status from "../lib/components/Status.svelte";
   import Mark from "../lib/components/Mark.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
@@ -61,10 +61,13 @@
     } catch (e) { error = errorText(e); } finally { older = false; }
   }
 
+  // One day only, from the address (#/runs?day=2026-12-24): Home's week bars land here.
+  const dayFilter = $derived(/^\d{4}-\d{2}-\d{2}$/.test(route.query["day"] ?? "") ? route.query["day"]! : "");
+  const inView = $derived((runs ?? []).filter((r) => !dayFilter || localDay(r.startedAt) === dayFilter));
   type Row = { agent: string; status: string; runs: RunSummary[] };
   const days = $derived.by(() => {
     const out: { day: string; rows: Row[]; cost: number; count: number }[] = [];
-    for (const r of runs ?? []) {
+    for (const r of inView) {
       const day = dayLabel(r.startedAt);
       let d = out.at(-1);
       if (!d || d.day !== day) { d = { day, rows: [], cost: 0, count: 0 }; out.push(d); }
@@ -104,6 +107,13 @@
       {/each}
       {#if runs?.length && q}<span class="ml-auto text-[13px] text-mute">{runs.length === 1 ? t("1 run mentions “{q}”", { q }) : t("{n} runs mention “{q}”", { n: runs.length, q })}</span>
       {:else if runs?.length}<a href={href("cost")} class="tap ml-auto whitespace-nowrap text-[13px] text-mute hover:text-fg">{t("{total} total · Cost", { total: usd(total) })}</a>{/if}
+    </div>
+  {/if}
+
+  {#if dayFilter}
+    <div class="flex items-center gap-2 text-[13.5px]">
+      <span class="chip !text-[13px]">{dayLabel(dayFilter + "T12:00:00")}<a href={href("runs")} class="ml-1 text-mute hover:text-fg" aria-label={t("every day")}>×</a></span>
+      {#if runs && !inView.length}<span class="text-mute">{t("No runs that day.")}</span>{/if}
     </div>
   {/if}
 
@@ -172,7 +182,7 @@
       {#if maybeMore}
         <span>{t("Showing the newest {n} runs.", { n: runs.length })}</span>
         <button class="btn" disabled={older} onclick={showOlder}>{older ? t("Loading…") : t("Show older runs")}</button>
-      {:else}
+      {:else if !dayFilter}
         <span>{runs.length === 1 ? t("That's the only run.") : t("All {n} runs are shown.", { n: runs.length })}</span>
       {/if}
       {#if error}<span role="alert" style="color: var(--color-bad)">{error}</span>{/if}
