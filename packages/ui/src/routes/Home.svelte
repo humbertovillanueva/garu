@@ -115,7 +115,7 @@
     const out: { ok: boolean; text: string; to?: string }[] = [];
     out.push(live.up ? { ok: true, text: t("schedules running") } : { ok: false, text: isApp ? t("schedules off; start Garu on your computer with the login service") : t("schedules off; start Garu with --up or the login service"), to: href("settings") });
     if (live.reach) out.push({ ok: false, text: t("your phone can't reach this computer; Tailscale stopped {when}", { when: humanTime(live.reach.since) }), to: href("settings") });
-    else if (!isApp) out.push({ ok: true, text: t("the phone's address is served") });
+    else if (!isApp) out.push({ ok: true, text: t("reachable from your phone") });
     for (const a of signInSoon) for (const x of a.signInExpiring ?? []) out.push({ ok: false, text: t("{agent}'s {server} sign-in ends in {days} days", { agent: a.name, server: x.server, days: Math.max(0, 7 - x.days) }), to: href("agent", a.name) });
     for (const a of needsSetup) out.push({ ok: false, text: isApp ? t("{agent} needs setup on your computer", { agent: a.name }) : t("{agent} needs setup: {what}", { agent: a.name, what: [...a.needs.map((v) => t("add {name} to .env", { name: v })), ...a.signIn.map((s) => t("sign in to {server}", { server: s }))].join(", ") }), to: href("agent", a.name) });
     return out;
@@ -133,6 +133,9 @@
     if (!live.up && scheduled) return t("Nothing has run today, and nothing will: schedules are off.");
     return t("Quiet so far today. Nothing needs you.");
   });
+  // The day under the pointer in the week's bars; the line under them says it.
+  let hoverDay = $state<string | null>(null);
+  const dayWords = (d: { day: string; runs: number; asked: number; costUsd: number }) => `${new Date(d.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}: ${d.runs === 1 ? t("1 run") : t("{n} runs", { n: d.runs })}, ${d.asked === 0 ? t("never asked you") : d.asked === 1 ? t("asked you once") : t("asked you {n} times", { n: d.asked })}, ${usd(d.costUsd, week?.priced ?? true)}`;
   // The "what's new" strip, unfolded.
   let moreNew = $state(false);
   let lastStatus: string | null = null;
@@ -242,22 +245,34 @@
     <aside class="min-w-0 space-y-4">
       {#if week && week.runs}
         {@const max = Math.max(...week.days.map((d) => d.runs))}
+        {@const lit = hoverDay ? week.days.find((d) => d.day === hoverDay) ?? null : null}
         <div class="panel lift rise p-4">
-          <h2 class="label mb-3">{t("This week")}</h2>
-          <div class="flex h-16 items-end gap-1.5" aria-hidden="true">
+          <div class="flex items-baseline justify-between gap-3">
+            <h2 class="label">{t("This week")}</h2>
+            <a href={href("runs")} class="tap text-[12.5px] text-mute hover:text-fg">{t("all runs")} ›</a>
+          </div>
+          <!-- A bar a day; hover or focus one and the line under the bars says that day; press it for its runs. -->
+          <div class="mt-3 flex h-20 items-end gap-1.5" role="group" aria-label={t("Runs per day, this week")}>
             {#each week.days as d, i (d.day)}
-              <div class="flex h-full flex-1 flex-col items-center justify-end gap-1">
-                <span class="w-full rounded-t-md rounded-b-sm" style="height: {Math.round(ratio(d.runs, max) * 52)}px; min-height: 3px; background: {i === week.days.length - 1 ? 'var(--color-accent)' : 'var(--color-line-2)'}" title="{d.day}: {d.runs}"></span>
-                <span class="text-[10.5px] text-mute">{new Date(d.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "narrow" })}</span>
-              </div>
+              <a href="{href('runs')}?day={d.day}" class="group flex h-full flex-1 flex-col items-center justify-end gap-1 rounded-md outline-offset-2" aria-label={dayWords(d)}
+                 onmouseenter={() => (hoverDay = d.day)} onmouseleave={() => (hoverDay = hoverDay === d.day ? null : hoverDay)} onfocus={() => (hoverDay = d.day)} onblur={() => (hoverDay = hoverDay === d.day ? null : hoverDay)}>
+                <span class="w-full rounded-t-md rounded-b-sm transition-[filter] group-hover:brightness-125" style="height: {Math.round(ratio(d.runs, max) * 60)}px; min-height: 3px; background: {i === week.days.length - 1 ? 'var(--color-accent)' : d.asked ? 'color-mix(in oklab, var(--color-ask) 45%, var(--color-line-2))' : 'var(--color-line-2)'}"></span>
+                <span class="text-[10.5px] text-mute" class:text-fg={hoverDay === d.day}>{new Date(d.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "narrow" })}</span>
+              </a>
             {/each}
           </div>
-          <div class="mt-3 text-[13.5px] text-fg-2"><span class="font-bold text-fg">{week.runs === 1 ? t("1 run") : t("{n} runs", { n: week.runs })}</span> · {week.asked === 0 ? t("never asked you") : week.asked === 1 ? t("asked you once") : t("asked you {n} times", { n: week.asked })} · {t("{n} done without asking", { n: week.actions })}</div>
+          <div class="mt-3 min-h-[20px] text-[13.5px] text-fg-2" aria-live="polite">
+            {#if lit}<span class="font-bold text-fg">{new Date(lit.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" })}</span> · {lit.runs === 1 ? t("1 run") : t("{n} runs", { n: lit.runs })} · {lit.asked === 0 ? t("never asked you") : lit.asked === 1 ? t("asked you once") : t("asked you {n} times", { n: lit.asked })} · {usd(lit.costUsd, week.priced)}
+            {:else}<span class="font-bold text-fg">{week.runs === 1 ? t("1 run") : t("{n} runs", { n: week.runs })}</span> · {week.asked === 0 ? t("never asked you") : week.asked === 1 ? t("asked you once") : t("asked you {n} times", { n: week.asked })} · {t("{n} done without asking", { n: week.actions })}{/if}
+          </div>
         </div>
       {/if}
 
       <div class="panel lift rise p-4">
-        <h2 class="label mb-2">{t("Spent")}</h2>
+        <div class="mb-2 flex items-baseline justify-between gap-3">
+          <h2 class="label">{t("Spent")}</h2>
+          <a href={href("cost")} class="tap text-[12.5px] text-mute hover:text-fg">{t("the month")} ›</a>
+        </div>
         <div class="text-[22px] font-extrabold tracking-tight tabular-nums">{usd(spent)} <span class="text-[13px] font-medium text-mute">{budget ? t("of {budget} this month", { budget: usd(budget) }) : t("this month")}</span></div>
         {#if budget}<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-panel-3"><div class="h-full rounded-full" style="width: {Math.min(100, Math.round((spent / budget) * 100))}%; min-width: 4px; background: {spent >= budget ? 'var(--color-bad)' : spent >= budget * 0.8 ? 'var(--color-ask)' : 'var(--color-accent)'}"></div></div>{/if}
         <div class="mt-2 text-[12.5px] text-mute">{pace > 0 ? t("on this pace, {amount} by the {day}", { amount: usd(pace), day: monthEnd.getDate() }) : t("nothing spent yet this month")}</div>
@@ -282,17 +297,26 @@
       {/if}
 
       {#if live.loaded}
+        {@const off = health.filter((h) => !h.ok)}
         <div class="panel lift rise p-4">
           <h2 class="label mb-2.5">Garu</h2>
-          <div class="space-y-2">
-            {#each health as h, i (i)}
-              {#if h.to}
-                <a href={h.to} class="flex items-start gap-2.5 text-[13.5px] text-fg-2 hover:text-fg"><span class="dot mt-[6px]" style="background: {h.ok ? 'var(--color-ok)' : 'var(--color-ask)'}"></span><span class="[overflow-wrap:anywhere]">{h.text}</span></a>
-              {:else}
-                <div class="flex items-start gap-2.5 text-[13.5px] text-fg-2"><span class="dot mt-[6px]" style="background: {h.ok ? 'var(--color-ok)' : 'var(--color-ask)'}"></span><span class="[overflow-wrap:anywhere]">{h.text}</span></div>
-              {/if}
-            {/each}
-          </div>
+          {#if !off.length}
+            <!-- Nothing wants you: one green line, not a list of things that are fine. -->
+            <div class="flex items-start gap-2.5 text-[13.5px] text-fg-2"><span class="dot mt-[6px]" style="background: var(--color-ok)"></span><span>{t("All good: {what}.", { what: health.map((h) => h.text).join(", ") })}</span></div>
+          {:else}
+            <div class="space-y-2">
+              {#each off as h, i (i)}
+                {#if h.to}
+                  <a href={h.to} class="flex items-start gap-2.5 text-[13.5px] text-fg-2 hover:text-fg"><span class="dot mt-[6px]" style="background: var(--color-ask)"></span><span class="[overflow-wrap:anywhere]">{h.text}</span></a>
+                {:else}
+                  <div class="flex items-start gap-2.5 text-[13.5px] text-fg-2"><span class="dot mt-[6px]" style="background: var(--color-ask)"></span><span class="[overflow-wrap:anywhere]">{h.text}</span></div>
+                {/if}
+              {/each}
+              {#each health.filter((h) => h.ok) as h, i (i)}
+                <div class="flex items-start gap-2.5 text-[13.5px] text-mute"><span class="dot mt-[6px]" style="background: var(--color-ok)"></span><span>{h.text}</span></div>
+              {/each}
+            </div>
+          {/if}
         </div>
       {/if}
     </aside>
