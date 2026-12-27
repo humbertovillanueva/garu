@@ -153,7 +153,27 @@
     {/if}
   </div>
 
-  {#if firstRun && !isApp}
+  {#if live.loaded && !live.agents.length}
+    <!-- A brand-new Garu: no Garufile under this folder yet. The faces say what is coming; the buttons are the way in. -->
+    <div class="panel-raised rise p-6 sm:p-8">
+      <div class="flex flex-wrap items-center gap-6">
+        <div class="flex flex-none -space-x-3" aria-hidden="true">
+          <Mark name="tomay" kind="fox" size={52} /><Mark name="bea" kind="bee" size={52} /><Mark name="rook" kind="owl" size={52} /><Mark name="atlas" kind="octopus" size={52} /><Mark name="nudge" kind="rabbit" size={52} />
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="text-[22px] font-extrabold tracking-tight">{t("No agents yet.")}</div>
+          <p class="mt-1.5 max-w-[60ch] text-[14.5px] leading-snug text-fg-2">{t("An agent is one file: what it does, when it runs, and a rule for every tool it may touch. Nothing happens without a rule allowing it, or you approving it.")}</p>
+          {#if isApp}
+            <p class="mt-3 text-[13.5px] text-mute">{t("Agents are made on your computer; they show up here the moment one exists.")}</p>
+          {:else if !live.demo}
+            <div class="mt-4 flex flex-wrap items-center gap-3"><a href={href("new")} class="btn btn-primary">{t("New agent")}</a><span class="text-[13px] text-mute">{t("A few questions, then a Garufile; or bring one of Garu's own by name.")}</span></div>
+          {/if}
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  {#if firstRun && live.agents.length && !isApp}
     <div class="panel-raised rise p-5">
       <div class="mb-1 text-[15px] font-semibold">{t("Welcome. Three steps to your first agent.")}</div>
       <p class="mb-4 text-[13.5px] text-fg-2">{t("Garu runs agents that can only act through a policy you wrote. Nothing happens without a rule allowing it, or you approving it.")}</p>
@@ -187,6 +207,7 @@
     </div>
   {/if}
 
+  {#if !live.loaded || live.agents.length}
   <div class="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_300px]">
     <div class="min-w-0 space-y-7">
       {#if live.pending.length || live.suggestions.length}
@@ -321,6 +342,7 @@
       {/if}
     </aside>
   </div>
+  {/if}
 
   {#if prefs.seenRelease !== latest.id}
     <!-- What the update brought, once per release, after the day: one line folded, the rest a tap away. It used to open
@@ -341,3 +363,4 @@
     </div>
   {/if}
 </section>
+

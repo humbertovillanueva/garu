@@ -792,6 +792,10 @@ export const es: Record<string, string> = {
   "Runs per day, this week": "Ejecuciones por día, esta semana",
   "No runs that day.": "Ese día no hubo ejecuciones.",
   "every day": "todos los días",
+  // ---- Home: a brand-new Garu
+  "No agents yet.": "Todavía no hay agentes.",
+  "An agent is one file: what it does, when it runs, and a rule for every tool it may touch. Nothing happens without a rule allowing it, or you approving it.": "Un agente es un archivo: qué hace, cuándo corre y una regla para cada herramienta que puede tocar. Nada pasa sin una regla que lo permita, o sin que tú lo apruebes.",
+  "Agents are made on your computer; they show up here the moment one exists.": "Los agentes se crean en tu computadora; aparecen aquí en cuanto existe uno.",
   "the network dropped before it could do anything; Garu will catch up": "la red se cayó antes de que pudiera hacer nada; Garu lo recuperará",
   "Yesterday · {n} runs · {cost}": "Ayer · {n} ejecuciones · {cost}",
   "see all": "ver todas",
