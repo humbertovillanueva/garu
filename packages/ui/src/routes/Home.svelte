@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, live, loader, agentByName } from "../lib/api.svelte";
+  import { api, live, loader, agentByName, errorText } from "../lib/api.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
   import { href } from "../lib/router.svelte";
   import { usd, longDate, statusLabel, statusLine, runStatus, until, cronLabel, humanTime, clock, plainTimes, localDay } from "../lib/format";
@@ -136,6 +136,25 @@
   // The day under the pointer in the week's bars; the line under them says it.
   let hoverDay = $state<string | null>(null);
   const dayWords = (d: { day: string; runs: number; asked: number; costUsd: number }) => `${new Date(d.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}: ${d.runs === 1 ? t("1 run") : t("{n} runs", { n: d.runs })}, ${d.asked === 0 ? t("never asked you") : d.asked === 1 ? t("asked you once") : t("asked you {n} times", { n: d.asked })}, ${usd(d.costUsd, week?.priced ?? true)}`;
+  // "Tell an agent": pick a face, write, send; the agent's page opens on its thread. Agents with a Garufile and
+  // their setup done can be told things; the server says if one is busy or the demo.
+  const talkable = $derived(live.agents.filter((a) => a.configured && a.status !== "needs-setup"));
+  let to = $state<string | null>(null);
+  let msg = $state("");
+  let sending = $state(false);
+  let tellError = $state<string | null>(null);
+  $effect(() => { if (talkable.length === 1 && !to) to = talkable[0]!.name; if (to && !talkable.some((a) => a.name === to)) to = null; });
+  async function tell() {
+    const text = msg.trim();
+    if (!to || !text || sending) return;
+    sending = true; tellError = null;
+    try {
+      await api.send(to, text);
+      msg = "";
+      live.tick++;
+      location.hash = href("agent", to);
+    } catch (e) { tellError = errorText(e); } finally { sending = false; }
+  }
   // The "what's new" strip, unfolded.
   let moreNew = $state(false);
   let lastStatus: string | null = null;
@@ -216,6 +235,21 @@
           {#each live.pending as r (r.id)}<ReviewCard req={r} />{/each}
           {#each live.suggestions.slice(0, 2) as s (s.id)}<SuggestionCard {s} />{/each}
         </div>
+      {/if}
+
+      {#if talkable.length}
+        <!-- Tell an agent: pick a face, write, send; its page opens on the thread, where the reply lands. -->
+        <form class="panel rise flex flex-wrap items-center gap-x-2.5 gap-y-2 px-3 py-2.5 sm:flex-nowrap" onsubmit={(e) => { e.preventDefault(); void tell(); }} aria-label={t("Tell an agent")}>
+          <div class="flex basis-full items-center sm:basis-auto" role="group" aria-label={t("Which agent")}>
+            {#each talkable as a (a.name)}
+              <button type="button" class="face -mr-1.5 rounded-full" class:picked={to === a.name} class:dim={to !== null && to !== a.name} aria-pressed={to === a.name} aria-label={a.name} title={a.name} onclick={() => (to = to === a.name ? null : a.name)}><Mark name={a.name} size={30} status={a.status} /></button>
+            {/each}
+            {#if to}<span class="ml-3 text-[13.5px] font-bold" style="color: {colorOf(to)}">{to}</span>{/if}
+          </div>
+          <input class="field min-w-0 flex-1 !min-h-[38px] !py-1.5 !text-[13.5px]" placeholder={to ? t("Tell {name} something…", { name: to }) : t("Pick a face, then tell it something…")} aria-label={to ? t("Tell {name} something…", { name: to }) : t("Pick a face, then tell it something…")} bind:value={msg} disabled={!to || sending} />
+          <button type="submit" class="btn btn-primary flex-none !py-1.5 !text-[13px]" disabled={!to || !msg.trim() || sending}>{sending ? t("Sending…") : t("Send")}</button>
+          {#if tellError}<span role="alert" class="basis-full text-[12.5px]" style="color: var(--color-bad)">{tellError}</span>{/if}
+        </form>
       {/if}
 
       <div class="space-y-3">
@@ -364,3 +398,12 @@
   {/if}
 </section>
 
+<style>
+  /* The faces you can tell something: the picked one steps forward in its color, the rest step back. */
+  .face { transition: transform .18s cubic-bezier(.2,.8,.2,1), opacity .18s; outline-offset: 2px; }
+  .face.picked { transform: scale(1.18); z-index: 1; position: relative; }
+  .face.dim { opacity: .5; }
+  .face:hover { opacity: 1; transform: scale(1.1); }
+  .face.picked:hover { transform: scale(1.18); }
+  @media (prefers-reduced-motion: reduce) { .face { transition: none } }
+</style>
