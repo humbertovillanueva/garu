@@ -116,7 +116,7 @@
     out.push(live.up ? { ok: true, text: t("schedules running") } : { ok: false, text: isApp ? t("schedules off; start Garu on your computer with the login service") : t("schedules off; start Garu with --up or the login service"), to: href("settings") });
     if (live.reach) out.push({ ok: false, text: t("your phone can't reach this computer; Tailscale stopped {when}", { when: humanTime(live.reach.since) }), to: href("settings") });
     else if (!isApp) out.push({ ok: true, text: t("reachable from your phone") });
-    for (const a of signInSoon) for (const x of a.signInExpiring ?? []) out.push({ ok: false, text: t("{agent}'s {server} sign-in ends in {days} days", { agent: a.name, server: x.server, days: Math.max(0, 7 - x.days) }), to: href("agent", a.name) });
+    for (const a of signInSoon) for (const x of a.signInExpiring ?? []) { const days = Math.max(0, 7 - x.days); out.push({ ok: false, text: days === 0 ? t("{agent}'s {server} sign-in ends today", { agent: a.name, server: x.server }) : days === 1 ? t("{agent}'s {server} sign-in ends tomorrow", { agent: a.name, server: x.server }) : t("{agent}'s {server} sign-in ends in {days} days", { agent: a.name, server: x.server, days }), to: href("agent", a.name) }); }
     for (const a of needsSetup) out.push({ ok: false, text: isApp ? t("{agent} needs setup on your computer", { agent: a.name }) : t("{agent} needs setup: {what}", { agent: a.name, what: [...a.needs.map((v) => t("add {name} to .env", { name: v })), ...a.signIn.map((s) => t("sign in to {server}", { server: s }))].join(", ") }), to: href("agent", a.name) });
     return out;
   });

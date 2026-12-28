@@ -817,6 +817,8 @@ export const es: Record<string, string> = {
   "reachable from your phone": "alcanzable desde tu teléfono",
   "All good: {what}.": "Todo bien: {what}.",
   "{agent}'s {server} sign-in ends in {days} days": "el inicio de sesión de {server} de {agent} termina en {days} días",
+  "{agent}'s {server} sign-in ends today": "el inicio de sesión de {server} de {agent} termina hoy",
+  "{agent}'s {server} sign-in ends tomorrow": "el inicio de sesión de {server} de {agent} termina mañana",
   "{agent} needs setup on your computer": "{agent} necesita configuración en tu computadora",
   "{agent} needs setup: {what}": "{agent} necesita configuración: {what}",
   "sign in to {server}": "inicia sesión en {server}",
