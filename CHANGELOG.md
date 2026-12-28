@@ -2,6 +2,34 @@
 
 Every change to Garu, by day, newest first: each line is one commit's title, as the history has it. Written by `node scripts/changelog.mjs`.
 
+## 2026-12-28
+
+- home: the welcome stacks on a phone
+- docs: Home as it is now, and the build card says so
+- day track: a space before the dot
+- readme: the screenshots, Home taller
+- home: a sign-in that ends today says so
+
+## 2026-12-27
+
+- home: a first day worth opening
+- home: a word to an agent
+
+## 2026-12-26
+
+- runs: one day from the address
+- home: a glance you can point at
+
+## 2026-12-25
+
+- ui: a heartbeat's repeats fold into one
+- home: the day as a track
+
+## 2026-12-24
+
+- control room: the runs since a moment
+- home: today as it went, every run
+
 ## 2026-12-23
 
 - tokens: color comes back
@@ -21,6 +49,12 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - changelog: today
 - launch video: the new look
 - site and readme: the v11 video
+- changelog: today
+
+## 2026-12-22
+
+- home: what's new waits its turn
+- ui: an agent's result as one sentence
 
 ## 2026-12-21
 
