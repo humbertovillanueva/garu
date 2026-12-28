@@ -38,7 +38,8 @@ packages/ui         control room, Svelte 5 runes + Tailwind v4 + Vite; also the 
 packages/app        Capacitor 8 wrapper of the UI: android/ and ios/ (appId io.github.humbertovillanueva.garu)
 packages/mcp-fetch  tiny MCP server: fetch_json / fetch_text (GET only) + post_message to a webhook
 packages/mcp-google Gmail + Calendar MCP server (read, label, draft; no send); Garu signs in for it
-agents/             real agents: tomay (fox, your day from calendar + email), bea (bee, sorts the inbox,
+agents/             real agents: bull (bear, your tickers after the close; no sign-in, Yahoo Finance over mcp-fetch), tomay (fox, your
+                    day from calendar + email), bea (bee, sorts the inbox,
                     drafts replies), rook (owl, weekly repo check), atlas (octopus, Linear), nudge (rabbit,
                     9 PM and 11 PM checks that a commit of his landed on GitHub today; posts to the brief channel if not)
 examples/           pip, nook (Ollama), tick (heartbeat every 6 h), vault (sandboxed)
