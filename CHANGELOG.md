@@ -19,6 +19,9 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - changelog: today
 - bull: the rule takes an encoded caret
 - home: faces in one place
+- changelog: today
+- runs and inbox: the rows match Home
+- day track and box: after the review
 
 ## 2026-12-27
 
