@@ -803,6 +803,12 @@ export const es: Record<string, string> = {
   "Tell…": "Dile a…",
   "Sending…": "Enviando…",
   "Send to {name}": "Enviar a {name}",
+  // ---- Home: what needs a look
+  "Needs a look": "Merece un vistazo",
+  "No approvals waiting · 1 connection to review on {agent}": "Sin aprobaciones pendientes · 1 conexión por revisar en {agent}",
+  "No approvals waiting · {n} connections to review on {agent}": "Sin aprobaciones pendientes · {n} conexiones por revisar en {agent}",
+  "No approvals waiting · {n} connections to review across {agents} agents": "Sin aprobaciones pendientes · {n} conexiones por revisar en {agents} agentes",
+  "The last {shown} of {total} days; the table below has them all.": "Los últimos {shown} de {total} días; la tabla de abajo los tiene todos.",
   // ---- schedules and caps checked in the form
   "A schedule has five parts: minute, hour, day, month, weekday.": "Un horario tiene cinco partes: minuto, hora, día, mes, día de la semana.",
   "minute": "minuto",

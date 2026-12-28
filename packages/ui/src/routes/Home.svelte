@@ -122,6 +122,16 @@
     return out;
   });
 
+  // Connections to review: a Google sign-in near its end or past it, per agent and server.
+  const connections = $derived(live.agents.flatMap((a) => (a.signInExpiring ?? []).map((x) => ({ agent: a.name, ...x }))));
+  const connectionLine = $derived.by(() => {
+    if (!connections.length) return "";
+    const agents = [...new Set(connections.map((c) => c.agent))];
+    if (agents.length === 1) return connections.length === 1 ? t("No approvals waiting · 1 connection to review on {agent}", { agent: agents[0]! }) : t("No approvals waiting · {n} connections to review on {agent}", { n: connections.length, agent: agents[0]! });
+    return t("No approvals waiting · {n} connections to review across {agents} agents", { n: connections.length, agents: agents.length });
+  });
+  // What wants a look, as the first thing after the greeting when no ask is waiting: the rows of `health` that are not fine.
+  const attention = $derived(health.filter((h) => !h.ok));
   // The status line under the greeting, as plain words. A screen reader hears it when it changes, and
   // only then: every refresh recomputes it, and a live region would have read the same sentence each tick.
   const active = $derived(live.agents.filter((a) => a.runsToday).length);
@@ -129,6 +139,7 @@
     if (!live.loaded) return t("Loading your agents…");
     if (live.pending.length === 1) return t("{n} decision is waiting for you.", { n: 1 });
     if (live.pending.length) return t("{n} decisions are waiting for you.", { n: live.pending.length });
+    if (connectionLine) return connectionLine;
     if (working.length) return working.length === 1 ? t("{names} is working right now.", { names: working[0]!.name }) : t("{names} are working right now.", { names: working.map((a) => a.name).join(", ") });
     if (runsToday) return runsToday === 1 ? t("1 run today from {active} of your {total} agents, {cost} estimated. Nothing needs you.", { active, total: live.agents.length, cost: usd(spendToday) }) : t("{n} runs today from {active} of your {total} agents, {cost} estimated. Nothing needs you.", { n: runsToday, active, total: live.agents.length, cost: usd(spendToday) });
     if (!live.up && scheduled) return t("Nothing has run today, and nothing will: schedules are off.");
@@ -177,6 +188,20 @@
       <button type="button" class="hidden min-w-[240px] items-center gap-2 rounded-xl border hairline bg-panel px-3 py-2 text-left text-[13.5px] text-mute transition hover:border-line-2 hover:text-fg lg:flex" onclick={openPalette}><Icon name="spark" size={15} /><span>{t("Jump or search")}</span><span class="mono ml-auto text-[12px]">⌘K</span></button>
     {/if}
   </div>
+
+  {#if live.loaded && !live.pending.length && attention.length}
+    <!-- The next useful thing to do, before the day: a sign-in about to end, an agent without its setup, the phone's way in
+         gone, schedules off. Each line opens where it is fixed. An ask waiting takes this place instead (Needs you, below). -->
+    <div class="panel-raised rise px-4 py-3" role="region" aria-label={t("Needs a look")}>
+      <h2 class="label label-ask mb-1.5">{t("Needs a look")}</h2>
+      <div class="space-y-1">
+        {#each attention as h, i (i)}
+          {#if h.to}<a href={h.to} class="tap flex items-start gap-2.5 text-[14px] text-fg-2 hover:text-fg"><span class="dot mt-[7px]" style="background: var(--color-ask)"></span><span class="[overflow-wrap:anywhere]">{h.text} ›</span></a>
+          {:else}<div class="flex items-start gap-2.5 text-[14px] text-fg-2"><span class="dot mt-[7px]" style="background: var(--color-ask)"></span><span class="[overflow-wrap:anywhere]">{h.text}</span></div>{/if}
+        {/each}
+      </div>
+    </div>
+  {/if}
 
   {#if live.loaded && !live.agents.length}
     <!-- A brand-new Garu: no Garufile under this folder yet. The faces say what is coming; the buttons are the way in. -->
@@ -354,27 +379,11 @@
         </div>
       {/if}
 
-      {#if live.loaded}
-        {@const off = health.filter((h) => !h.ok)}
+      {#if live.loaded && health.some((h) => h.ok)}
+        <!-- What is fine, in one green line; whatever is not sits at the top of the page, under "Needs a look". -->
         <div class="panel lift rise p-4">
           <h2 class="label mb-2.5">Garu</h2>
-          {#if !off.length}
-            <!-- Nothing wants you: one green line, not a list of things that are fine. -->
-            <div class="flex items-start gap-2.5 text-[13.5px] text-fg-2"><span class="dot mt-[6px]" style="background: var(--color-ok)"></span><span>{t("All good: {what}.", { what: health.map((h) => h.text).join(", ") })}</span></div>
-          {:else}
-            <div class="space-y-2">
-              {#each off as h, i (i)}
-                {#if h.to}
-                  <a href={h.to} class="flex items-start gap-2.5 text-[13.5px] text-fg-2 hover:text-fg"><span class="dot mt-[6px]" style="background: var(--color-ask)"></span><span class="[overflow-wrap:anywhere]">{h.text}</span></a>
-                {:else}
-                  <div class="flex items-start gap-2.5 text-[13.5px] text-fg-2"><span class="dot mt-[6px]" style="background: var(--color-ask)"></span><span class="[overflow-wrap:anywhere]">{h.text}</span></div>
-                {/if}
-              {/each}
-              {#each health.filter((h) => h.ok) as h, i (i)}
-                <div class="flex items-start gap-2.5 text-[13.5px] text-mute"><span class="dot mt-[6px]" style="background: var(--color-ok)"></span><span>{h.text}</span></div>
-              {/each}
-            </div>
-          {/if}
+          <div class="flex items-start gap-2.5 text-[13.5px] text-fg-2"><span class="dot mt-[6px]" style="background: var(--color-ok)"></span><span>{attention.length ? health.filter((h) => h.ok).map((h) => h.text).join(", ") : t("All good: {what}.", { what: health.filter((h) => h.ok).map((h) => h.text).join(", ") })}</span></div>
         </div>
       {/if}
     </aside>
