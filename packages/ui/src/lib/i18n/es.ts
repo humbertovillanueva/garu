@@ -801,6 +801,12 @@ export const es: Record<string, string> = {
   "Tell {name} something…": "Dile algo a {name}…",
   "Pick a face, then tell it something…": "Elige una cara y dile algo…",
   "Sending…": "Enviando…",
+  // ---- New agent: what each catalog agent wants first
+  "{keys} in .env": "{keys} en .env",
+  "a sign-in to {services}": "un inicio de sesión en {services}",
+  "needs {what}": "necesita {what}",
+  "no setup": "sin configuración",
+  "and": "y",
   "the network dropped before it could do anything; Garu will catch up": "la red se cayó antes de que pudiera hacer nada; Garu lo recuperará",
   "Yesterday · {n} runs · {cost}": "Ayer · {n} ejecuciones · {cost}",
   "see all": "ver todas",

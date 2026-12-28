@@ -37,6 +37,8 @@
   // Or an agent someone shares: Garu's own catalog, or the address of a Garufile. The look before it lands is the
   // server's (what it runs here, what it may do, what it needs), the same lines `garu install` prints.
   let catalog = $state<CatalogAgent[] | null>(null);
+  /** What an entry wants before it runs: the keys for .env, the sign-ins. */
+  const setupWords = (c: CatalogAgent) => { const p: string[] = []; if (c.needs.length) p.push(t("{keys} in .env", { keys: c.needs.join(", ") })); if (c.signIn.length) p.push(t("a sign-in to {services}", { services: c.signIn.join(", ") })); return t("needs {what}", { what: p.join(` ${t("and")} `) }); };
   let catalogError = $state("");
   let loadingCatalog = $state(false);
   let address = $state("");
@@ -135,6 +137,9 @@
               <span class="min-w-0">
                 <span class="flex flex-wrap items-center gap-2"><span class="mono text-[13.5px]">{c.name}</span>{#if c.here}<span class="text-[11px] text-mute">{t("already here")}</span>{/if}</span>
                 <span class="block text-[12.5px] text-fg-2">{c.tagline ?? c.description}</span>
+                <!-- What it wants before it runs: a green "no setup" for the ones that only need a model key. -->
+                {#if !c.needs.length && !c.signIn.length}<span class="tag tag-ok mt-1.5 !text-[11px]">{t("no setup")}</span>
+                {:else}<span class="mt-1 block text-[11.5px] text-mute">{setupWords(c)}</span>{/if}
               </span>
             </button>
           {/each}

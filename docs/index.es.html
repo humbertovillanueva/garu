@@ -395,7 +395,7 @@ npm run garu -- log pip                                   <span class="c"># repa
     const res = await fetch(box.dataset.catalog);
     if (!res.ok) return;
     const { agents } = await res.json();
-    box.innerHTML = agents.map((a) => `<div class="card"><span class="tag">${esc(a.cron ? box.dataset.when : box.dataset.told)}</span><h3>${esc(a.name)}</h3>${a.tagline ? `<p class="line">${esc(a.tagline)}</p>` : ""}<p>${esc(a.description)}</p><code class="install">npm run garu -- install ${esc(a.name)}</code></div>`).join("");
+    box.innerHTML = agents.map((a) => `<div class="card"><span class="tag">${esc(a.cron ? box.dataset.when : box.dataset.told)}</span>${(a.needs || []).length || (a.signIn || []).length ? `<span class="tag">${esc(box.dataset.needs)} ${esc([...(a.needs || []), ...(a.signIn || []).map((x) => `${box.dataset.signin} ${x}`)].join(", "))}</span>` : `<span class="tag allow">${esc(box.dataset.nosetup)}</span>`}<h3>${esc(a.name)}</h3>${a.tagline ? `<p class="line">${esc(a.tagline)}</p>` : ""}<p>${esc(a.description)}</p><code class="install">npm run garu -- install ${esc(a.name)}</code></div>`).join("");
   } catch { /* the noscript line stays */ }
 })();
 </script>
