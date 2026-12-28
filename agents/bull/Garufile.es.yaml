@@ -35,7 +35,7 @@ policy:
   - tool: "web.fetch_json"
     action: allow
     when:
-      url: { matches: "^https://query1\\.finance\\.yahoo\\.com/v8/finance/chart/[A-Za-z0-9.^=-]{1,12}\\?range=2d&interval=1d$" }
+      url: { matches: "^https://query1\\.finance\\.yahoo\\.com/v8/finance/chart/[A-Za-z0-9.^%=-]{1,14}\\?range=2d&interval=1d$" }
   - tool: "*"
     action: block
     reason: no es parte del trabajo de Bull
