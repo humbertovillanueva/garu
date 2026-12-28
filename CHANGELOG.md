@@ -16,6 +16,9 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - docs: bull in the agent lists
 - changelog: today
 - site: ten agents, and a dot before the badge
+- changelog: today
+- bull: the rule takes an encoded caret
+- home: faces in one place
 
 ## 2026-12-27
 
