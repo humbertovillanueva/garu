@@ -19,7 +19,8 @@ export const RELEASES: Release[] = [
     id: "build-7",
     version: "0.1.0 (7)",
     lines: () => [
-      t("A new look: the agents' faces lead, each in its own color; what needs you comes first, then today as a feed, then the week at a glance."),
+      t("A new look: the agents' faces lead, each in its own color. Home opens on what needs you, then the day drawn as a line (every run at its hour, what's still to come ahead), then the week you can point at."),
+      t("Tell an agent something from Home: pick a face, write, send."),
       t("Search the runs for any word: it looks in what the agents read and wrote, and shows where the word was."),
       t("A run's page says what today's rules would do with its calls, for after you change the rules."),
       t("On your computer, the rules editor tries a change on the last 30 days of runs before you save it, and New agent brings one of Garu's own agents by name."),

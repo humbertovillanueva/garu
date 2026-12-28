@@ -249,9 +249,14 @@ temp path hidden); `scripts/play-shots.mjs` makes the Play and App Store cards f
   block keep green, amber and red. Dark and light themes: every color is a token in `app.css` (the light theme flips them under
   `[data-theme="light"]`), never a hex in a component. Agent colors come from `packages/ui/src/lib/colors.ts` (KIND_COLOR) and
   are used everywhere an agent is colored (its name in a row, its hero). The desktop sidebar is a 92px rail: pages as icons, then
-  the agents as faces (hover grows one and pops its card: state, job, Approve or Run now, Open), a plus for a new agent. Home is
-  the ask first, today as a feed (one line per run) with yesterday folded, and a right column: the week as bars, the spend
-  against the budget, coming up, Garu's health (schedules, the phone's address, sign-ins, setup). Inbox and Runs share the
+  the agents as faces (hover grows one and pops its card: state, job, Approve or Run now, Open), a plus for a new agent. Home (2026-12-28) is the ask first,
+  then "Tell an agent" (a row of faces and a box: `api.send`, then the agent's page), then Today: the day as a track
+  (`DayTrack.svelte`: every run at its hour as the agent's face, a heartbeat's repeats as beads, what fires later today as a
+  hollow face, now as a violet line; hover for one sentence, press for the run) over the feed of every run since midnight
+  (`GET /api/runs?since=`, `foldRuns` in `lib/runs.ts` folds a heartbeat's same quiet result into one row, `headline` in
+  `lib/text.ts` makes one sentence of a result), and a right column: the week as bars you can point at (a day's numbers
+  under them, press for `#/runs?day=`), the spend against the budget, coming up, Garu's health as one green line unless
+  something wants you. A Garu with no agents opens on five faces and New agent. The release strip sits last, folded. Inbox and Runs share the
   row shape (`.row`), statuses are soft tags (`.tag-ok/ask/bad/accent`), cards lift (`.lift`). The jump box opens from a
   search field too (`lib/palette.svelte.ts`). Every sentence a person reads goes through `t("English sentence", vars)` from
   `lib/i18n.svelte.ts`, with the English as the key; the Spanish is in `lib/i18n/es.ts`, and
