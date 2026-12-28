@@ -333,7 +333,7 @@
 
 <section id="agents" class="wrap">
   <div class="eyebrow">Los agentes</div>
-  <h2>Nueve para empezar. Trae uno por nombre.</h2>
+  <h2>Diez para empezar. Trae uno por nombre.</h2>
   <p class="sub">Cada agente del repo, leído de <a href="/agents.es.json">agents.es.json</a>. Una línea lo instala: Garu muestra qué ejecutaría en tu computadora y qué puede hacer, y pregunta. En la sala de control, Nuevo agente ofrece la misma lista.</p>
   <div class="grid agents" id="agent-cards" data-catalog="/agents.es.json" data-when="con horario" data-told="cuando se le pide" data-install="instalar"><noscript>La lista es <a href="/agents.es.json">agents.es.json</a>.</noscript></div>
 </section>
@@ -395,7 +395,7 @@ npm run garu -- log pip                                   <span class="c"># repa
     const res = await fetch(box.dataset.catalog);
     if (!res.ok) return;
     const { agents } = await res.json();
-    box.innerHTML = agents.map((a) => `<div class="card"><span class="tag">${esc(a.cron ? box.dataset.when : box.dataset.told)}</span>${(a.needs || []).length || (a.signIn || []).length ? `<span class="tag">${esc(box.dataset.needs)} ${esc([...(a.needs || []), ...(a.signIn || []).map((x) => `${box.dataset.signin} ${x}`)].join(", "))}</span>` : `<span class="tag allow">${esc(box.dataset.nosetup)}</span>`}<h3>${esc(a.name)}</h3>${a.tagline ? `<p class="line">${esc(a.tagline)}</p>` : ""}<p>${esc(a.description)}</p><code class="install">npm run garu -- install ${esc(a.name)}</code></div>`).join("");
+    box.innerHTML = agents.map((a) => `<div class="card"><span class="tag">${esc(a.cron ? box.dataset.when : box.dataset.told)}</span><span class="tag"> · </span>${(a.needs || []).length || (a.signIn || []).length ? `<span class="tag">${esc(box.dataset.needs)} ${esc([...(a.needs || []), ...(a.signIn || []).map((x) => `${box.dataset.signin} ${x}`)].join(", "))}</span>` : `<span class="tag allow">${esc(box.dataset.nosetup)}</span>`}<h3>${esc(a.name)}</h3>${a.tagline ? `<p class="line">${esc(a.tagline)}</p>` : ""}<p>${esc(a.description)}</p><code class="install">npm run garu -- install ${esc(a.name)}</code></div>`).join("");
   } catch { /* the noscript line stays */ }
 })();
 </script>

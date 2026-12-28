@@ -333,7 +333,7 @@
 
 <section id="agents" class="wrap">
   <div class="eyebrow">The agents</div>
-  <h2>Nine to start from. Bring one by name.</h2>
+  <h2>Ten to start from. Bring one by name.</h2>
   <p class="sub">Every agent in the repo, read from <a href="/agents.json">agents.json</a>. One line installs it: Garu shows what it would run on your computer and what it may do, then asks. In the control room, New agent offers the same list.</p>
   <div class="grid agents" id="agent-cards" data-catalog="/agents.json" data-when="on a schedule" data-told="when told" data-install="install" data-nosetup="no setup" data-needs="needs" data-signin="a sign-in to"><noscript>The list is <a href="/agents.json">agents.json</a>.</noscript></div>
 </section>
@@ -395,7 +395,7 @@ npm run garu -- log pip                                   <span class="c"># repl
     const res = await fetch(box.dataset.catalog);
     if (!res.ok) return;
     const { agents } = await res.json();
-    box.innerHTML = agents.map((a) => `<div class="card"><span class="tag">${esc(a.kind || "")}${a.kind ? " · " : ""}${esc(a.cron ? box.dataset.when : box.dataset.told)}</span>${(a.needs || []).length || (a.signIn || []).length ? `<span class="tag">${esc(box.dataset.needs)} ${esc([...(a.needs || []), ...(a.signIn || []).map((x) => `${box.dataset.signin} ${x}`)].join(", "))}</span>` : `<span class="tag allow">${esc(box.dataset.nosetup)}</span>`}<h3>${esc(a.name)}</h3>${a.tagline ? `<p class="line">${esc(a.tagline)}</p>` : ""}<p>${esc(a.description)}</p><code class="install">npm run garu -- install ${esc(a.name)}</code></div>`).join("");
+    box.innerHTML = agents.map((a) => `<div class="card"><span class="tag">${esc(a.kind || "")}${a.kind ? " · " : ""}${esc(a.cron ? box.dataset.when : box.dataset.told)}</span><span class="tag"> · </span>${(a.needs || []).length || (a.signIn || []).length ? `<span class="tag">${esc(box.dataset.needs)} ${esc([...(a.needs || []), ...(a.signIn || []).map((x) => `${box.dataset.signin} ${x}`)].join(", "))}</span>` : `<span class="tag allow">${esc(box.dataset.nosetup)}</span>`}<h3>${esc(a.name)}</h3>${a.tagline ? `<p class="line">${esc(a.tagline)}</p>` : ""}<p>${esc(a.description)}</p><code class="install">npm run garu -- install ${esc(a.name)}</code></div>`).join("");
   } catch { /* the noscript line stays */ }
 })();
 </script>
