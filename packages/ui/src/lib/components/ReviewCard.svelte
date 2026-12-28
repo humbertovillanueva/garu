@@ -274,7 +274,7 @@
       <button class="tap text-[13.5px] hover:text-fg" style="color: var(--color-accent)" disabled={busy} title={grantHint} onclick={() => decide(true, "24h")}>{t("Approve for 24h")}</button>
     {/if}
     {#if error}<span class="text-[12.5px]" role="alert" style="color: var(--color-bad)">{error}</span>{/if}
-    <a href={href("run", req.agent, req.runId)} class="tap ml-auto text-[12.5px] text-mute hover:text-fg">{t("open the run")} <span aria-hidden="true">→</span></a>
+    <a href="{href('run', req.agent, req.runId)}?call={encodeURIComponent(req.callId)}" class="tap ml-auto text-[12.5px] text-mute hover:text-fg">{t("open the run")} <span aria-hidden="true">→</span></a>
     <!-- What the 24h button really grants, on the card itself: a tooltip never shows on a phone. -->
     <span class="basis-full text-[11.5px] text-mute">{grantNote}</span>
   </div>

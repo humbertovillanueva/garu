@@ -2,13 +2,25 @@
   /** A run's flight recorder as a timeline. Tool calls are grouped with their decision and result. */
   import { clockExact, usd, tokens, statusLabel, decidedBy, expired, plainTimes, until, humanTime, span, truncate } from "../format";
   import Decision from "./Decision.svelte";
+  import { memoryVerb } from "../runwords";
   import { t } from "../i18n.svelte";
+  import { tick } from "svelte";
   /** Why the model was retried, in the reader's words; anything else is shown as the server said it. */
   const reasonLabel = (r: string) => (r === "rate limited" ? t("rate limited") : r === "high demand" ? t("high demand") : r);
   import type { Envelope } from "../types";
 
-  let { events, compact = false, running = false }: { events: Envelope[]; compact?: boolean; running?: boolean } = $props();
+  let { events, compact = false, running = false, focus = "" }: { events: Envelope[]; compact?: boolean; running?: boolean; focus?: string } = $props();
   let open = $state<Record<number, boolean>>({});
+  // A call named from outside (the inbox's decided list) opens and scrolls into view once the rows exist.
+  let focused = "";
+  $effect(() => {
+    if (!focus || focused === focus) return;
+    const row = rows.find((r) => r.kind === "call" && (r.env.event as { callId?: string })["callId"] === focus);
+    if (!row) return;
+    focused = focus;
+    open[row.env.seq] = true;
+    void tick().then(() => document.getElementById(`call-${focus}`)?.scrollIntoView({ block: "center" }));
+  });
 
   type Row = { kind: "turn" | "call" | "other"; env: Envelope; children: Envelope[] };
   const rows = $derived.by((): Row[] => {
@@ -36,11 +48,13 @@
   const glyph = (e: Record<string, unknown> & { type: string }) =>
     e.type === "run.parked" ? "⏸" : e.type === "run.resumed" ? "▶" : e.type === "host.slept" ? "☾" : e.type === "run.end" && e["busy"] ? "⌛" : e.type === "run.end" && e["offline"] ? "⌁" : null;
   /** Garu's own tools name the thing: the note remembered or forgotten, the question asked. Other calls show their tool id. */
-  function said(req: { server: string; tool: string; args: Record<string, unknown> }): { verb: string; text: string } | null {
+  function said(req: { server: string; tool: string; args: Record<string, unknown> }, o: ReturnType<typeof decisionOf>): { verb: string; text: string } | null {
     if (req.server !== "garu") return null;
     const arg = (k: string) => (typeof req.args[k] === "string" ? (req.args[k] as string) : "");
-    if (req.tool === "remember") return { verb: t("Remembered"), text: arg("note") };
-    if (req.tool === "forget") return { verb: t("Forgot"), text: arg("note") };
+    // The verb follows what happened: kept once the tool answered ok; declined, blocked or failed is a suggestion turned down.
+    const fate = { kept: Boolean(o.result?.ok), refused: (o.approval !== undefined && !o.approval.approved) || o.d?.action === "block" || (o.result !== undefined && !o.result.ok) };
+    if (req.tool === "remember") return { verb: memoryVerb("remember", fate), text: arg("note") };
+    if (req.tool === "forget") return { verb: memoryVerb("forget", fate), text: arg("note") };
     if (req.tool === "ask") return { verb: t("Asked {agent}", { agent: arg("agent") }), text: arg("message") };
     return null;
   }
@@ -68,10 +82,10 @@
       {:else if row.kind === "call"}
         {@const req = e["request"] as { server: string; tool: string; args: Record<string, unknown> }}
         {@const { d, approval, waiting, result } = decisionOf(row)}
-        <div class="panel overflow-hidden" style={waiting ? "border-color: color-mix(in oklab, var(--color-ask) 45%, var(--color-line))" : ""}>
+        <div class="panel overflow-hidden" id="call-{e['callId']}" style={waiting ? "border-color: color-mix(in oklab, var(--color-ask) 45%, var(--color-line))" : focus && e["callId"] === focus ? "border-color: var(--color-accent)" : ""}>
           <button class="tap flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-left text-[13px]" aria-expanded={Boolean(open[row.env.seq])} onclick={() => (open[row.env.seq] = !open[row.env.seq])}>
             <span class="mono text-mute">{clockExact(row.env.ts)}</span>
-            {#if said(req)}{@const s = said(req)!}
+            {#if said(req, { d, approval, waiting, result })}{@const s = said(req, { d, approval, waiting, result })!}
               <span class="font-medium">{s.verb}</span>
               {#if s.text}<span class="text-fg-2 [overflow-wrap:anywhere]">“{truncate(s.text, 140)}”</span>{/if}
               <span class="mono text-[11px] text-mute">{req.server}.{req.tool}</span>

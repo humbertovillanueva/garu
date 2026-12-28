@@ -16,6 +16,10 @@
 
   // The decided ones come with every refresh (live.recent), so this page sends no request of its own.
   const recent = $derived(live.recent.filter((x) => x.decision));
+  // The newest five decisions, the rest a tap away: the history is the list most people never scroll.
+  const SHOWN = 5;
+  let allRecent = $state(false);
+  const shownRecent = $derived(allRecent ? recent : recent.slice(0, SHOWN));
   const colorOf = (name: string) => { const k = agentByName(name)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
   // The week's decisions in three numbers: asked, approved, declined (expired counts as declined).
   const weekAgo = $derived(Date.now() - 7 * 86_400_000);
@@ -134,31 +138,10 @@
         </div>
       {/if}
 
-      {#if recent.length}
-        <div class="space-y-3">
-          <h2 class="label">{t("Decided recently")}</h2>
-          <div class="panel rise divide-y divide-line overflow-hidden">
-            {#each recent as r (r.id)}
-              <a href={href("run", r.agent, r.runId)} class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 text-[13.5px]">
-                <span class="min-w-0 flex-1 truncate font-bold sm:w-[88px] sm:flex-none" style="color: {colorOf(r.agent)}">{r.agent}</span>
-                <span class="mono order-last min-w-0 basis-full truncate text-[12.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1 sm:text-[13.5px]" title={r.tool}>{r.tool}</span>
-                {#if expired(r.decision?.by)}
-                  <span class="tag tag-bad">{t("expired")}</span>
-                {:else}
-                  <span class="tag" class:tag-ok={r.decision?.approved} class:tag-bad={!r.decision?.approved}>{r.decision?.approved ? t("approved") : t("declined")}</span>
-                {/if}
-                <span class="flex-none whitespace-nowrap text-right text-[13px] tabular-nums text-mute sm:w-[88px]">{when(r.decision?.at)}</span>
-                {#if r.decision?.note}<span class="order-last basis-full text-[12.5px] italic text-mute sm:pl-[102px]">“{r.decision.note}”</span>{/if}
-              </a>
-            {/each}
-          </div>
-        </div>
-      {/if}
-    </div>
-
-    <aside class="min-w-0 space-y-4">
-      <div class="panel lift rise p-4">
-        <h2 class="label mb-2.5">{t("Temporary allows")}</h2>
+      <!-- What is allowed right now outranks what was decided before: the 24-hour grants sit above the history. -->
+      <div class="space-y-3">
+        <h2 class="label">{t("Temporary allows")}</h2>
+        <div class="panel rise p-4">
         {#if live.grants.length}
           <div class="space-y-3">
             {#each live.grants as g (g.id)}
@@ -172,7 +155,33 @@
           <p class="text-[13.5px] text-mute">{t("None. \"Approve for 24h\" on a card makes one.")}</p>
         {/if}
       </div>
+      </div>
 
+      {#if recent.length}
+        <div class="space-y-3">
+          <h2 class="label">{t("Decided recently")}</h2>
+          <div class="panel rise divide-y divide-line overflow-hidden">
+            {#each shownRecent as r (r.id)}
+              <!-- The link lands on this ask's step in the run, opened and in view. -->
+              <a href="{href('run', r.agent, r.runId)}?call={encodeURIComponent(r.callId)}" class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 text-[13.5px]">
+                <span class="min-w-0 flex-1 truncate font-bold sm:w-[88px] sm:flex-none" style="color: {colorOf(r.agent)}">{r.agent}</span>
+                <span class="mono order-last min-w-0 basis-full truncate text-[12.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1 sm:text-[13.5px]" title={r.tool}>{r.tool}</span>
+                {#if expired(r.decision?.by)}
+                  <span class="tag tag-bad">{t("expired")}</span>
+                {:else}
+                  <span class="tag" class:tag-ok={r.decision?.approved} class:tag-bad={!r.decision?.approved}>{r.decision?.approved ? t("approved") : t("declined")}</span>
+                {/if}
+                <span class="flex-none whitespace-nowrap text-right text-[13px] tabular-nums text-mute">{when(r.decision?.at)}</span>
+                {#if r.decision?.note}<span class="order-last basis-full text-[12.5px] italic text-mute sm:pl-[102px]">“{r.decision.note}”</span>{/if}
+              </a>
+            {/each}
+          </div>
+          {#if recent.length > SHOWN}<button type="button" class="tap text-[12.5px] text-mute hover:text-fg" onclick={() => (allRecent = !allRecent)}>{allRecent ? t("show fewer") : t("show all {n}", { n: recent.length })}</button>{/if}
+        </div>
+      {/if}
+    </div>
+
+    <aside class="min-w-0 space-y-4">
       <div class="panel lift rise p-4">
         <h2 class="label mb-2.5">{t("This week")}</h2>
         <div class="flex gap-5">

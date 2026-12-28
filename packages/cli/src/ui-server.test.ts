@@ -225,6 +225,20 @@ describe("who gets in", () => {
 });
 
 describe("approvals", () => {
+  it("the decided list is in decision order, newest decision first, decided ones only", async () => {
+    // A tool of its own, so the declines never touch the suggestion test's count for fs.write_file.
+    const first = pending("fs.list_directory", { path: "order-a" });
+    const second = pending("fs.list_directory", { path: "order-b" });
+    expect((await post(`/api/inbox/${second}/deny`, {})).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 5));
+    expect((await post(`/api/inbox/${first}/deny`, {})).status).toBe(200);
+    const inbox = (await (await get("/api/inbox")).json()) as { recent: { id: string; decision?: unknown }[] };
+    const ids = inbox.recent.map((r) => r.id);
+    // `first` was made first but decided last, so it comes first.
+    expect(ids.indexOf(first)).toBeLessThan(ids.indexOf(second));
+    expect(inbox.recent.every((r) => r.decision)).toBe(true);
+  });
+
   it("approve for 24h makes a grant and answers what it already covers; a bad duration changes nothing", async () => {
     const a = pending("fs.write_file", { path: "notes.md", content: "new\n" });
     const same = pending("fs.write_file", { path: "notes.md", content: "newer\n" });
