@@ -74,7 +74,6 @@
   });
   let starting = $state(false);
   let error = $state<string | null>(null);
-  let showAllRuns = $state(false);
   // The agent's notebook, shown only for a Garufile that gave it one. Reloaded with the rest after each run.
   let memory = $state<MemoryNote[] | null>(null);
   // The last notes you wrote on its asks: what you told it, beside what it remembers.
@@ -158,17 +157,22 @@
   let tryArgs = $state("");
   let trying = $state(false);
   let tryError = $state("");
-  let tried = $state<{ action: "allow" | "ask" | "block"; ruleIndex: number; matched: string; reason: string } | null>(null);
+  // A verdict belongs to the exact inputs it was asked about: edit the tool or the arguments and it steps aside
+  // until Try runs again; an answer that arrives for an older input is dropped.
+  const tryKey = $derived(`${tryTool.trim()}\n${tryArgs.trim()}`);
+  let tried = $state<{ key: string; result: { action: "allow" | "ask" | "block"; ruleIndex: number; matched: string; reason: string } } | null>(null);
+  const triedNow = $derived(tried && tried.key === tryKey ? tried.result : null);
   async function tryCall() {
     if (!tryTool.trim()) return;
+    const key = tryKey;
     let args: Record<string, unknown> = {};
     if (tryArgs.trim()) {
       try { const v: unknown = JSON.parse(tryArgs); if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("not an object"); args = v as Record<string, unknown>; }
       catch { tryError = t("The arguments must be a JSON object, like the example in the box."); tried = null; return; }
     }
     trying = true; tryError = "";
-    try { tried = await api.tryPolicy(name, tryTool.trim(), args); }
-    catch (e) { tryError = errorText(e); tried = null; }
+    try { const result = await api.tryPolicy(name, tryTool.trim(), args); if (key === tryKey) tried = { key, result }; }
+    catch (e) { if (key === tryKey) { tryError = errorText(e); tried = null; } }
     finally { trying = false; }
   }
   let rules = $state<{ tool: string; action: "allow" | "ask" | "block"; reason: string; when?: Record<string, Record<string, unknown>>; index: number | null }[]>([]);
@@ -199,14 +203,19 @@
     rules.forEach((r, at) => { if (r.index === null) edits.push({ op: "add", index: at, rule: { tool: r.tool.trim(), action: r.action, ...(r.reason.trim() ? { reason: r.reason.trim() } : {}) } }); });
     return edits;
   }
-  // "Try on past runs": the list as edited, over the last 30 days of runs, before anything is saved.
-  let rulesTry = $state<import("../lib/types").PolicyReplay | null>(null);
+  // "Try on past runs": the list as edited, over the last 30 days of runs, before anything is saved. The preview
+  // belongs to the draft it was made for: one more edit and it steps aside until it is run again; an answer that
+  // arrives for an older draft is dropped.
+  const draftKey = $derived(JSON.stringify([rules.map((r) => [r.index, r.tool.trim(), r.action, r.reason.trim()]), removed]));
+  let rulesTry = $state<{ key: string; result: import("../lib/types").PolicyReplay } | null>(null);
+  const rulesTryNow = $derived(rulesTry && rulesTry.key === draftKey ? rulesTry.result : null);
   let tryingRules = $state(false);
   async function tryRules() {
     if (tryingRules || !a) return;
+    const key = draftKey;
     tryingRules = true; rulesError = null;
-    try { rulesTry = await api.replayPolicy(a.name, buildEdits()); }
-    catch (e) { rulesError = errorText(e); rulesTry = null; }
+    try { const result = await api.replayPolicy(a.name, buildEdits()); if (key === draftKey) rulesTry = { key, result }; }
+    catch (e) { if (key === draftKey) { rulesError = errorText(e); rulesTry = null; } }
     finally { tryingRules = false; }
   }
   async function saveRules() {
@@ -273,7 +282,7 @@
       void refreshCore().catch(() => {});
     } catch (e) { saveError = errorText(e); } finally { saving = false; }
   }
-  $effect(() => { live.tick; name; loadRuns(api.runs(name, showAllRuns ? {} : { limit: RECENT + 1 }), (r) => (runs = r), (m) => (loadError = m)); });
+  $effect(() => { live.tick; name; loadRuns(api.runs(name, { limit: RECENT + 1 }), (r) => (runs = r), (m) => (loadError = m)); });
   $effect(() => {
     live.tick; name;
     loadChat(api.chat(name), async (m) => {
@@ -354,7 +363,7 @@
         {#if a.description}<p class="mt-1.5 max-w-[640px] text-[15px] leading-relaxed text-mute">{a.description}</p>{/if}
         <p class="mt-1.5 text-[13px] text-mute">{a.status === "needs-setup" ? (isApp ? t("Needs setup on your computer") : statusLine(a)) : statusLine(a)}</p>
         {#each a.signInExpiring ?? [] as s (s.server)}
-          <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] [overflow-wrap:anywhere]" style="color: var(--color-ask)"><span>{isApp ? t("Its {server} sign-in is {days} days old; Google ends it at 7. Sign in again on your computer.", { server: s.server, days: s.days }) : t("Its {server} sign-in is {days} days old; Google ends it at 7.", { server: s.server, days: s.days })}</span>{#if !isApp}<button type="button" class="btn py-0.5 text-[12.5px]" disabled={signingIn === s.server} onclick={() => signIn(s.server)}>{signingIn === s.server ? t("Waiting for the other tab…") : t("Sign in again")}</button>{/if}</p>
+          <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] [overflow-wrap:anywhere]" style="color: var(--color-ask)"><span>{s.ended ? t("Its {server} sign-in ended {when}; Google ends one at 7 days.", { server: s.server, when: humanTime(s.endsAt) }) : s.endsAt ? t("Its {server} sign-in ends {when}; Google ends one at 7 days.", { server: s.server, when: until(s.endsAt) }) : t("Its {server} sign-in is {days} days old; Google ends it at 7.", { server: s.server, days: s.days })}{#if isApp} {t("Sign in again on your computer.")}{/if}</span>{#if !isApp}<button type="button" class="btn py-0.5 text-[12.5px]" disabled={signingIn === s.server} aria-label={signingIn === s.server ? undefined : t("Sign in again to {server}", { server: s.server })} onclick={() => signIn(s.server)}>{signingIn === s.server ? t("Waiting for the other tab…") : t("Sign in again")}</button>{/if}</p>
         {/each}
         {#if signInError}<p class="mt-1 text-[13px]" style="color: var(--color-bad)">{signInError}</p>{/if}
       </div>
@@ -505,22 +514,25 @@
             <!-- A new rule goes above a closing catch-all ("*"), where it can still win; otherwise at the end. -->
             <button class="btn mt-2 py-1 text-[13px]" onclick={() => { const at = rules.length && rules[rules.length - 1]!.tool.trim() === "*" ? rules.length - 1 : rules.length; rules = [...rules.slice(0, at), { tool: "", action: "ask", reason: "", index: null }, ...rules.slice(at)]; }}>{t("Add a rule")}</button>
             {#if rulesError}<p class="mt-2 text-[12.5px]" style="color: var(--color-bad)">{rulesError}</p>{/if}
-            {#if rulesTry}
+            {#if rulesTryNow}
+              {@const rt = rulesTryNow}
               <div class="mt-3 rounded-lg border hairline p-3 text-[13px]">
-                {#if !rulesTry.calls}
-                  <p class="text-fg-2">{t("No calls in {runs} runs, so there is nothing to compare.", { runs: rulesTry.runs })}</p>
-                {:else if !rulesTry.changed}
-                  <p class="text-fg-2">{t("Across {runs} runs and {calls} calls, these rules would do the same with every one.", { runs: rulesTry.runs, calls: rulesTry.calls })}</p>
+                {#if !rt.calls}
+                  <p class="text-fg-2">{t("No calls in {runs} runs, so there is nothing to compare.", { runs: rt.runs })}</p>
+                {:else if !rt.changed}
+                  <p class="text-fg-2">{t("Across {runs} runs and {calls} calls, these rules would do the same with every one.", { runs: rt.runs, calls: rt.calls })}</p>
                 {:else}
-                  <p class="mb-1.5 text-fg-2">{rulesTry.changed === 1 ? t("Across {runs} runs and {calls} calls, 1 would go another way with these rules:", { runs: rulesTry.runs, calls: rulesTry.calls }) : t("Across {runs} runs and {calls} calls, {k} would go another way with these rules:", { runs: rulesTry.runs, calls: rulesTry.calls, k: rulesTry.changed })}</p>
+                  <p class="mb-1.5 text-fg-2">{rt.changed === 1 ? t("Across {runs} runs and {calls} calls, 1 would go another way with these rules:", { runs: rt.runs, calls: rt.calls }) : t("Across {runs} runs and {calls} calls, {k} would go another way with these rules:", { runs: rt.runs, calls: rt.calls, k: rt.changed })}</p>
                   <ul class="list-disc space-y-1 pl-5 text-fg-2">
-                    {#each rulesTry.examples as x, i (`${x.runId}-${i}`)}
+                    {#each rt.examples as x, i (`${x.runId}-${i}`)}
                       <li><span class="mono text-[12.5px]">{x.tool}</span>: {actionWord(x.was)}, {wouldWord(x.now.action)} <span class="text-mute">({x.now.ruleIndex >= 0 ? t("rule {n} ({tool})", { n: x.now.ruleIndex + 1, tool: x.now.matched }) : t("no rule matches")})</span> · <a class="text-mute hover:text-fg" href={href("run", a.name, x.runId)}>{humanTime(x.startedAt)}</a></li>
                     {/each}
                   </ul>
-                  {#if rulesTry.changed > rulesTry.examples.length}<p class="mt-1 text-[12px] text-mute">{t("and {n} more", { n: rulesTry.changed - rulesTry.examples.length })}</p>{/if}
+                  {#if rt.changed > rt.examples.length}<p class="mt-1 text-[12px] text-mute">{t("and {n} more", { n: rt.changed - rt.examples.length })}</p>{/if}
                 {/if}
               </div>
+            {:else if rulesTry && !rulesError}
+              <p class="mt-3 text-[12.5px] text-mute">{t("The rules changed since the last try; press Try on past runs again.")}</p>
             {/if}
             <div class="mt-3 flex flex-wrap gap-2">
               <button class="btn btn-primary" disabled={savingRules || rules.some((r) => !r.tool.trim())} onclick={saveRules}>{t("Save to the Garufile")}</button>
@@ -540,8 +552,10 @@
               <button class="btn py-1 text-[13px]" disabled={trying || !tryTool.trim()} onclick={tryCall}>{t("Try")}</button>
             </div>
             {#if tryError}<p class="mt-2 text-[12.5px]" style="color: var(--color-bad)">{tryError}</p>{/if}
-            {#if tried}
-              <p class="mt-3 flex flex-wrap items-center gap-2 text-[13px]"><Decision action={tried.action} /><span>{tried.ruleIndex < 0 ? t("No rule matches it, so it asks you.") : tried.reason.startsWith("rule #") ? t("Rule {n} ({tool}) decides; it gives no reason.", { n: tried.ruleIndex + 1, tool: tried.matched }) : t("Rule {n} ({tool}) decides: {reason}", { n: tried.ruleIndex + 1, tool: tried.matched, reason: tried.reason })}</span></p>
+            {#if triedNow}
+              <p class="mt-3 flex flex-wrap items-center gap-2 text-[13px]"><Decision action={triedNow.action} /><span>{triedNow.ruleIndex < 0 ? t("No rule matches it, so it asks you.") : triedNow.reason.startsWith("rule #") ? t("Rule {n} ({tool}) decides; it gives no reason.", { n: triedNow.ruleIndex + 1, tool: triedNow.matched }) : t("Rule {n} ({tool}) decides: {reason}", { n: triedNow.ruleIndex + 1, tool: triedNow.matched, reason: triedNow.reason })}</span></p>
+            {:else if tried && !tryError}
+              <p class="mt-3 text-[12.5px] text-mute">{t("The call changed since the last try; press Try again.")}</p>
             {/if}
           </div>
         {/if}
@@ -592,7 +606,9 @@
       </div>
     {/if}
 
-    <!-- Conversation -->
+    <!-- Conversation, the live run, the review cards and the composer share one block: the composer is sticky
+         within it, so it never floats over the header or an editor scrolled into its band above. -->
+    <div class="space-y-6">
     {#if messages === null}
       {#if loadError}<LoadError message={loadError} />{:else}<Skeleton rows={2} h={56} />{/if}
     {:else if messages.length === 0 && !currentRunId}
@@ -628,7 +644,7 @@
         {:else}
           <div class="font-medium text-fg">{t("{name} can't run yet", { name: a.name })}</div>
           {#if a.needs.length}<div>{#each parts("Add {keys} to {file}, then {command}.", { keys: a.needs.join(", "), file: ".env", command: "npm run garu -- service restart" }) as p}{#if p.name === "keys"}<span class="mono text-fg">{p.text}</span>{:else if p.name}<span class="mono">{p.text}</span>{:else}{p.text}{/if}{/each}</div>{/if}
-          {#each a.signIn as srv}<div class="flex flex-wrap items-center gap-2">{#each parts("Sign in to {server} once.", { server: srv }) as p}{#if p.name}<span class="mono text-fg">{p.text}</span>{:else}{p.text}{/if}{/each}<button type="button" class="btn py-0.5 text-[12.5px]" disabled={signingIn === srv} onclick={() => signIn(srv)}>{signingIn === srv ? t("Waiting for the other tab…") : t("Sign in")}</button></div>{/each}
+          {#each a.signIn as srv}<div class="flex flex-wrap items-center gap-2">{#each parts("Sign in to {server} once.", { server: srv }) as p}{#if p.name}<span class="mono text-fg">{p.text}</span>{:else}{p.text}{/if}{/each}<button type="button" class="btn py-0.5 text-[12.5px]" disabled={signingIn === srv} aria-label={signingIn === srv ? undefined : t("Sign in to {server}", { server: srv })} onclick={() => signIn(srv)}>{signingIn === srv ? t("Waiting for the other tab…") : t("Sign in")}</button></div>{/each}
           {#if signInError}<div style="color: var(--color-bad)">{signInError}</div>{/if}
         {/if}
       </div>
@@ -648,13 +664,14 @@
         </div>
       </div>
     {/if}
+    </div>
     <div bind:this={bottom}></div>
 
     <!-- History -->
     <div>
       <div class="mb-2 flex items-center justify-between">
         <h2 class="text-[11px] uppercase tracking-wider text-mute">{t("Runs")}</h2>
-        {#if a.runs > RECENT}<button class="tap text-[11.5px] text-mute hover:text-fg" onclick={() => (showAllRuns = !showAllRuns)}>{showAllRuns ? t("show fewer") : t("show all {n}", { n: a.runs })}</button>{/if}
+        {#if a.runs > RECENT}<a href="{href('runs')}?agent={encodeURIComponent(a.name)}" class="tap text-[11.5px] text-mute hover:text-fg">{t("show all {n}", { n: a.runs })} ›</a>{/if}
       </div>
       {#if runs === null}
         {#if loadError}<LoadError message={loadError} />{:else}<Skeleton rows={3} h={48} />{/if}
@@ -662,7 +679,7 @@
         <div class="text-[13px] text-mute">{t("No runs yet.")}</div>
       {:else}
         <div class="panel divide-y divide-line">
-          {#each runs.filter((r) => r.runId !== currentRunId).slice(0, showAllRuns ? undefined : RECENT) as r (r.runId)}
+          {#each runs.filter((r) => r.runId !== currentRunId).slice(0, RECENT) as r (r.runId)}
             <a href={href("run", r.agent, r.runId)} class="card-hover flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 first:rounded-t-xl last:rounded-b-xl">
               <Status status={runStatus(r)} />
               <span class="text-[12.5px] text-fg-2">{humanTime(r.startedAt)}</span>
