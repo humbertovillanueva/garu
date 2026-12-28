@@ -1,6 +1,18 @@
 import { isApp } from "./server.svelte";
 import { t, dateLocale } from "./i18n.svelte";
 import { ticker } from "./clock.svelte";
+import { checkCron, cronRange } from "./cron";
+
+/** What is wrong with a cron expression, as a sentence for the form, or "" when it is fine. */
+export function cronProblem(cron: string): string {
+  const c = checkCron(cron);
+  if (c.ok) return "";
+  if (c.field === "count") return t("A schedule has five parts: minute, hour, day, month, weekday.");
+  const field = ({ minute: t("minute"), hour: t("hour"), day: t("day"), month: t("month"), weekday: t("weekday") } as Record<string, string>)[c.field]!;
+  if (c.reason === "range") return t("{value} is outside the {field} field's range ({range}).", { value: c.value, field, range: cronRange(c.field) });
+  if (c.reason === "step") return t("The step after the slash in {value} must be a number from 1 up.", { value: c.value });
+  return t("{value} is not something the {field} field understands.", { value: c.value, field });
+}
 export function usd(n: number | null | undefined, priced = true): string {
   if (!priced) return t("unpriced");
   if (n === null || n === undefined) return "—";
@@ -137,6 +149,8 @@ export function statusLine(a: { status: string; inFlight: { turn: number } | nul
 /** A cron expression in words for the common shapes; the raw expression otherwise. */
 export function cronLabel(cron: string | null): string {
   if (!cron) return t("when told");
+  // Nonsense stays nonsense: "99 99 * * *" is shown as written, never as "Daily 4:39 AM" from a rolled-over clock.
+  if (!checkCron(cron).ok) return cron;
   const p = cron.trim().split(/\s+/);
   if (p.length !== 5) return cron;
   const [min, hour, dom, mon, dow] = p as [string, string, string, string, string];

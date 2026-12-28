@@ -7,6 +7,7 @@
   import Creature from "../lib/components/Creature.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
   import type { CatalogAgent, InstallPreview, NewAgentOptions } from "../lib/types";
+  import { cronLabel, cronProblem } from "../lib/format";
   import { t } from "../lib/i18n.svelte";
 
   let opts = $state<NewAgentOptions | null>(null);
@@ -32,6 +33,10 @@
   let runsPerDay = $state("");
   let memory = $state(false);
   let saving = $state(false);
+  // Make it only with limits the server would take: a cap at zero or above, a whole number of runs, a schedule that parses.
+  const capOk = $derived(cap.trim() === "" || (/^\d*\.?\d+$/.test(cap.trim()) && Number(cap) >= 0));
+  const runsOk = $derived(runsPerDay.trim() === "" || /^\d+$/.test(runsPerDay.trim()));
+  const limitsOk = $derived(capOk && runsOk && (schedule !== "cron" || !cronProblem(cron.trim())));
   let error = $state("");
 
   // Or an agent someone shares: Garu's own catalog, or the address of a Garufile. The look before it lands is the
@@ -204,7 +209,7 @@
               {#each opts.schedules as s (s.key)}<option value={s.key}>{s.label}</option>{/each}
               <option value="cron">{t("a cron expression I'll type")}</option>
             </select>
-            {#if schedule === "cron"}<input class="field mono mt-2 w-full" bind:value={cron} aria-label={t("Cron (minute hour day month weekday)")} spellcheck="false" />{/if}
+            {#if schedule === "cron"}<input class="field mono mt-2 w-full" bind:value={cron} aria-label={t("Cron (minute hour day month weekday)")} spellcheck="false" aria-invalid={Boolean(cronProblem(cron.trim()))} />{#if cronProblem(cron.trim())}<span class="mt-1 block text-[12px]" style="color: var(--color-bad)">{cronProblem(cron.trim())}</span>{:else}<span class="mt-1 block text-[12px] text-mute">{cronLabel(cron.trim())}</span>{/if}{/if}
           </label>
           <label class="block">
             <span class="label">{t("Which model?")}</span>
@@ -226,18 +231,18 @@
         <span class="label">{t("Limits")}</span>
         <div class="grid gap-4 sm:grid-cols-2">
           {#if !free}
-            <label class="block text-[13.5px]">{t("Cap per run, in dollars")}<input class="field mono mt-1 w-full" bind:value={cap} inputmode="decimal" /></label>
+            <label class="block text-[13.5px]">{t("Cap per run, in dollars")}<input class="field mono mt-1 w-full" bind:value={cap} inputmode="decimal" aria-invalid={!capOk} />{#if !capOk}<span class="mt-1 block text-[12px]" style="color: var(--color-bad)">{t("A dollar amount at zero or above, or empty for no cap.")}</span>{/if}</label>
           {:else}
             <p class="text-[13px] text-mute">{t("A local model costs nothing, so there is no cap per run.")}</p>
           {/if}
-          <label class="block text-[13.5px]">{t("Runs a day at most (empty = no cap)")}<input class="field mono mt-1 w-full" bind:value={runsPerDay} inputmode="numeric" /></label>
+          <label class="block text-[13.5px]">{t("Runs a day at most (empty = no cap)")}<input class="field mono mt-1 w-full" bind:value={runsPerDay} inputmode="numeric" aria-invalid={!runsOk} />{#if !runsOk}<span class="mt-1 block text-[12px]" style="color: var(--color-bad)">{t("A whole number, or empty for no cap.")}</span>{/if}</label>
         </div>
         <label class="flex items-start gap-2 text-[13.5px]"><input type="checkbox" class="mt-1" bind:checked={memory} /><span>{t("Keep a notebook between runs (a few short notes it writes; you read and edit them on its page).")}</span></label>
       </div>
 
       {#if error}<p class="text-[13px]" style="color: var(--color-bad)">{error}</p>{/if}
       <div class="flex flex-wrap items-center gap-2">
-        <button type="submit" class="btn btn-primary" disabled={saving || !task.trim() || !nameOk || taken}>{saving ? t("Writing…") : t("Make it")}</button>
+        <button type="submit" class="btn btn-primary" disabled={saving || !task.trim() || !nameOk || taken || !limitsOk}>{saving ? t("Writing…") : t("Make it")}</button>
         <a class="btn" href={href("agents")}>{t("Cancel")}</a>
         <span class="text-[12px] text-mute">{t("It writes agents/{name}/Garufile.yaml; edit it any time.", { name: name || "<name>" })}</span>
       </div>

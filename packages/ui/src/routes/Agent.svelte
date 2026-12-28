@@ -3,7 +3,7 @@
   import { announce, scrollBehavior } from "../lib/a11y.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
   import { href } from "../lib/router.svelte";
-  import { usd, humanTime, statusLine, runStatus, until, duration, cronLabel, triggerLabel, plainTimes, dayLabel, actionWord, wouldWord } from "../lib/format";
+  import { usd, humanTime, statusLine, runStatus, until, duration, cronLabel, cronProblem, triggerLabel, plainTimes, dayLabel, actionWord, wouldWord } from "../lib/format";
   import Mark from "../lib/components/Mark.svelte";
   import { KIND_COLOR } from "../lib/colors";
   import Status from "../lib/components/Status.svelte";
@@ -123,6 +123,10 @@
   let editing = $state(false);
   let form = $state({ cron: "", runs: "", cap: "", memory: false });
   let saving = $state(false);
+  // The form saves only what the server would take: a schedule that parses, a whole number of runs, a cap at zero or above.
+  const wholeNumber = (s: string) => s.trim() === "" || /^\d+$/.test(s.trim());
+  const money = (s: string) => s.trim() === "" || (/^\d*\.?\d+$/.test(s.trim()) && Number(s) >= 0);
+  const formOk = $derived((!form.cron.trim() || !cronProblem(form.cron.trim())) && wholeNumber(form.runs) && money(form.cap));
   let saveError = $state<string | null>(null);
   function startEdit() {
     form = { cron: a?.cron ?? "", runs: a?.budget?.maxRunsPerDay ? String(a.budget.maxRunsPerDay) : "", cap: a?.budget?.maxCostUsd ? String(a.budget.maxCostUsd) : "", memory: Boolean(a?.memory) };
@@ -399,14 +403,14 @@
           <div class="panel rise p-4">
             <h3 class="label mb-3">{t("Change {name}", { name: a.name })}</h3>
             <div class="grid gap-3 sm:grid-cols-2">
-              <label class="block text-[13px]"><span class="text-mute">{t("Schedule (cron; empty = only when asked)")}</span><input class="field mt-1 w-full" bind:value={form.cron} placeholder="0 8 * * 1-5" />{#if form.cron.trim()}<span class="mt-1 block text-[12px] text-mute">{cronLabel(form.cron.trim())}</span>{/if}</label>
-              <label class="block text-[13px]"><span class="text-mute">{t("Runs a day at most (empty = no cap)")}</span><input class="field mt-1 w-full" inputmode="numeric" bind:value={form.runs} /></label>
-              <label class="block text-[13px]"><span class="text-mute">{t("Cap per run, in dollars (empty = no cap)")}</span><input class="field mt-1 w-full" inputmode="decimal" bind:value={form.cap} /></label>
+              <label class="block text-[13px]"><span class="text-mute">{t("Schedule (cron; empty = only when asked)")}</span><input class="field mt-1 w-full" bind:value={form.cron} placeholder="0 8 * * 1-5" aria-invalid={Boolean(form.cron.trim() && cronProblem(form.cron.trim()))} />{#if form.cron.trim() && cronProblem(form.cron.trim())}<span class="mt-1 block text-[12px]" style="color: var(--color-bad)">{cronProblem(form.cron.trim())}</span>{:else if form.cron.trim()}<span class="mt-1 block text-[12px] text-mute">{cronLabel(form.cron.trim())}</span>{/if}</label>
+              <label class="block text-[13px]"><span class="text-mute">{t("Runs a day at most (empty = no cap)")}</span><input class="field mt-1 w-full" inputmode="numeric" bind:value={form.runs} aria-invalid={!wholeNumber(form.runs)} />{#if !wholeNumber(form.runs)}<span class="mt-1 block text-[12px]" style="color: var(--color-bad)">{t("A whole number, or empty for no cap.")}</span>{/if}</label>
+              <label class="block text-[13px]"><span class="text-mute">{t("Cap per run, in dollars (empty = no cap)")}</span><input class="field mt-1 w-full" inputmode="decimal" bind:value={form.cap} aria-invalid={!money(form.cap)} />{#if !money(form.cap)}<span class="mt-1 block text-[12px]" style="color: var(--color-bad)">{t("A dollar amount at zero or above, or empty for no cap.")}</span>{/if}</label>
               <label class="flex items-center gap-3 text-[13px] sm:mt-6"><input type="checkbox" class="toggle" bind:checked={form.memory} /><span>{t("Keeps a notebook between runs")}</span></label>
             </div>
             {#if saveError}<p class="mt-2 text-[12.5px]" style="color: var(--color-bad)">{saveError}</p>{/if}
             <div class="mt-3 flex gap-2">
-              <button class="btn btn-primary" disabled={saving} onclick={save}>{t("Save to the Garufile")}</button>
+              <button class="btn btn-primary" disabled={saving || !formOk} onclick={save}>{t("Save to the Garufile")}</button>
               <button class="btn" disabled={saving} onclick={() => (editing = false)}>{t("Cancel")}</button>
             </div>
             <p class="mt-2 text-[12px] text-mute">{t("The file keeps your comments. A new schedule starts right away; a notebook needs its garu.remember and garu.forget rules in the policy to be used.")}</p>
@@ -479,12 +483,12 @@
                   {#if routineWhen === "once"}
                     <label class="block text-[13px]"><span class="text-mute">{t("At")}</span><input class="field mt-1 w-full" type="datetime-local" bind:value={routineAt} /></label>
                   {:else if routineWhen === "cron"}
-                    <label class="block text-[13px]"><span class="text-mute">{t("Cron (minute hour day month weekday)")}</span><input class="field mono mt-1 w-full" bind:value={routineCron} spellcheck="false" />{#if routineCron.trim()}<span class="mt-1 block text-[12px] text-mute">{cronLabel(routineCron.trim())}</span>{/if}</label>
+                    <label class="block text-[13px]"><span class="text-mute">{t("Cron (minute hour day month weekday)")}</span><input class="field mono mt-1 w-full" bind:value={routineCron} spellcheck="false" aria-invalid={Boolean(cronProblem(routineCron.trim()))} />{#if cronProblem(routineCron.trim())}<span class="mt-1 block text-[12px]" style="color: var(--color-bad)">{cronProblem(routineCron.trim())}</span>{:else if routineCron.trim()}<span class="mt-1 block text-[12px] text-mute">{cronLabel(routineCron.trim())}</span>{/if}</label>
                   {/if}
                 </div>
                 {#if routineError}<p class="text-[12.5px]" style="color: var(--color-bad)">{routineError}</p>{/if}
                 <div class="flex gap-2">
-                  <button type="submit" class="btn btn-primary" disabled={routineBusy || !routineMessage.trim() || (routineWhen === "once" && !routineAt)}>{routineBusy ? t("Making…") : t("Make the routine")}</button>
+                  <button type="submit" class="btn btn-primary" disabled={routineBusy || !routineMessage.trim() || (routineWhen === "once" && !routineAt) || (routineWhen === "cron" && Boolean(cronProblem(routineCron.trim())))}>{routineBusy ? t("Making…") : t("Make the routine")}</button>
                   <button type="button" class="btn" disabled={routineBusy} onclick={() => (routineOpen = false)}>{t("Cancel")}</button>
                 </div>
                 <p class="text-[12px] text-mute">{t("It runs through {name}'s rules like any run, with the same caps; a one-off goes away once it ran.", { name: a.name })}</p>

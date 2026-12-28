@@ -803,6 +803,18 @@ export const es: Record<string, string> = {
   "Tell…": "Dile a…",
   "Sending…": "Enviando…",
   "Send to {name}": "Enviar a {name}",
+  // ---- schedules and caps checked in the form
+  "A schedule has five parts: minute, hour, day, month, weekday.": "Un horario tiene cinco partes: minuto, hora, día, mes, día de la semana.",
+  "minute": "minuto",
+  "hour": "hora",
+  "day": "día",
+  "month": "mes",
+  "weekday": "día de la semana",
+  "{value} is outside the {field} field's range ({range}).": "{value} está fuera del rango del campo {field} ({range}).",
+  "The step after the slash in {value} must be a number from 1 up.": "El paso después de la barra en {value} debe ser un número desde 1.",
+  "{value} is not something the {field} field understands.": "{value} no es algo que el campo {field} entienda.",
+  "A whole number, or empty for no cap.": "Un número entero, o vacío para no poner tope.",
+  "A dollar amount at zero or above, or empty for no cap.": "Un monto en dólares de cero o más, o vacío para no poner tope.",
   // ---- a run's status and its qualifier; memory calls by their fate; connections by their end
   "1 call blocked": "1 llamada bloqueada",
   "{n} calls blocked": "{n} llamadas bloqueadas",

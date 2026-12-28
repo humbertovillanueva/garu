@@ -941,7 +941,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
           edits[k] = n;
         };
         try {
-          if ("cron" in body) edits.cron = body["cron"] === null || body["cron"] === "" ? null : String(body["cron"]).trim();
+          if ("cron" in body) { edits.cron = body["cron"] === null || body["cron"] === "" ? null : String(body["cron"]).trim(); if (edits.cron) assertValidCron(edits.cron); }
           num("maxRunsPerDay"); num("maxCostUsd");
           if ("description" in body) { if (typeof body["description"] !== "string") throw new Error(t("the description must be text")); edits.description = body["description"].trim(); }
           if ("prompt" in body) { if (typeof body["prompt"] !== "string" || !body["prompt"].trim()) throw new Error(t("the prompt can't be empty")); edits.prompt = body["prompt"]; }

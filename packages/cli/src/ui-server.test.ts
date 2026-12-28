@@ -224,6 +224,14 @@ describe("who gets in", () => {
   });
 });
 
+describe("schedules and caps", () => {
+  it("refuses a schedule that does not parse, a negative cap and a fractional run limit", async () => {
+    for (const cron of ["99 99 * * *", "0 24 * * *", "every tuesday"]) expect((await post("/api/agents/pip/settings", { cron })).status, cron).toBe(400);
+    expect((await post("/api/agents/pip/settings", { maxCostUsd: -1 })).status).toBe(400);
+    expect((await post("/api/agents/pip/settings", { maxRunsPerDay: 1.5 })).status).toBe(400);
+  });
+});
+
 describe("approvals", () => {
   it("the decided list is in decision order, newest decision first, decided ones only", async () => {
     // A tool of its own, so the declines never touch the suggestion test's count for fs.write_file.
