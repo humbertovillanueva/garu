@@ -273,18 +273,18 @@
             {#each groups as g (g[0]!.agent + g[0]!.runId)}
               {@const r = g[0]!}
               {@const tag = g.length > 1 ? null : rowTag(r)}
-              <a href={href("run", r.agent, r.runId)} class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap">
+              <a href={g.length > 1 ? `${href("runs")}?day=${localDay(new Date(ticker.now))}&agent=${encodeURIComponent(r.agent)}` : href("run", r.agent, r.runId)} class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap">
                 <span class="min-w-0 flex-1 truncate font-bold sm:w-[88px] sm:flex-none" style="color: {colorOf(r.agent)}">{r.agent}{#if g.length > 1}<span class="ml-1.5 text-[12px] font-semibold text-mute" title={t("{n} runs, the same result each time", { n: g.length })}>×{g.length}</span>{/if}</span>
                 <span class="order-last min-w-0 basis-full text-[14px] leading-snug text-fg-2 line-clamp-2 sm:order-none sm:basis-0 sm:flex-1" title={r.summary ? oneLine(r.summary) : ""}>{rowText(r)}</span>
                 {#if tag}<span class="tag {tag.cls}">{tag.text}</span>{/if}
-                <span class="flex-none whitespace-nowrap text-right text-[13px] tabular-nums text-mute" class:sm:w-[72px]={g.length === 1}>{#if g.length > 1}{clock(g.at(-1)!.startedAt)} – {clock(r.endedAt ?? r.startedAt)}{:else}{humanTime(r.endedAt ?? r.startedAt)}{/if}</span>
+                <span class="flex-none whitespace-nowrap text-right text-[13px] tabular-nums text-mute" class:sm:w-[72px]={g.length === 1}>{#if g.length > 1}{clock(g.at(-1)!.startedAt)} – {clock(r.startedAt)}{:else}{humanTime(r.startedAt)}{/if}</span>
               </a>
             {/each}
             {#if !workingUnlisted.length && !runsOf.length}
               <div class="px-4 py-4 text-[14px] text-mute">{live.up ? t("Nothing has run yet today.") : t("Nothing has run today, and nothing will: schedules are off.")}</div>
             {/if}
             {#if yesterday?.runs}
-              <a href={href("runs")} class="row flex items-center gap-3.5 px-4 py-3 text-[13.5px] text-mute">
+              <a href="{href('runs')}?day={yesterday.day}" class="row flex items-center gap-3.5 px-4 py-3 text-[13.5px] text-mute">
                 <span class="min-w-0 flex-1 truncate">{t("Yesterday · {n} runs · {cost}", { n: yesterday.runs, cost: usd(yesterday.costUsd, week?.priced ?? true) })}</span>
                 <span>{t("see all")} ›</span>
               </a>

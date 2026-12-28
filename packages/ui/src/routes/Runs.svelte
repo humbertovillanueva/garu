@@ -28,8 +28,18 @@
   let q = $state(route.query["q"] ?? "");
   let typed = $state(route.query["q"] ?? "");
   let debounce: ReturnType<typeof setTimeout> | undefined;
-  function onSearch(v: string) { typed = v; clearTimeout(debounce); debounce = setTimeout(() => { q = v.trim(); shown = PAGE; }, 250); }
+  function onSearch(v: string) { typed = v; clearTimeout(debounce); debounce = setTimeout(() => { q = v.trim(); shown = PAGE; syncAddress(); }, 250); }
   $effect(() => { const v = route.query["q"] ?? ""; if (v && v !== untrack(() => q)) { typed = v; q = v; shown = PAGE; } });
+  /** The address says what the page shows (word, day, agent), so a reload or a shared link lands on the same list. No history entry per keystroke. */
+  function syncAddress() {
+    const p = new URLSearchParams();
+    if (q) p.set("q", q);
+    if (dayFilter) p.set("day", dayFilter);
+    if (agentFilter) p.set("agent", agentFilter);
+    const s = p.toString();
+    history.replaceState(null, "", `#/runs${s ? `?${s}` : ""}`);
+    route.query = Object.fromEntries(p);
+  }
   // "/" puts the cursor in the search, as on GitHub, unless something else is being typed into.
   let search = $state<HTMLInputElement | null>(null);
   function onKey(e: KeyboardEvent) {
@@ -40,8 +50,9 @@
     search?.focus();
     search?.select();
   }
-  // One agent, or all of them: pills under the title; the server filters.
-  let agentFilter = $state("");
+  // One agent, or all of them: pills under the title; the server filters. The address can name one (#/runs?agent=tick).
+  let agentFilter = $state(/^[A-Za-z0-9._-]+$/.test(route.query["agent"] ?? "") ? route.query["agent"]! : "");
+  $effect(() => { const v = route.query["agent"] ?? ""; if (/^[A-Za-z0-9._-]+$/.test(v) && v !== untrack(() => agentFilter)) { agentFilter = v; shown = PAGE; } });
   $effect(() => { live.tick; q; agentFilter; const n = untrack(() => shown); load(api.runs(agentFilter || undefined, { limit: n, ...(q ? { q } : {}) }), (r) => { runs = r; error = null; }, (m) => (error = m)); });
   const colorOf = (name: string) => { const k = agentByName(name)?.persona?.kind ?? live.agents.find((a) => a.name === name)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
   /** The snippet with the searched word lit, as safe text pieces. */
@@ -80,7 +91,8 @@
   });
   let open = $state<Record<string, boolean>>({});
   const key = (row: Row) => row.runs[0]!.runId;
-  const total = $derived((runs ?? []).reduce((s, r) => s + r.costUsd, 0));
+  // The header's total and the footer count what the page shows, not the whole loaded page.
+  const total = $derived(inView.reduce((s, r) => s + r.costUsd, 0));
   const summary = (r: RunSummary) => plainTimes(r.summary ?? "").replace(/\s+/g, " ").trim();
 </script>
 
@@ -100,12 +112,12 @@
 
   {#if live.agents.length > 1}
     <div class="flex flex-wrap items-center gap-2">
-      <button type="button" class="tag !px-3 !py-1.5 !text-[13px]" class:tag-accent={agentFilter === ""} style={agentFilter === "" ? "" : "background: var(--color-panel); border: 1px solid var(--color-line); color: var(--color-fg-2)"} onclick={() => { agentFilter = ""; shown = PAGE; }}>{t("All agents")}</button>
+      <button type="button" class="tag !px-3 !py-1.5 !text-[13px]" class:tag-accent={agentFilter === ""} style={agentFilter === "" ? "" : "background: var(--color-panel); border: 1px solid var(--color-line); color: var(--color-fg-2)"} onclick={() => { agentFilter = ""; shown = PAGE; syncAddress(); }}>{t("All agents")}</button>
       {#each live.agents as a (a.name)}
-        <button type="button" class="tag !px-3 !py-1.5 !text-[13px]" style={agentFilter === a.name ? `background: color-mix(in oklab, ${colorOf(a.name)} 22%, transparent); color: ${colorOf(a.name)}` : "background: var(--color-panel); border: 1px solid var(--color-line); color: var(--color-fg-2)"} aria-pressed={agentFilter === a.name} onclick={() => { agentFilter = agentFilter === a.name ? "" : a.name; shown = PAGE; }}>{a.name}</button>
+        <button type="button" class="tag !px-3 !py-1.5 !text-[13px]" style={agentFilter === a.name ? `background: color-mix(in oklab, ${colorOf(a.name)} 22%, transparent); color: ${colorOf(a.name)}` : "background: var(--color-panel); border: 1px solid var(--color-line); color: var(--color-fg-2)"} aria-pressed={agentFilter === a.name} onclick={() => { agentFilter = agentFilter === a.name ? "" : a.name; shown = PAGE; syncAddress(); }}>{a.name}</button>
       {/each}
       {#if runs?.length && q}<span class="ml-auto text-[13px] text-mute">{runs.length === 1 ? t("1 run mentions “{q}”", { q }) : t("{n} runs mention “{q}”", { n: runs.length, q })}</span>
-      {:else if runs?.length}<a href={href("cost")} class="tap ml-auto whitespace-nowrap text-[13px] text-mute hover:text-fg">{t("{total} total · Cost", { total: usd(total) })}</a>{/if}
+      {:else if inView.length}<a href={href("cost")} class="tap ml-auto whitespace-nowrap text-[13px] text-mute hover:text-fg">{dayFilter ? t("{total} that day · Cost", { total: usd(total) }) : t("{total} total · Cost", { total: usd(total) })}</a>{/if}
     </div>
   {/if}
 
@@ -177,9 +189,12 @@
     {/each}
     <div class="flex flex-wrap items-center gap-3 text-[12.5px] text-mute">
       {#if maybeMore}
-        <span>{t("Showing the newest {n} runs.", { n: runs.length })}</span>
+        <!-- With a day picked, the page may still hold more of that day further back: the button stays, the words say what is counted. -->
+        <span>{dayFilter ? t("{n} that day among the newest {m} runs.", { n: inView.length, m: runs.length }) : t("Showing the newest {n} runs.", { n: runs.length })}</span>
         <button class="btn" disabled={older} onclick={showOlder}>{older ? t("Loading…") : t("Show older runs")}</button>
-      {:else if !dayFilter}
+      {:else if dayFilter}
+        <span>{inView.length === 1 ? t("That's the only run that day.") : t("{n} runs that day.", { n: inView.length })}</span>
+      {:else}
         <span>{runs.length === 1 ? t("That's the only run.") : t("All {n} runs are shown.", { n: runs.length })}</span>
       {/if}
       {#if error}<span role="alert" style="color: var(--color-bad)">{error}</span>{/if}
