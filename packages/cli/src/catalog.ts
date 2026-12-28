@@ -73,7 +73,19 @@ export function catalogOf(root: string, where: CatalogWhere): Catalog {
     };
     return entry;
   });
+  // The ones that run with nothing but a model key come first, then by how much setup each wants; a scheduled
+  // agent before one that only runs when told; then by name. A newcomer reads the list top down.
+  const setup = (e: CatalogEntry) => e.needs.length + e.signIn.length;
+  agents.sort((a, b) => setup(a) - setup(b) || Number(Boolean(b.cron)) - Number(Boolean(a.cron)) || a.name.localeCompare(b.name));
   return { agents };
+}
+
+/** What an entry wants before it runs, in words: "no setup", or the keys and the sign-ins. */
+export function setupWords(e: Pick<CatalogEntry, "needs" | "signIn">): string {
+  const parts: string[] = [];
+  if (e.needs.length) parts.push(t("{keys} in .env", { keys: e.needs.join(", ") }));
+  if (e.signIn.length) parts.push(t("a sign-in to {services}", { services: e.signIn.join(", ") }));
+  return parts.length ? t("needs {what}", { what: parts.join(` ${t("and")} `) }) : t("no setup");
 }
 
 /** The catalog as a file: parsed and checked, so a wrong page says so instead of breaking later. */
@@ -111,5 +123,5 @@ export async function fetchCatalog(url: string, fetchFn: typeof fetch = fetch): 
 /** One line per entry, for the terminal: name, its description, when it runs, and whether it is already in this folder. */
 export function catalogLines(c: Catalog, here: ReadonlySet<string> = new Set()): string[] {
   const w = Math.max(4, ...c.agents.map((a) => a.name.length));
-  return c.agents.map((a) => `${a.name.padEnd(w)}  ${a.description || a.tagline || ""}${a.cron ? `  (${a.cron})` : ""}${here.has(a.name) ? `  · ${t("already here")}` : ""}`);
+  return c.agents.map((a) => `${a.name.padEnd(w)}  ${a.description || a.tagline || ""}${a.cron ? `  (${a.cron})` : ""}  · ${setupWords(a)}${here.has(a.name) ? `  · ${t("already here")}` : ""}`);
 }
