@@ -2,13 +2,14 @@
   /**
    * Report a problem: what happened, in your words, plus the diagnostics that make it answerable
    * (build, device, Garu version, the tail of the service log with anything key-shaped masked).
-   * Nothing is sent from here; the report opens as a draft GitHub issue, or copies to the clipboard.
+   * Nothing is sent from here. The GitHub link carries only your words and the versions; the log, when you
+   * include it, travels by the clipboard, so nothing from your computer leaves it without you reading it first.
    */
   import { api } from "../lib/api.svelte";
   import { build, isApp, server } from "../lib/server.svelte";
   import { t, locale } from "../lib/i18n.svelte";
   let what = $state("");
-  let includeLog = $state(true);
+  let includeLog = $state(false);
   let lines = $state<string[] | null>(null);
   let version = $state<string | null | undefined>(undefined); // undefined while still asking
   let copied = $state(false);
@@ -27,11 +28,9 @@
   const logPart = $derived(includeLog && lines?.length ? `## Last lines of the service log\n\n\`\`\`\n${lines.slice(-40).join("\n")}\n\`\`\`` : "");
   const report = $derived(logPart ? `${summary}\n\n${logPart}` : summary);
   const title = $derived(what.trim().split("\n")[0]?.slice(0, 72) || "Problem report");
-  // GitHub refuses a new-issue link past about 8 KB, and 40 log lines can be more than that: then the
-  // link carries the summary and the log goes by Copy the report.
-  const ISSUE_LINK_MAX = 6000;
-  const linkHasLog = $derived(Boolean(logPart) && encodeURIComponent(report).length <= ISSUE_LINK_MAX);
-  const issueUrl = $derived(`https://github.com/humbertovillanueva/garu/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(linkHasLog || !logPart ? report : `${summary}\n\n## Last lines of the service log\n\n(too long for a link: paste the copied report here)`)}`);
+  // The link never carries the log: it is a URL, and a URL is handed to GitHub the moment the tab opens. The body
+  // leaves a place for it when the log is included; Copy the report puts the whole thing on the clipboard.
+  const issueUrl = $derived(`https://github.com/humbertovillanueva/garu/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(logPart ? `${summary}\n\n## Last lines of the service log\n\n(paste the copied report here)` : summary)}`);
   async function copy() {
     try { await navigator.clipboard.writeText(report); copied = true; setTimeout(() => (copied = false), 1500); } catch { error = t("Couldn't copy; select the text below instead."); }
   }
@@ -40,7 +39,7 @@
 <section class="mx-auto max-w-2xl space-y-5">
   <div class="rise">
     <h1 class="title">{t("Report a problem")}</h1>
-    <p class="mt-1 text-[13.5px] text-fg-2">{t("Say what happened. The report opens as a draft issue on GitHub for you to review before posting; nothing is sent from here.")}</p>
+    <p class="mt-1 text-[13.5px] text-fg-2">{t("Say what happened. The report opens as a draft issue on GitHub for you to review before posting; nothing is sent from here.")} {t("Opening GitHub hands it your words and the versions below, nothing else; the log, if you include it, goes by Copy the report.")}</p>
   </div>
   <textarea class="field" rows="5" aria-label={t("What happened")} placeholder={t("What did you expect, and what happened instead?")} bind:value={what}></textarea>
   <label class="flex min-h-11 items-center gap-3 text-[14px]">
@@ -53,7 +52,7 @@
     <span class="sr-only" role="status">{copied ? t("Copied to the clipboard") : ""}</span>
     {#if error}<span class="self-center text-[12.5px]" role="alert" style="color: var(--color-bad)">{error}</span>{/if}
   </div>
-  {#if logPart && !linkHasLog}<p class="text-[12.5px] text-mute">{t("The log is too long for the GitHub link: press Copy the report and paste it into the issue.")}</p>{/if}
+  {#if logPart}<p class="text-[12.5px] text-mute">{t("The log is on the clipboard after Copy the report; the GitHub draft leaves a place to paste it. Read it below first.")}</p>{/if}
   <details class="panel rise">
     <summary class="cursor-pointer px-4 py-3 text-[13.5px] text-fg-2">{t("What the report contains")}</summary>
     {#if locale() !== "en"}<p class="border-t hairline px-4 py-2 text-[12px] text-mute">{t("The report is written in English, because issues on GitHub are filed in English.")}</p>{/if}

@@ -534,7 +534,8 @@ export const es: Record<string, string> = {
   "Copied": "Copiado",
   "Copy the report": "Copiar el reporte",
   "Copied to the clipboard": "Copiado al portapapeles",
-  "The log is too long for the GitHub link: press Copy the report and paste it into the issue.": "El registro es demasiado largo para el enlace de GitHub: pulsa Copiar el reporte y pégalo en el issue.",
+  "Opening GitHub hands it your words and the versions below, nothing else; the log, if you include it, goes by Copy the report.": "Abrir GitHub le entrega tus palabras y las versiones de abajo, nada más; el registro, si lo incluyes, va con Copiar el informe.",
+  "The log is on the clipboard after Copy the report; the GitHub draft leaves a place to paste it. Read it below first.": "El registro queda en el portapapeles con Copiar el informe; el borrador de GitHub deja un lugar para pegarlo. Léelo abajo primero.",
   "What the report contains": "Qué contiene el reporte",
   "The report is written in English, because issues on GitHub are filed in English.": "El reporte está escrito en inglés, porque los problemas en GitHub se reportan en inglés.",
 
@@ -802,6 +803,7 @@ export const es: Record<string, string> = {
   "Pick an agent, then tell it something…": "Elige un agente y dile algo…",
   "Tell…": "Dile a…",
   "Sending…": "Enviando…",
+  "Send to {name}": "Enviar a {name}",
   // ---- New agent: what each catalog agent wants first
   "{keys} in .env": "{keys} en .env",
   "a sign-in to {services}": "un inicio de sesión en {services}",

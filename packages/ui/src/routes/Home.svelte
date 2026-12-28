@@ -141,6 +141,11 @@
   const talkable = $derived(live.agents.filter((a) => a.configured && a.status !== "needs-setup"));
   let to = $state("");
   let msg = $state("");
+  // An unsent draft belongs to the agent it was written for: switching agents puts it away and brings back that
+  // agent's own, so words meant for Tomay never go to Bea with one change of the picker.
+  const drafts = new Map<string, string>();
+  let lastTo = "";
+  $effect(() => { const next = to; if (next === lastTo) return; drafts.set(lastTo, msg); msg = drafts.get(next) ?? ""; lastTo = next; });
   let sending = $state(false);
   let tellError = $state<string | null>(null);
   $effect(() => { if (talkable.length === 1 && !to) to = talkable[0]!.name; if (to && !talkable.some((a) => a.name === to)) to = ""; });
@@ -150,7 +155,7 @@
     sending = true; tellError = null;
     try {
       await api.send(to, text);
-      msg = "";
+      msg = ""; drafts.delete(to);
       live.tick++;
       location.hash = href("agent", to);
     } catch (e) { tellError = errorText(e); } finally { sending = false; }
@@ -247,7 +252,7 @@
             </select>
           </label>
           <input class="field min-w-0 flex-1 !min-h-[38px] !py-1.5 !text-[13.5px]" placeholder={to ? t("Tell {name} something…", { name: to }) : t("Pick an agent, then tell it something…")} aria-label={to ? t("Tell {name} something…", { name: to }) : t("Pick an agent, then tell it something…")} bind:value={msg} disabled={!to || sending} />
-          <button type="submit" class="btn btn-primary flex-none !py-1.5 !text-[13px]" disabled={!to || !msg.trim() || sending}>{sending ? t("Sending…") : t("Send")}</button>
+          <button type="submit" class="btn btn-primary flex-none !py-1.5 !text-[13px]" disabled={!to || !msg.trim() || sending} aria-label={to ? t("Send to {name}", { name: to }) : t("Send")}>{sending ? t("Sending…") : t("Send")}</button>
           {#if tellError}<span role="alert" class="basis-full text-[12.5px]" style="color: var(--color-bad)">{tellError}</span>{/if}
         </form>
       {/if}
