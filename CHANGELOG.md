@@ -22,6 +22,17 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - changelog: today
 - runs and inbox: the rows match Home
 - day track and box: after the review
+- changelog: today
+- kernel: the week and the cost table count calendar days
+- runs: the page counts what it shows, and its address says what it shows
+- home and report: a draft stays with its agent, and the log stays on this side
+- agent page: a preview belongs to its inputs, the composer to the conversation
+- status words: done first, the refused call after; a sign-in has an end
+- inbox: decisions in decision order, each a link to its step
+- schedules and caps: checked in the form, named by field, refused by the server
+- rail, jump box and cost chart: reachable on a laptop, found by the job, readable on a phone
+- home: what needs a look comes first
+- after the review: ten small things across the audit fixes
 
 ## 2026-12-27
 
