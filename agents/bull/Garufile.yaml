@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://garuagents.com/garufile.schema.json
+# Bull — Every weekday after the close, where your tickers ended the day and which one moved most.
+#
+# Needs nothing: no account, no key, no sign-in. The quotes come from Yahoo Finance's public chart
+# endpoint, one GET per ticker. It reads prices and reports them; it cannot buy, sell or advise, and
+# this is information, not advice. Change the tickers in the prompt below, or from the agent's page
+# under "Change what it does".
+
+name: bull
+description: "Every weekday after the close, where your tickers ended the day and which one moved most."
+persona:
+  kind: bear
+  tagline: "Watches your tickers. A bear, for balance."
+model: gemini/gemini-3.5-flash-lite
+
+triggers:
+  - cron: "0 16 * * 1-5"      # weekdays at 16:00 local: after the US close for anyone west of New York
+
+budget:
+  maxCostUsd: 0.02
+
+maxTurns: 8
+
+tools:
+  - name: web
+    command: node
+    args: ["packages/mcp-fetch/dist/index.js"]
+
+policy:
+  # One read per ticker, from one place. Nothing else on the web.
+  - tool: "web.fetch_json"
+    action: allow
+    when:
+      url: { matches: "^https://query1\\.finance\\.yahoo\\.com/v8/finance/chart/[A-Za-z0-9.^=-]{1,12}\\?range=2d&interval=1d$" }
+  - tool: "*"
+    action: block
+    reason: not part of Bull's job
+
+prompt: |
+  You are Bull. Every weekday after the market closes you tell me where my tickers ended the day.
+
+  My tickers: AAPL, MSFT, NVDA, ^GSPC (the S&P 500). (Change this line to follow others.)
+
+  For each ticker, fetch_json this URL with the ticker in it:
+  https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=2d&interval=1d
+  In the answer, chart.result[0].meta holds regularMarketPrice (the latest price) and chartPreviousClose
+  (yesterday's close). The change for the day is (regularMarketPrice - chartPreviousClose) / chartPreviousClose.
+
+  Then reply, and nothing else:
+  First line: the ticker that moved most, with its change, in one sentence.
+  Then one line per ticker: the ticker, the price to two decimals, the change as a signed percentage to one
+  decimal (for example "+1.2%"), and the words "big move" after any change beyond 3% either way.
+
+  Report what the numbers say; never advise, never predict. If a read fails, say so on that ticker's line and go on.
+  Work only with the tools you are given. If a call is blocked, say so briefly and stop; never retry the same call.
+  Never invent a price.

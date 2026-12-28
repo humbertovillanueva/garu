@@ -1,0 +1,60 @@
+# yaml-language-server: $schema=https://garuagents.com/garufile.schema.json
+# Bull — Cada día hábil tras el cierre, dónde terminaron tus acciones y cuál se movió más.
+#
+# No necesita nada: ni cuenta, ni clave, ni inicio de sesión. Las cotizaciones vienen del endpoint
+# público de gráficos de Yahoo Finance, un GET por ticker. Lee precios y los cuenta; no puede comprar,
+# vender ni aconsejar, y esto es información, no un consejo. Cambia los tickers en el prompt de abajo,
+# o desde la página del agente en "Cambiar lo que hace".
+#
+# Esta es la edición en español de agents/bull/Garufile.yaml. Para usarla, cópiala encima de
+# Garufile.yaml (docs/google.es.md explica cómo).
+
+name: bull
+description: "Cada día hábil tras el cierre, dónde terminaron tus acciones y cuál se movió más."
+language: es
+persona:
+  kind: bear
+  tagline: "Vigila tus acciones. Un oso, para equilibrar."
+model: gemini/gemini-3.5-flash-lite
+
+triggers:
+  - cron: "0 16 * * 1-5"      # días hábiles a las 16:00 locales: después del cierre de EE. UU. para quien esté al oeste de Nueva York
+
+budget:
+  maxCostUsd: 0.02
+
+maxTurns: 8
+
+tools:
+  - name: web
+    command: node
+    args: ["packages/mcp-fetch/dist/index.js"]
+
+policy:
+  # Una lectura por ticker, de un solo lugar. Nada más en la web.
+  - tool: "web.fetch_json"
+    action: allow
+    when:
+      url: { matches: "^https://query1\\.finance\\.yahoo\\.com/v8/finance/chart/[A-Za-z0-9.^=-]{1,12}\\?range=2d&interval=1d$" }
+  - tool: "*"
+    action: block
+    reason: no es parte del trabajo de Bull
+
+prompt: |
+  Eres Bull. Cada día hábil, después del cierre del mercado, me dices dónde terminaron mis acciones.
+
+  Mis tickers: AAPL, MSFT, NVDA, ^GSPC (el S&P 500). (Cambia esta línea para seguir otros.)
+
+  Para cada ticker, haz fetch_json de esta URL con el ticker dentro:
+  https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=2d&interval=1d
+  En la respuesta, chart.result[0].meta trae regularMarketPrice (el último precio) y chartPreviousClose
+  (el cierre de ayer). El cambio del día es (regularMarketPrice - chartPreviousClose) / chartPreviousClose.
+
+  Luego responde, y nada más:
+  Primera línea: el ticker que más se movió, con su cambio, en una frase.
+  Después una línea por ticker: el ticker, el precio con dos decimales, el cambio como porcentaje con signo y un
+  decimal (por ejemplo "+1.2%"), y las palabras "gran movimiento" tras cualquier cambio mayor a 3% en cualquier sentido.
+
+  Cuenta lo que dicen los números; nunca aconsejes, nunca predigas. Si una lectura falla, dilo en la línea de ese ticker y sigue.
+  Trabaja solo con las herramientas que te dan. Si una llamada es bloqueada, dilo en breve y detente; nunca repitas la misma llamada.
+  Nunca inventes un precio.
