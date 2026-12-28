@@ -9,6 +9,11 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - day track: a space before the dot
 - readme: the screenshots, Home taller
 - home: a sign-in that ends today says so
+- changelog: today
+- agents: bull, your tickers after the close
+- catalog: the ones that need nothing first
+- new agent: what each one needs, on the card and the site
+- docs: bull in the agent lists
 
 ## 2026-12-27
 
