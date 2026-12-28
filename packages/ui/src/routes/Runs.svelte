@@ -15,6 +15,7 @@
   import Empty from "../lib/components/Empty.svelte";
   import type { RunSummary } from "../lib/types";
   import { t } from "../lib/i18n.svelte";
+  import { blockedQualifier } from "../lib/runwords";
 
   const PAGE = 200;
   let runs = $state<RunSummary[] | null>(null);
@@ -117,14 +118,15 @@
       {#each live.agents as a (a.name)}
         <button type="button" class="tag !px-3 !py-1.5 !text-[13px]" style={agentFilter === a.name ? `background: color-mix(in oklab, ${colorOf(a.name)} 22%, transparent); color: ${colorOf(a.name)}` : "background: var(--color-panel); border: 1px solid var(--color-line); color: var(--color-fg-2)"} aria-pressed={agentFilter === a.name} onclick={() => { agentFilter = agentFilter === a.name ? "" : a.name; shown = PAGE; syncAddress(); }}>{a.name}</button>
       {/each}
-      {#if runs?.length && q}<span class="ml-auto text-[13px] text-mute">{runs.length === 1 ? t("1 run mentions “{q}”", { q }) : t("{n} runs mention “{q}”", { n: runs.length, q })}</span>
+      {#if inView.length && q}<span class="ml-auto text-[13px] text-mute">{inView.length === 1 ? t("1 run mentions “{q}”", { q }) : t("{n} runs mention “{q}”", { n: inView.length, q })}</span>
       {:else if inView.length}<a href={href("cost")} class="tap ml-auto whitespace-nowrap text-[13px] text-mute hover:text-fg">{dayFilter ? t("{total} that day · Cost", { total: usd(total) }) : t("{total} total · Cost", { total: usd(total) })}</a>{/if}
     </div>
   {/if}
 
   {#if dayFilter}
+    {@const rest = new URLSearchParams([...(q ? [["q", q]] : []), ...(agentFilter ? [["agent", agentFilter]] : [])]).toString()}
     <div class="flex items-center gap-2 text-[13.5px]">
-      <span class="chip !text-[13px]">{dayLabel(dayFilter + "T12:00:00")}<a href={href("runs")} class="ml-1 text-mute hover:text-fg" aria-label={t("every day")}>×</a></span>
+      <span class="chip !text-[13px]">{dayLabel(dayFilter + "T12:00:00")}<a href="{href('runs')}{rest ? `?${rest}` : ''}" class="ml-1 text-mute hover:text-fg" aria-label={t("every day")}>×</a></span>
       {#if runs && !inView.length}<span class="text-mute">{t("No runs that day.")}</span>{/if}
     </div>
   {/if}
@@ -151,7 +153,7 @@
                 <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1 sm:flex-nowrap">
                   <span class="min-w-0 flex-1 truncate font-bold sm:w-[88px] sm:flex-none" style="color: {colorOf(first.agent)}">{first.agent}</span>
                   <span class="order-last min-w-0 basis-full truncate text-[14.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1" title={summary(first)}>{summary(first) || triggerLabel(first.trigger)}</span>
-                  <Status status={row.status} blocked={first.toolCalls.block} />
+                  <Status status={row.status} blocked={row.status === "running" ? 0 : first.toolCalls.block} />
                   <span class="flex-none whitespace-nowrap text-right text-[13px] tabular-nums text-mute sm:w-[72px]">{clock(first.startedAt)}</span>
                 </div>
                 {#if first.match}<div class="truncate border-l-2 sm:ml-[102px] pl-2.5 text-[13px] text-mute" style="border-color: var(--color-line-2)">{#each lit(first.match) as piece, i (i)}{#if piece.hit}<mark class="rounded-sm px-0.5" style="background: color-mix(in oklab, var(--color-ask) 25%, transparent); color: var(--color-fg)">{piece.text}</mark>{:else}{piece.text}{/if}{/each}</div>{/if}
@@ -162,7 +164,7 @@
               <div>
                 <button class="row flex w-full flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 text-left sm:flex-nowrap" onclick={() => (open[k] = !open[k])} aria-expanded={Boolean(open[k])}>
                   <span class="min-w-0 flex-1 truncate font-bold sm:w-[88px] sm:flex-none" style="color: {colorOf(first.agent)}">{first.agent}</span>
-                  <span class="order-last min-w-0 basis-full truncate text-[14.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1">{t("{n} runs, all {status}", { n, status: statusLabel(row.status) })}{summary(first) ? ` · ${t("latest: {summary}", { summary: summary(first) })}` : ""}</span>
+                  <span class="order-last min-w-0 basis-full truncate text-[14.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1">{t("{n} runs, all {status}", { n, status: statusLabel(row.status) })}{first.toolCalls.block ? ` · ${blockedQualifier(first.toolCalls.block)}` : ""}{summary(first) ? ` · ${t("latest: {summary}", { summary: summary(first) })}` : ""}</span>
                   <span class="flex-none whitespace-nowrap text-[13px] tabular-nums text-mute">{clock(last.startedAt)} – {clock(first.startedAt)}</span>
                   <span class="flex-none text-mute transition-transform" style="transform: rotate({open[k] ? 90 : 0}deg)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>
                 </button>

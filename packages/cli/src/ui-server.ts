@@ -710,7 +710,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         else if (b.schedule && typeof b.schedule === "object" && typeof (b.schedule as { cron?: unknown }).cron === "string") schedule = { cron: (b.schedule as { cron: string }).cron.trim() };
         else return json(res, { error: t("schedule must be one of {keys}, or {cron}", { keys: Object.keys(SCHEDULES).join(", "), cron: '{"cron": "…"}' }) }, 400);
         const cron = cronFor(schedule);
-        try { if (cron) assertValidCron(cron); } catch (e) { return json(res, { error: (e as Error).message }, 400); }
+        try { if (cron) assertValidCron(cron); } catch { return json(res, { error: t("{cron} is not a schedule: minute hour day month weekday, each in its range", { cron }) }, 400); }
         const dir = join(opts.root, "agents", name);
         const file = join(dir, "Garufile.yaml");
         if (existsSync(file) || discover().agents.some((a) => a.garufile.name === name)) return json(res, { error: t("There is already an agent called {name}.", { name }) }, 409);
@@ -941,7 +941,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
           edits[k] = n;
         };
         try {
-          if ("cron" in body) { edits.cron = body["cron"] === null || body["cron"] === "" ? null : String(body["cron"]).trim(); if (edits.cron) assertValidCron(edits.cron); }
+          if ("cron" in body) { edits.cron = body["cron"] === null || body["cron"] === "" ? null : String(body["cron"]).trim(); if (edits.cron) { try { assertValidCron(edits.cron); } catch { throw new Error(t("{cron} is not a schedule: minute hour day month weekday, each in its range", { cron: edits.cron })); } } }
           num("maxRunsPerDay"); num("maxCostUsd");
           if ("description" in body) { if (typeof body["description"] !== "string") throw new Error(t("the description must be text")); edits.description = body["description"].trim(); }
           if ("prompt" in body) { if (typeof body["prompt"] !== "string" || !body["prompt"].trim()) throw new Error(t("the prompt can't be empty")); edits.prompt = body["prompt"]; }

@@ -18,6 +18,9 @@ export type CronCheck = { ok: true } | { ok: false; field: CronField | "count"; 
 /** Why the expression is wrong, or ok. Accepts a star, a star with a step, a value, a range, a range or value with a step, lists of those, and month or weekday names. */
 export function checkCron(text: string): CronCheck {
   const parts = text.trim().split(/\s+/).filter(Boolean);
+  // The scheduler also takes the nicknames and a leading seconds field; a schedule it runs is never called wrong here.
+  if (parts.length === 1 && /^@(yearly|annually|monthly|weekly|daily|hourly)$/i.test(parts[0]!)) return { ok: true };
+  if (parts.length === 6) { const sec = parts.shift()!; if (!/^(\*|\*\/[1-9]\d*|[0-5]?\d(-[0-5]?\d)?(\/[1-9]\d*)?)$/.test(sec)) return { ok: false, field: "minute", reason: "syntax", value: sec }; }
   if (parts.length !== 5) return { ok: false, field: "count", reason: "count", value: String(parts.length) };
   for (let i = 0; i < 5; i++) {
     const f = FIELDS[i]!;

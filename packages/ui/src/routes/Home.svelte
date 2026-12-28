@@ -189,9 +189,9 @@
     {/if}
   </div>
 
-  {#if live.loaded && !live.pending.length && attention.length}
+  {#if live.loaded && attention.length}
     <!-- The next useful thing to do, before the day: a sign-in about to end, an agent without its setup, the phone's way in
-         gone, schedules off. Each line opens where it is fixed. An ask waiting takes this place instead (Needs you, below). -->
+         gone, schedules off. Each line opens where it is fixed. An ask waiting still comes right under, in Needs you. -->
     <div class="panel-raised rise px-4 py-3" role="region" aria-label={t("Needs a look")}>
       <h2 class="label label-ask mb-1.5">{t("Needs a look")}</h2>
       <div class="space-y-1">

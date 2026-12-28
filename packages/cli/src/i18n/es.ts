@@ -491,6 +491,7 @@ export const es: Record<string, string> = {
   "a sign-in to {services}": "un inicio de sesión en {services}",
   "needs {what}": "necesita {what}",
   "no setup": "sin configuración",
+  "{cron} is not a schedule: minute hour day month weekday, each in its range": "{cron} no es un horario: minuto hora día mes día-de-la-semana, cada uno en su rango",
   "and": "y",
   "{spent} spent this month, past the {budget} budget. The agents keep running; lower their caps or pause them from their pages.": "{spent} gastados este mes, por encima del presupuesto de {budget}. Los agentes siguen corriendo; baja sus topes o páusalos desde sus páginas.",
   "{spent} spent this month, 80% of the {budget} budget; {projected} by the end at this pace.": "{spent} gastados este mes, el 80% del presupuesto de {budget}; {projected} al final a este ritmo.",

@@ -3,7 +3,7 @@ import { checkCron, cronRange } from "./cron";
 
 describe("checkCron", () => {
   it("takes the shapes a Garufile uses", () => {
-    for (const c of ["0 8 * * 1-5", "*/15 * * * *", "0 */6 * * *", "30 7 * * mon-fri", "0 21,23 * * *", "0 9 1 jan,jul *", "5 4 * * sun", "0 0 * * 7"]) expect(checkCron(c), c).toEqual({ ok: true });
+    for (const c of ["0 8 * * 1-5", "*/15 * * * *", "0 */6 * * *", "30 7 * * mon-fri", "0 21,23 * * *", "0 9 1 jan,jul *", "5 4 * * sun", "0 0 * * 7", "@daily", "0 0 8 * * 1-5"]) expect(checkCron(c), c).toEqual({ ok: true });
   });
   it("refuses a value out of its field's range, with the field named", () => {
     expect(checkCron("99 99 * * *")).toEqual({ ok: false, field: "minute", reason: "range", value: "99" });
@@ -16,7 +16,8 @@ describe("checkCron", () => {
   });
   it("refuses the wrong number of fields, a zero step and nonsense", () => {
     expect(checkCron("0 8 * *")).toMatchObject({ ok: false, field: "count" });
-    expect(checkCron("0 8 * * * *")).toMatchObject({ ok: false, field: "count" });
+    expect(checkCron("0 8 * * * * *")).toMatchObject({ ok: false, field: "count" });
+    expect(checkCron("@sometimes")).toMatchObject({ ok: false, field: "count" });
     expect(checkCron("*/0 * * * *")).toMatchObject({ ok: false, field: "minute", reason: "step" });
     expect(checkCron("0 8 * * monday")).toMatchObject({ ok: false, field: "weekday", reason: "syntax" });
     expect(checkCron("0 8 * * ,")).toMatchObject({ ok: false, field: "weekday", reason: "syntax" });

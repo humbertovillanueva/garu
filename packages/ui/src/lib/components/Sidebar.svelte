@@ -66,7 +66,7 @@
   <div class="mx-2 h-px bg-line"></div>
 
   <!-- The agents scroll on their own when the window is short; the pages above and Settings below stay put. -->
-  <nav aria-label={t("Agents")} class="dock flex min-h-0 flex-1 flex-col items-stretch gap-0.5 overflow-y-auto overflow-x-hidden">
+  <nav aria-label={t("Agents")} class="dock flex min-h-0 flex-1 flex-col items-stretch gap-0.5 overflow-y-auto overflow-x-hidden py-2.5">
     {#each live.agents as a (a.name)}
       {@const sub = short(a)}
       {@const color = a.persona?.kind ? KIND_COLOR[a.persona.kind] : NO_FACE_COLOR}

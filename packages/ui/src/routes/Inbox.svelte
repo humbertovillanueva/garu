@@ -13,6 +13,7 @@
   import Skeleton from "../lib/components/Skeleton.svelte";
   import Empty from "../lib/components/Empty.svelte";
   import { t } from "../lib/i18n.svelte";
+  import { ticker } from "../lib/clock.svelte";
 
   // The decided ones come with every refresh (live.recent), so this page sends no request of its own.
   const recent = $derived(live.recent.filter((x) => x.decision));
@@ -22,7 +23,8 @@
   const shownRecent = $derived(allRecent ? recent : recent.slice(0, SHOWN));
   const colorOf = (name: string) => { const k = agentByName(name)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
   // The week's decisions in three numbers: asked, approved, declined (expired counts as declined).
-  const weekAgo = $derived(Date.now() - 7 * 86_400_000);
+  // Today and the six days before it, from their first midnight: the same week Home's bars show.
+  const weekAgo = $derived.by(() => { const d = new Date(ticker.now); d.setDate(d.getDate() - 6); d.setHours(0, 0, 0, 0); return d.getTime(); });
   const thisWeek = $derived(recent.filter((r) => r.decision && Date.parse(r.decision.at) >= weekAgo));
   const approvedN = $derived(thisWeek.filter((r) => r.decision?.approved).length);
   let busy = $state(false);
