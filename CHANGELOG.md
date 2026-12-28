@@ -33,6 +33,8 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - rail, jump box and cost chart: reachable on a laptop, found by the job, readable on a phone
 - home: what needs a look comes first
 - after the review: ten small things across the audit fixes
+- changelog: today
+- server: the cron in the refusal is a string
 
 ## 2026-12-27
 
