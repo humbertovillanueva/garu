@@ -24,11 +24,20 @@
     finally { starting = null; }
   }
 
+  // The pop-out card is fixed to the window (the scrolling list would clip it), level with the face it belongs to and
+  // kept inside the window's height.
+  function placePop(e: Event) {
+    const el = e.currentTarget as HTMLElement;
+    const r = el.getBoundingClientRect();
+    const top = Math.min(Math.max(r.top + r.height / 2, 110), window.innerHeight - 110);
+    el.style.setProperty("--pop-top", `${top}px`);
+  }
   const isActive = (name: string, part?: string) => route.name === name && (part === undefined || route.parts[0] === part);
   const shortRoot = $derived(live.root.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~"));
   const nav = $derived([
     { n: "home", label: t("Home"), icon: "home" as const, active: () => isActive("home") },
     { n: "inbox", label: t("Inbox"), icon: "inbox" as const, active: () => isActive("inbox") },
+    { n: "agents", label: t("Agents"), icon: "agents" as const, active: () => isActive("agents") },
     { n: "runs", label: t("Runs"), icon: "runs" as const, active: () => isActive("runs") || route.name === "run" },
     { n: "cost", label: t("Cost"), icon: "cost" as const, active: () => isActive("cost") },
   ]);
@@ -39,7 +48,7 @@
 
 <!-- Desktop rail: the pages as icons, then the agents as faces. Hover a face and it grows, the one under it
      leans in, and its card pops out with its state and two actions. Keyboard: Tab to a face shows the same card. -->
-<aside class="sticky top-0 hidden h-screen w-[92px] flex-none flex-col items-stretch gap-3.5 border-r hairline bg-panel-2 px-2.5 pb-3 pt-4 lg:flex" style="z-index: 30">
+<aside class="sticky top-0 hidden h-screen w-[92px] flex-none flex-col items-stretch gap-3.5 overflow-hidden border-r hairline bg-panel-2 px-2.5 pb-3 pt-4 lg:flex" style="z-index: 30">
   <a href={href("home")} class="flex justify-center py-1" aria-label="Garu" title={live.connected ? t("live") : live.disconnectedAt ? t("offline") : t("connecting")}>
     <span class="relative"><Logo size={32} /><span class="dot absolute -right-1 -top-0.5" class:beat style="width: 8px; height: 8px; background: {live.connected ? 'var(--color-ok)' : live.disconnectedAt ? 'var(--color-ask)' : 'var(--color-mute)'}; box-shadow: 0 0 8px {live.connected ? 'var(--color-ok)' : 'transparent'}"></span></span>
   </a>
@@ -56,11 +65,12 @@
 
   <div class="mx-2 h-px bg-line"></div>
 
-  <nav aria-label={t("Agents")} class="dock flex flex-col items-stretch gap-0.5">
+  <!-- The agents scroll on their own when the window is short; the pages above and Settings below stay put. -->
+  <nav aria-label={t("Agents")} class="dock flex min-h-0 flex-1 flex-col items-stretch gap-0.5 overflow-y-auto overflow-x-hidden">
     {#each live.agents as a (a.name)}
       {@const sub = short(a)}
       {@const color = a.persona?.kind ? KIND_COLOR[a.persona.kind] : NO_FACE_COLOR}
-      <div class="item" class:here={isActive("agent", a.name)}>
+      <div class="item" class:here={isActive("agent", a.name)} onmouseenter={placePop} onfocusin={placePop} role="presentation">
         <a href={href("agent", a.name)} class="orbwrap" aria-label="{a.name}{sub ? `: ${sub}` : ''}"><Mark name={a.name} size={44} status={a.status} /></a>
         <div class="pop panel-raised">
           <div class="flex items-center gap-2"><span class="text-[16px] font-extrabold" style="color: {color}">{a.name}</span>{#if sub}<span class="truncate text-[12px]" style="color: {a.status === 'waiting' || a.status === 'needs-setup' ? 'var(--color-ask)' : 'var(--color-mute)'}">{sub}</span>{/if}</div>
@@ -74,14 +84,14 @@
       </div>
     {/each}
     {#if !isApp && !live.demo && live.loaded}
-      <div class="item" class:here={isActive("new")}>
+      <div class="item" class:here={isActive("new")} onmouseenter={placePop} onfocusin={placePop} role="presentation">
         <a href={href("new")} class="orbwrap grid h-11 w-11 place-items-center rounded-full border border-dashed text-mute" style="border-color: var(--color-line-2)" aria-label={t("New agent")}><span class="text-[20px] leading-none">+</span></a>
         <div class="pop panel-raised"><div class="text-[15px] font-extrabold">{t("New agent")}</div><p class="m-0 text-[13px] leading-snug text-fg-2">{live.agents.length ? t("A few questions, then a Garufile; or bring one of Garu's own by name.") : t("No Garufiles found under this folder yet.")}</p></div>
       </div>
     {/if}
   </nav>
 
-  <div class="mt-auto flex flex-col gap-0.5">
+  <div class="flex flex-none flex-col gap-0.5">
     <a href={href("settings")} class="railitem" class:active={isActive("settings")} title={`${live.up ? t("schedules running") : t("schedules off")} · ${shortRoot}`}>
       <Icon name="settings" size={20} />
       <span>{t("Settings")}</span>
@@ -129,7 +139,7 @@
   .dock .orbwrap { display: grid; place-items: center; transition: transform .22s cubic-bezier(.2,.8,.2,1); }
   .dock .item:hover .orbwrap, .dock .item:focus-within .orbwrap { transform: scale(1.3); }
   .dock .item:hover + .item .orbwrap { transform: scale(1.1); }
-  .dock .pop { position: absolute; left: 76px; top: 50%; width: 260px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; text-align: left; transform: translate(-8px, -50%); opacity: 0; pointer-events: none; transition: opacity .18s, transform .22s cubic-bezier(.2,.8,.2,1); z-index: 40; }
+  .dock .pop { position: fixed; left: 100px; top: var(--pop-top, 50%); width: 260px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; text-align: left; transform: translate(-8px, -50%); opacity: 0; pointer-events: none; transition: opacity .18s, transform .22s cubic-bezier(.2,.8,.2,1); z-index: 40; }
   .dock .item:hover .pop, .dock .item:focus-within .pop { opacity: 1; transform: translate(0, -50%); pointer-events: auto; }
   @media (prefers-reduced-motion: reduce) { .dock .orbwrap, .dock .pop { transition: none } }
   .beat { animation: beat .6s ease-out; }

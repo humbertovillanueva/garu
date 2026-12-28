@@ -43,7 +43,13 @@
     for (const r of rows ?? []) m.set(r.day, [...(m.get(r.day) ?? []), r]);
     return m;
   });
-  const maxDay = $derived(Math.max(1e-9, ...daysList.map((d) => (byDay.get(d) ?? []).reduce((s, r) => s + r.costUsd, 0))));
+  // On a phone thirty days are thirty 8 px columns nobody can read or tap: the chart keeps the last fourteen and says
+  // so; the table under it has every day.
+  let narrow = $state(typeof matchMedia !== "undefined" && matchMedia("(max-width: 640px)").matches);
+  $effect(() => { const mq = matchMedia("(max-width: 640px)"); const on = () => (narrow = mq.matches); mq.addEventListener("change", on); return () => mq.removeEventListener("change", on); });
+  const CHART_MAX_NARROW = 14;
+  const chartDays = $derived(narrow && daysList.length > CHART_MAX_NARROW ? daysList.slice(-CHART_MAX_NARROW) : daysList);
+  const maxDay = $derived(Math.max(1e-9, ...chartDays.map((d) => (byDay.get(d) ?? []).reduce((s, r) => s + r.costUsd, 0))));
   const total = $derived((rows ?? []).reduce((s, r) => s + r.costUsd, 0));
   const totalRuns = $derived((rows ?? []).reduce((s, r) => s + r.runs, 0));
   const dayWord = (d: string) => new Date(d + "T12:00:00").toLocaleDateString(dateLocale(), { month: "short", day: "numeric" });
@@ -115,7 +121,7 @@
       </div>
       <!-- Each bar can take focus and says its value, so the chart reads without a mouse. -->
       <div class="flex h-44 items-end gap-[3px]" role="group" aria-label={t("Daily spend by agent")}>
-        {#each daysList as day}
+        {#each chartDays as day}
           {@const items = byDay.get(day) ?? []}
           {@const sum = items.reduce((s, r) => s + r.costUsd, 0)}
           <div class="group flex h-full flex-1 flex-col justify-end" title="{dayWord(day)} · {usd(sum)}">
@@ -132,8 +138,9 @@
         {/each}
       </div>
       <div class="mt-2 flex justify-between text-[11px] text-mute">
-        <span>{dayWord(daysList[0]!)}</span><span>{t("Today")}</span>
+        <span>{dayWord(chartDays[0]!)}</span><span>{t("Today")}</span>
       </div>
+      {#if chartDays.length < daysList.length}<p class="mt-2 text-[12px] text-mute">{t("The last {shown} of {total} days; the table below has them all.", { shown: chartDays.length, total: daysList.length })}</p>{/if}
     </div>
 
     <div class="panel rise divide-y divide-line">

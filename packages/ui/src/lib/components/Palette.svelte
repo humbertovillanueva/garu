@@ -7,38 +7,34 @@
   import { t } from "../i18n.svelte";
   import Mark from "./Mark.svelte";
   import { palette } from "../palette.svelte";
+  import { agentKeys, matchRank } from "../jump";
 
-  type Item = { id: string; label: string; hint: string; to: string; agent?: { name: string; status: string } };
+  type Item = { id: string; label: string; hint: string; keys: string; to: string; agent?: { name: string; status: string } };
 
   let q = $state("");
   let cursor = $state(0);
   let input = $state<HTMLInputElement | null>(null);
 
   const pages = $derived<Item[]>([
-    { id: "page:home", label: t("Home"), hint: t("what needs you, what happened"), to: href("home") },
-    { id: "page:inbox", label: t("Inbox"), hint: t("the asks waiting for you"), to: href("inbox") },
-    { id: "page:agents", label: t("Agents"), hint: t("every agent at a glance"), to: href("agents") },
-    { id: "page:runs", label: t("Runs"), hint: t("every run, searchable"), to: href("runs") },
-    { id: "page:cost", label: t("Cost"), hint: t("what the agents cost"), to: href("cost") },
-    { id: "page:new", label: t("New agent"), hint: t("a few questions, then a Garufile"), to: href("new") },
-    { id: "page:settings", label: t("Settings"), hint: t("the control room's facts"), to: href("settings") },
-    { id: "page:help", label: t("Help"), hint: t("how Garu works, in plain words"), to: href("help") },
-  ]);
-  /** A match: the letters typed appear in order ("tm" finds tomay), or anywhere in the hint. */
-  const matches = (label: string, hint: string, needle: string) => {
-    const l = label.toLowerCase();
-    if (l.includes(needle) || hint.toLowerCase().includes(needle)) return true;
-    let k = 0;
-    for (const ch of l) if (ch === needle[k]) k++;
-    return k === needle.length;
-  };
+    { id: "page:home", label: t("Home"), hint: t("what needs you, what happened"), keys: "", to: href("home") },
+    { id: "page:inbox", label: t("Inbox"), hint: t("the asks waiting for you"), keys: "", to: href("inbox") },
+    { id: "page:agents", label: t("Agents"), hint: t("every agent at a glance"), keys: "", to: href("agents") },
+    { id: "page:runs", label: t("Runs"), hint: t("every run, searchable"), keys: "", to: href("runs") },
+    { id: "page:cost", label: t("Cost"), hint: t("what the agents cost"), keys: "", to: href("cost") },
+    { id: "page:new", label: t("New agent"), hint: t("a few questions, then a Garufile"), keys: "", to: href("new") },
+    { id: "page:settings", label: t("Settings"), hint: t("the control room's facts"), keys: "", to: href("settings") },
+    { id: "page:help", label: t("Help"), hint: t("how Garu works, in plain words"), keys: "", to: href("help") },
+  ].map((p) => ({ ...p, keys: p.hint.toLowerCase() })));
+  // An agent matches by name, by the words of its job (description, tagline, tools, tool ids, prompt) or by its
+  // letters in order; the better match comes first, and the agents come before the search of the runs.
   const items = $derived.by(() => {
-    const agents: Item[] = live.agents.map((a) => ({ id: `agent:${a.name}`, label: a.name, hint: a.description, to: href("agent", a.name), agent: { name: a.name, status: a.status } }));
+    const agents: Item[] = live.agents.map((a) => ({ id: `agent:${a.name}`, label: a.name, hint: a.description, keys: agentKeys(a), to: href("agent", a.name), agent: { name: a.name, status: a.status } }));
     const all = [...agents, ...pages];
     const needle = q.trim().toLowerCase();
     if (!needle) return all.slice(0, 12);
-    const search: Item = { id: "search", label: t("Search the runs for “{q}”", { q: q.trim() }), hint: t("what the agents read, wrote and were asked"), to: `${href("runs")}?q=${encodeURIComponent(q.trim())}` };
-    return [...all.filter((i) => matches(i.label, i.hint, needle)).slice(0, 11), search];
+    const search: Item = { id: "search", label: t("Search the runs for “{q}”", { q: q.trim() }), hint: t("what the agents read, wrote and were asked"), keys: "", to: `${href("runs")}?q=${encodeURIComponent(q.trim())}` };
+    const ranked = all.map((i) => ({ i, r: matchRank(i.label, i.keys, needle) })).filter((x): x is { i: Item; r: 0 | 1 | 2 } => x.r !== null).sort((a, b) => a.r - b.r || Number(Boolean(b.i.agent)) - Number(Boolean(a.i.agent)));
+    return [...ranked.map((x) => x.i).slice(0, 11), search];
   });
   const active = $derived(items[cursor]);
 
