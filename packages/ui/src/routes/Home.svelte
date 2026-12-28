@@ -175,7 +175,7 @@
   {#if live.loaded && !live.agents.length}
     <!-- A brand-new Garu: no Garufile under this folder yet. The faces say what is coming; the buttons are the way in. -->
     <div class="panel-raised rise p-6 sm:p-8">
-      <div class="flex flex-wrap items-center gap-6">
+      <div class="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-6">
         <div class="flex flex-none -space-x-3" aria-hidden="true">
           <Mark name="tomay" kind="fox" size={52} /><Mark name="bea" kind="bee" size={52} /><Mark name="rook" kind="owl" size={52} /><Mark name="atlas" kind="octopus" size={52} /><Mark name="nudge" kind="rabbit" size={52} />
         </div>
