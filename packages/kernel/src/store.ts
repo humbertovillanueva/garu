@@ -191,6 +191,20 @@ export function localDay(at: Date | string): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/**
+ * Local midnight `back` days before `now`'s day, as a time. "The last 7 days" on every screen means today and the
+ * six calendar days before it, from this midnight on: a window counted in hours (7 × 24 h) reached into an
+ * eighth day that no bar or table row showed, and the week's total came out above the sum of its days.
+ */
+export function dayStart(now: Date, back = 0): number {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
+  return d.getTime();
+}
+/** The `n` local calendar days ending on `now`'s day, oldest first, as YYYY-MM-DD. */
+export function lastDays(now: Date, n: number): string[] {
+  return Array.from({ length: n }, (_, i) => localDay(new Date(dayStart(now, n - 1 - i))));
+}
+
 /** The Garufile's daily cap, once today's runs have reached it; null while there is room, or without a cap. */
 export function capReached(g: Garufile, store: RunStore, now = new Date()): { cap: number; runs: number } | null {
   const cap = g.budget.maxRunsPerDay;
@@ -324,9 +338,10 @@ export class RunStore {
    * that their results belong in the activity list instead.
    */
   today(now = new Date(), skip: ReadonlySet<string> = new Set()): { results: TodayResult[]; week: WeekStats } {
-    const weekAgo = now.getTime() - 7 * 86_400_000;
+    // Today and the six days before it, from their first midnight: the same days as the bars below.
+    const weekAgo = dayStart(now, 6);
     const results: TodayResult[] = [];
-    const days = Array.from({ length: 7 }, (_, i) => ({ day: localDay(new Date(now.getTime() - (6 - i) * 86_400_000)), runs: 0, actions: 0, asked: 0, costUsd: 0 }));
+    const days = lastDays(now, 7).map((day) => ({ day, runs: 0, actions: 0, asked: 0, costUsd: 0 }));
     const byDay = new Map(days.map((d) => [d.day, d]));
     const week: WeekStats = { runs: 0, actions: 0, asked: 0, costUsd: 0, priced: true, days };
     for (const agent of this.agents()) {
@@ -388,7 +403,8 @@ export class RunStore {
   }
 
   costByDay(days = 14, now = new Date()): { day: string; agent: string; costUsd: number; runs: number }[] {
-    const since = localDay(new Date(now.getTime() - days * 86_400_000));
+    // `days` calendar days ending today: the chart draws exactly these, so the table and the headline agree with it.
+    const since = localDay(new Date(dayStart(now, days - 1)));
     const buckets = new Map<string, { day: string; agent: string; costUsd: number; runs: number }>();
     for (const r of this.allRuns()) {
       const day = localDay(r.startedAt);

@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Recorder } from "./recorder.js";
-import { RunStore, localDay, summarizeRun, capReached, findInText, runText } from "./store.js";
+import { RunStore, localDay, summarizeRun, capReached, findInText, runText, dayStart, lastDays } from "./store.js";
 import { parseGarufile } from "./garufile.js";
 import { readRun } from "./recorder.js";
 
@@ -25,6 +25,44 @@ function makeRun(root: string, agent: string, opts: { status?: "ok" | "error"; c
   r.record({ type: "run.end", status: opts.status ?? "ok", costUsd: opts.cost ?? 0.001, priced: true, summary: "done" });
   return r;
 }
+
+/** A finished run written straight to disk with its own start time, for the day-window tests. */
+function runAt(root: string, agent: string, runId: string, startedAt: Date, costUsd = 0.001): void {
+  mkdirSync(join(root, agent), { recursive: true });
+  const events = [
+    { type: "run.start", agent, model: "m", trigger: "cron:0 7 * * *" },
+    { type: "policy.decision", callId: "c", decision: { action: "allow", ruleIndex: 0, matched: "*", reason: "r" } },
+    { type: "run.end", status: "ok", costUsd, priced: true, summary: "done" },
+  ];
+  writeFileSync(join(root, agent, `${runId}.jsonl`), events.map((event, i) => JSON.stringify({ seq: i + 1, ts: new Date(startedAt.getTime() + i * 1000).toISOString(), runId, agent, event })).join("\n") + "\n");
+}
+
+describe("day windows", () => {
+  it("the week is today and the six days before it, from midnight: the total equals the sum of the bars", () => {
+    const root = mkdtempSync(join(tmpdir(), "garu-store-days-"));
+    const now = new Date(2026, 11, 28, 13, 30); // Monday 2026-12-28, 13:30 local
+    runAt(root, "tick", "in-first", new Date(2026, 11, 22, 0, 30));   // the first day of the week, half an hour in
+    runAt(root, "tick", "out-eighth", new Date(2026, 11, 21, 23, 0)); // the evening before: inside 7 × 24 h, outside the week
+    runAt(root, "tick", "today", new Date(2026, 11, 28, 9, 0));
+    const store = new RunStore(root);
+    const { week } = store.today(now);
+    expect(week.days.map((d) => d.day)).toEqual(["2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28"]);
+    expect(week.runs).toBe(2);
+    expect(week.days.reduce((s, d) => s + d.runs, 0)).toBe(week.runs);
+    expect(week.days[0]!.runs).toBe(1);
+    // The cost table for 7 days starts on the same first day, never the one before.
+    const rows = store.costByDay(7, now);
+    expect(rows.map((r) => r.day)).toEqual(["2026-12-22", "2026-12-28"]);
+    expect(rows.reduce((s, r) => s + r.runs, 0)).toBe(2);
+    expect(lastDays(now, 3)).toEqual(["2026-12-26", "2026-12-27", "2026-12-28"]);
+    expect(new Date(dayStart(now, 6)).getHours()).toBe(0);
+  });
+  it("crosses a month and a daylight-saving change on calendar days", () => {
+    expect(lastDays(new Date(2026, 0, 2, 8), 3)).toEqual(["2025-12-31", "2026-01-01", "2026-01-02"]);
+    // 2026-11-01 is the fall-back Sunday in the US: the window still steps one day at a time.
+    expect(lastDays(new Date(2026, 10, 2, 8), 3)).toEqual(["2026-10-31", "2026-11-01", "2026-11-02"]);
+  });
+});
 
 describe("RunStore", () => {
   it("lists agents, summarizes runs newest first, and reads one run", () => {

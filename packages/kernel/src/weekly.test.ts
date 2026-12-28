@@ -28,6 +28,8 @@ describe("weekly", () => {
     log(join(root, "runs"), "bea", "r2", 3, { status: "error", costUsd: 0.002, priced: true });
     log(join(root, "runs"), "bea", "r3", 5, { status: "error", offline: true, costUsd: 0, priced: true });
     log(join(root, "runs"), "bea", "r4", 9, { status: "ok", costUsd: 0.5, priced: true }); // last week: out
+    // 6.9 days ago is inside 7 × 24 h but on the eighth calendar day: out, as Home's bars have it.
+    log(join(root, "runs"), "bea", "r5", 6.9, { status: "ok", costUsd: 0.5, priced: true }, 0);
     log(join(root, "runs"), "tick", "t1", 2, { status: "ok", costUsd: 0.001, priced: true });
     const memory = new Memory(join(root, "memory"));
     memory.add("bea", "fresh", "2026-11-12");

@@ -34,7 +34,8 @@
   // One stacked bar per day over the window, including days with nothing.
   const daysList = $derived.by(() => {
     const out: string[] = [];
-    for (let i = days - 1; i >= 0; i--) out.push(localDay(new Date(Date.now() - i * 86_400_000)));
+    // Calendar days, not 24-hour steps: a step over a daylight-saving change would land on the wrong day.
+    const today = new Date(); for (let i = days - 1; i >= 0; i--) out.push(localDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - i)));
     return out;
   });
   const byDay = $derived.by(() => {
