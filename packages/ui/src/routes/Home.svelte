@@ -17,6 +17,7 @@
   import { renderMarkdown } from "../lib/md";
   import { headline } from "../lib/text";
   import { foldRuns } from "../lib/runs";
+  import { blockedQualifier } from "../lib/runwords";
   import { t, parts } from "../lib/i18n.svelte";
   import { ticker } from "../lib/clock.svelte";
   import { prefs, setPref } from "../lib/prefs.svelte";
@@ -83,8 +84,8 @@
     if (r.status === "running") return { text: t("working now"), cls: "tag-ok" };
     if (r.status === "parked" || live.pending.some((p) => p.runId === r.runId)) return { text: t("waiting for you"), cls: "tag-ask" };
     if (r.offline || r.busy) return { text: statusLabel(runStatus(r)), cls: "" };
-    if (r.status !== "ok") return { text: statusLabel(r.status), cls: "tag-bad" };
-    if (r.blocked?.length) return { text: t("blocked"), cls: "tag-bad" };
+    // A run that ended with a refused call is done, with the refusal said after: "done · 1 call blocked".
+    if (r.status !== "ok" || r.toolCalls.block) return { text: `${statusLabel(r.status)}${r.toolCalls.block ? ` · ${blockedQualifier(r.toolCalls.block)}` : ""}`, cls: r.status === "ok" ? "tag-ok" : "tag-bad" };
     if (r.toolCalls.ask) return { text: r.toolCalls.ask === 1 ? t("asked you once") : t("asked you {n} times", { n: r.toolCalls.ask }), cls: "tag-ask" };
     return null;
   };
@@ -116,7 +117,7 @@
     out.push(live.up ? { ok: true, text: t("schedules running") } : { ok: false, text: isApp ? t("schedules off; start Garu on your computer with the login service") : t("schedules off; start Garu with --up or the login service"), to: href("settings") });
     if (live.reach) out.push({ ok: false, text: t("your phone can't reach this computer; Tailscale stopped {when}", { when: humanTime(live.reach.since) }), to: href("settings") });
     else if (!isApp) out.push({ ok: true, text: t("reachable from your phone") });
-    for (const a of signInSoon) for (const x of a.signInExpiring ?? []) { const days = Math.max(0, 7 - x.days); out.push({ ok: false, text: days === 0 ? t("{agent}'s {server} sign-in ends today", { agent: a.name, server: x.server }) : days === 1 ? t("{agent}'s {server} sign-in ends tomorrow", { agent: a.name, server: x.server }) : t("{agent}'s {server} sign-in ends in {days} days", { agent: a.name, server: x.server, days }), to: href("agent", a.name) }); }
+    for (const a of signInSoon) for (const x of a.signInExpiring ?? []) out.push({ ok: false, text: x.ended ? t("{agent}'s {server} sign-in ended {when}; sign in again", { agent: a.name, server: x.server, when: humanTime(x.endsAt) }) : x.endsAt ? t("{agent}'s {server} sign-in ends {when}", { agent: a.name, server: x.server, when: until(x.endsAt) }) : t("{agent}'s {server} sign-in ends in {days} days", { agent: a.name, server: x.server, days: Math.max(0, 7 - x.days) }), to: href("agent", a.name) });
     for (const a of needsSetup) out.push({ ok: false, text: isApp ? t("{agent} needs setup on your computer", { agent: a.name }) : t("{agent} needs setup: {what}", { agent: a.name, what: [...a.needs.map((v) => t("add {name} to .env", { name: v })), ...a.signIn.map((s) => t("sign in to {server}", { server: s }))].join(", ") }), to: href("agent", a.name) });
     return out;
   });

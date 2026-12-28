@@ -312,7 +312,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
     g.tools.flatMap((tl) => {
       if (tl.auth !== "oauth" || !/^https:\/\/accounts\.google\.com/.test(tl.oauth?.issuer ?? "")) return [];
       const at = signInFor(tl, authRoot).signedInAt();
-      return at ? [{ server: tl.name, at, days: Math.floor((Date.now() - at.getTime()) / 86_400_000) }] : [];
+      return at ? [{ server: tl.name, at, days: Math.floor((Date.now() - at.getTime()) / 86_400_000), endsAt: new Date(at.getTime() + 7 * 86_400_000) }] : [];
     });
   // A push on day six, once per sign-in: the sign-ins pinged are kept in a file, so a restart doesn't ring twice.
   const signInPingsPath = join(opts.root, ".garu", "signin-pings.json");
@@ -582,7 +582,9 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
     const signIn = g && !opts.demo ? g.tools.filter((t) => t.auth === "oauth" && !signInFor(t, authRoot).signedIn()).map((t) => t.name) : [];
     // Google ends a sign-in after seven days while the OAuth app is in Testing (docs/google.md). From the
     // sixth day the home screen says so, so the owner signs in again before a morning run fails.
-    const signInExpiring = g && !opts.demo ? googleSignIns(g).filter((s) => s.days >= 6).map(({ server, days }) => ({ server, days })) : [];
+    // The page gets when it ends and whether it already has; the agent's status stays its schedule (the connection is a
+    // separate fact, shown as one).
+    const signInExpiring = g && !opts.demo ? googleSignIns(g).filter((s) => s.days >= 6).map(({ server, days, endsAt }) => ({ server, days, endsAt: endsAt.toISOString(), ended: endsAt.getTime() <= Date.now() })) : [];
     const status = pending.length ? "waiting" : inFlight ? "working" : g?.paused ? "paused" : needs.length || signIn.length ? "needs-setup" : cron && (opts.up || opts.demo) ? "scheduled" : "idle";
     const price = g ? (g.budget.pricing ?? priceFor(g.model)) : null;
     return {
@@ -1151,7 +1153,8 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         const all = inbox.all();
         return json(res, {
           pending: inbox.pending(),
-          recent: all.slice(-50).reverse(),
+          // The newest fifty decisions, newest decision first: an ask answered late (or expired a day later) sits where it was decided.
+          recent: all.filter((r) => r.decision).sort((a, b) => b.decision!.at.localeCompare(a.decision!.at)).slice(0, 50),
           grants: grants.active().map((g) => ({ ...g, label: describeGrant(g) })),
           suggestions: suggestRules(all, { dismissed }),
         });

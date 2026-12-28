@@ -2,7 +2,7 @@
   import { api, live, agentByName, loader, HttpError, errorText } from "../lib/api.svelte";
   import { announce } from "../lib/a11y.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
-  import { href } from "../lib/router.svelte";
+  import { href, route } from "../lib/router.svelte";
   import { usd, span, humanTime, clock, cronLabel, triggerLabel, plainTimes, until, statusLabel, actionWord, wouldWord } from "../lib/format";
   import { renderMarkdown } from "../lib/md";
   import Mark from "../lib/components/Mark.svelte";
@@ -150,7 +150,9 @@
   });
   const ruleFor = (c: Replay["changed"][number]) => (c.now.ruleIndex >= 0 ? t("rule {n} ({tool})", { n: c.now.ruleIndex + 1, tool: c.now.matched }) : t("no rule matches"));
   let steps = $state(false);
-  $effect(() => { if (status === "running") steps = true; });
+  // #/run/<agent>/<run>?call=<id> (from a decided ask in the inbox) opens the steps on that call.
+  const focusCall = $derived(route.query["call"] ?? "");
+  $effect(() => { if (status === "running" || focusCall) steps = true; });
 </script>
 
 <section class="space-y-5">
@@ -159,7 +161,7 @@
     <div class="min-w-0 flex-1">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <a href={href("agent", agent)} class="text-[20px] font-semibold tracking-tight hover:underline">{agent}</a>
-        {#if events}<Status {status} />{/if}
+        {#if events}<Status {status} blocked={status === "running" ? 0 : (why?.blocked.reduce((s, b) => s + b.n, 0) ?? 0)} />{/if}
         {#if end && !live.demo && a?.configured}<button class="btn py-0.5 text-[12px]" disabled={again} onclick={runAgain}>{again ? t("Starting…") : t("Run again")}</button>{/if}
       </div>
       {#if start}
@@ -232,7 +234,7 @@
     {/if}
     <details class="panel" bind:open={steps}>
       <summary class="cursor-pointer px-4 py-3 text-[13.5px] text-fg-2">{t("How it was made")} <span class="text-mute">· {t("{n} steps", { n: events.length })}</span></summary>
-      <div class="border-t hairline p-4"><Timeline {events} running={status === "running"} /></div>
+      <div class="border-t hairline p-4"><Timeline {events} running={status === "running"} focus={focusCall} /></div>
     </details>
   {/if}
 </section>

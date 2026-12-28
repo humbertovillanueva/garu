@@ -84,7 +84,8 @@
       d.cost += r.costUsd; d.count++;
       const last = d.rows.at(-1);
       const status = runStatus(r);
-      if (last && last.agent === r.agent && last.status === status) last.runs.push(r);
+      // A run with a refused call never folds into "all done" beside clean ones.
+      if (last && last.agent === r.agent && last.status === status && Boolean(last.runs[0]!.toolCalls.block) === Boolean(r.toolCalls.block)) last.runs.push(r);
       else d.rows.push({ agent: r.agent, status, runs: [r] });
     }
     return out;
@@ -150,7 +151,7 @@
                 <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1 sm:flex-nowrap">
                   <span class="min-w-0 flex-1 truncate font-bold sm:w-[88px] sm:flex-none" style="color: {colorOf(first.agent)}">{first.agent}</span>
                   <span class="order-last min-w-0 basis-full truncate text-[14.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1" title={summary(first)}>{summary(first) || triggerLabel(first.trigger)}</span>
-                  <Status status={row.status} />
+                  <Status status={row.status} blocked={first.toolCalls.block} />
                   <span class="flex-none whitespace-nowrap text-right text-[13px] tabular-nums text-mute sm:w-[72px]">{clock(first.startedAt)}</span>
                 </div>
                 {#if first.match}<div class="truncate border-l-2 sm:ml-[102px] pl-2.5 text-[13px] text-mute" style="border-color: var(--color-line-2)">{#each lit(first.match) as piece, i (i)}{#if piece.hit}<mark class="rounded-sm px-0.5" style="background: color-mix(in oklab, var(--color-ask) 25%, transparent); color: var(--color-fg)">{piece.text}</mark>{:else}{piece.text}{/if}{/each}</div>{/if}
