@@ -139,11 +139,11 @@
   // "Tell an agent": pick a face, write, send; the agent's page opens on its thread. Agents with a Garufile and
   // their setup done can be told things; the server says if one is busy or the demo.
   const talkable = $derived(live.agents.filter((a) => a.configured && a.status !== "needs-setup"));
-  let to = $state<string | null>(null);
+  let to = $state("");
   let msg = $state("");
   let sending = $state(false);
   let tellError = $state<string | null>(null);
-  $effect(() => { if (talkable.length === 1 && !to) to = talkable[0]!.name; if (to && !talkable.some((a) => a.name === to)) to = null; });
+  $effect(() => { if (talkable.length === 1 && !to) to = talkable[0]!.name; if (to && !talkable.some((a) => a.name === to)) to = ""; });
   async function tell() {
     const text = msg.trim();
     if (!to || !text || sending) return;
@@ -238,15 +238,16 @@
       {/if}
 
       {#if talkable.length}
-        <!-- Tell an agent: pick a face, write, send; its page opens on the thread, where the reply lands. -->
+        <!-- Tell an agent: pick one by name, write, send; its page opens on the thread, where the reply lands. One face at most. -->
         <form class="panel rise flex flex-wrap items-center gap-x-2.5 gap-y-2 px-3 py-2.5 sm:flex-nowrap" onsubmit={(e) => { e.preventDefault(); void tell(); }} aria-label={t("Tell an agent")}>
-          <div class="flex basis-full items-center sm:basis-auto" role="group" aria-label={t("Which agent")}>
-            {#each talkable as a (a.name)}
-              <button type="button" class="face -mr-1.5 rounded-full" class:picked={to === a.name} class:dim={to !== null && to !== a.name} aria-pressed={to === a.name} aria-label={a.name} title={a.name} onclick={() => (to = to === a.name ? null : a.name)}><Mark name={a.name} size={30} status={a.status} /></button>
-            {/each}
-            {#if to}<span class="ml-3 text-[13.5px] font-bold" style="color: {colorOf(to)}">{to}</span>{/if}
-          </div>
-          <input class="field min-w-0 flex-1 !min-h-[38px] !py-1.5 !text-[13.5px]" placeholder={to ? t("Tell {name} something…", { name: to }) : t("Pick a face, then tell it something…")} aria-label={to ? t("Tell {name} something…", { name: to }) : t("Pick a face, then tell it something…")} bind:value={msg} disabled={!to || sending} />
+          <label class="flex flex-none items-center gap-2">
+            {#if to}<Mark name={to} size={26} />{/if}
+            <select class="field !w-auto !min-h-[38px] !py-1.5 !text-[13.5px] font-semibold" bind:value={to} aria-label={t("Which agent")} style={to ? `color: ${colorOf(to)}` : ""}>
+              <option value="">{t("Tell…")}</option>
+              {#each talkable as a (a.name)}<option value={a.name}>{a.name}</option>{/each}
+            </select>
+          </label>
+          <input class="field min-w-0 flex-1 !min-h-[38px] !py-1.5 !text-[13.5px]" placeholder={to ? t("Tell {name} something…", { name: to }) : t("Pick an agent, then tell it something…")} aria-label={to ? t("Tell {name} something…", { name: to }) : t("Pick an agent, then tell it something…")} bind:value={msg} disabled={!to || sending} />
           <button type="submit" class="btn btn-primary flex-none !py-1.5 !text-[13px]" disabled={!to || !msg.trim() || sending}>{sending ? t("Sending…") : t("Send")}</button>
           {#if tellError}<span role="alert" class="basis-full text-[12.5px]" style="color: var(--color-bad)">{tellError}</span>{/if}
         </form>
@@ -264,22 +265,20 @@
             <!-- The day as a track: the faces at their hours, now as a line, what's still to come ahead. -->
             <div class="px-4 pb-3 pt-4"><DayTrack runs={runsOf} agents={live.agents} {routines} /></div>
             {#each workingUnlisted as a (a.name)}
-              <a href={href("agent", a.name)} class="row flex flex-wrap items-start gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap sm:items-center">
-                <Mark name={a.name} size={34} status={a.status} />
-                <span class="min-w-0 flex-1 truncate pt-1.5 font-bold sm:w-[72px] sm:flex-none sm:pt-0" style="color: {colorOf(a.name)}">{a.name}</span>
-                <span class="order-last min-w-0 basis-full pl-[48px] text-[14px] leading-snug text-fg-2 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0">{statusLine(a)}</span>
+              <a href={href("agent", a.name)} class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap">
+                <span class="min-w-0 flex-1 truncate font-bold sm:w-[88px] sm:flex-none" style="color: {colorOf(a.name)}">{a.name}</span>
+                <span class="order-last min-w-0 basis-full text-[14px] leading-snug text-fg-2 sm:order-none sm:basis-0 sm:flex-1">{statusLine(a)}</span>
                 <span class="tag tag-ok">{t("working now")}</span>
               </a>
             {/each}
             {#each groups as g (g[0]!.agent + g[0]!.runId)}
               {@const r = g[0]!}
               {@const tag = g.length > 1 ? null : rowTag(r)}
-              <a href={href("run", r.agent, r.runId)} class="row flex flex-wrap items-start gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap sm:items-center">
-                <Mark name={r.agent} size={34} status={r.status === "running" ? "working" : undefined} />
-                <span class="min-w-0 flex-1 truncate pt-1.5 font-bold sm:w-[72px] sm:flex-none sm:pt-0" style="color: {colorOf(r.agent)}">{r.agent}{#if g.length > 1}<span class="ml-1.5 text-[12px] font-semibold text-mute" title={t("{n} runs, the same result each time", { n: g.length })}>×{g.length}</span>{/if}</span>
-                <span class="order-last min-w-0 basis-full pl-[48px] text-[14px] leading-snug text-fg-2 line-clamp-2 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0" title={r.summary ? oneLine(r.summary) : ""}>{rowText(r)}</span>
-                {#if tag}<span class="tag {tag.cls} mt-1.5 sm:mt-0">{tag.text}</span>{/if}
-                <span class="flex-none whitespace-nowrap pt-1.5 text-right text-[13px] tabular-nums text-mute sm:pt-0" class:sm:w-[72px]={g.length === 1}>{#if g.length > 1}{clock(g.at(-1)!.startedAt)} – {clock(r.endedAt ?? r.startedAt)}{:else}{humanTime(r.endedAt ?? r.startedAt)}{/if}</span>
+              <a href={href("run", r.agent, r.runId)} class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap">
+                <span class="min-w-0 flex-1 truncate font-bold sm:w-[88px] sm:flex-none" style="color: {colorOf(r.agent)}">{r.agent}{#if g.length > 1}<span class="ml-1.5 text-[12px] font-semibold text-mute" title={t("{n} runs, the same result each time", { n: g.length })}>×{g.length}</span>{/if}</span>
+                <span class="order-last min-w-0 basis-full text-[14px] leading-snug text-fg-2 line-clamp-2 sm:order-none sm:basis-0 sm:flex-1" title={r.summary ? oneLine(r.summary) : ""}>{rowText(r)}</span>
+                {#if tag}<span class="tag {tag.cls}">{tag.text}</span>{/if}
+                <span class="flex-none whitespace-nowrap text-right text-[13px] tabular-nums text-mute" class:sm:w-[72px]={g.length === 1}>{#if g.length > 1}{clock(g.at(-1)!.startedAt)} – {clock(r.endedAt ?? r.startedAt)}{:else}{humanTime(r.endedAt ?? r.startedAt)}{/if}</span>
               </a>
             {/each}
             {#if !workingUnlisted.length && !runsOf.length}
@@ -287,7 +286,6 @@
             {/if}
             {#if yesterday?.runs}
               <a href={href("runs")} class="row flex items-center gap-3.5 px-4 py-3 text-[13.5px] text-mute">
-                <span class="w-8 flex-none"></span>
                 <span class="min-w-0 flex-1 truncate">{t("Yesterday · {n} runs · {cost}", { n: yesterday.runs, cost: usd(yesterday.costUsd, week?.priced ?? true) })}</span>
                 <span>{t("see all")} ›</span>
               </a>
@@ -339,12 +337,12 @@
           <div class="space-y-2.5">
             {#each comingUp.slice(0, 4) as a (a.name)}
               <a href={href("agent", a.name)} class="flex items-center gap-2.5 text-[13.5px]" title={a.description || cronLabel(a.cron)}>
-                <Mark name={a.name} size={24} /><span class="min-w-0 flex-1 leading-tight"><span class="font-bold" style="color: {colorOf(a.name)}">{a.name}</span><span class="block truncate text-[12.5px] text-mute">{cronLabel(a.cron)}</span></span><span class="flex-none text-fg-2">{until(a.nextRun)}</span>
+<span class="min-w-0 flex-1 leading-tight"><span class="font-bold" style="color: {colorOf(a.name)}">{a.name}</span><span class="block truncate text-[12.5px] text-mute">{cronLabel(a.cron)}</span></span><span class="flex-none text-fg-2">{until(a.nextRun)}</span>
               </a>
             {/each}
             {#each routinesUp.slice(0, 3) as r (r.id)}
               <a href={href("agent", r.agent)} class="flex items-center gap-2.5 text-[13.5px]" title={r.message}>
-                <Mark name={r.agent} size={24} /><span class="min-w-0 flex-1 leading-tight"><span class="font-bold" style="color: {colorOf(r.agent)}">{r.agent}</span><span class="block truncate text-[12.5px] text-mute">{t("routine")} · {r.message}</span></span><span class="flex-none text-fg-2">{until(r.nextAt)}</span>
+<span class="min-w-0 flex-1 leading-tight"><span class="font-bold" style="color: {colorOf(r.agent)}">{r.agent}</span><span class="block truncate text-[12.5px] text-mute">{t("routine")} · {r.message}</span></span><span class="flex-none text-fg-2">{until(r.nextAt)}</span>
               </a>
             {/each}
           </div>
@@ -398,12 +396,3 @@
   {/if}
 </section>
 
-<style>
-  /* The faces you can tell something: the picked one steps forward in its color, the rest step back. */
-  .face { transition: transform .18s cubic-bezier(.2,.8,.2,1), opacity .18s; outline-offset: 2px; }
-  .face.picked { transform: scale(1.18); z-index: 1; position: relative; }
-  .face.dim { opacity: .5; }
-  .face:hover { opacity: 1; transform: scale(1.1); }
-  .face.picked:hover { transform: scale(1.18); }
-  @media (prefers-reduced-motion: reduce) { .face { transition: none } }
-</style>

@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
-   * The day as a track. Every run of today sits at its hour as the agent's face; what fires later today
-   * sits ahead as a hollow face; a line marks now. Hover or focus a face for the run in one sentence, press
-   * it for the run itself (or the agent, for one still to come). The hours shown are the day's working
+   * The day as a track. Every run of today sits at its hour as a dot in the agent's color; what fires later
+   * today sits ahead as a hollow dot; a line marks now. Hover or focus a dot and the line under the track names
+   * the agent, with its face, and says the run in one sentence; press it for the run itself (or the agent, for
+   * one still to come). The hours shown are the day's working
    * stretch (6 to 22 at least), widened to hold whatever ran earlier or fires later.
    */
   import type { Agent, Routine, RunSummary } from "../types";
@@ -77,8 +78,8 @@
   const span = $derived((to - from) * HOUR);
   const xOf = (at: number) => ((at - dayStart - from * HOUR) / span) * 100;
 
-  // Lanes: a face takes about a 36 px slot; on a 700 px track that is 5% of the width, more on a phone.
-  const SLOT = $derived(compact ? 9 : 5.2);
+  // Lanes: a dot takes about a 20 px slot; on a 700 px track that is 3% of the width, more on a phone.
+  const SLOT = $derived(compact ? 5 : 3);
   const stops = $derived.by((): Stop[] => {
     const lastX: number[] = [];
     return raw.map((s) => {
@@ -95,19 +96,19 @@
   // Hour labels: every 2 h on a wide track, every 4 h on a phone; the first and last always.
   const hours = $derived.by(() => { const step = compact ? 4 : 2; const out: number[] = []; for (let h = from; h <= to; h++) if ((h - from) % step === 0 || h === to) out.push(h); return out; });
   const hourLabel = (h: number) => { const d = new Date(dayStart + h * HOUR); return d.toLocaleTimeString(undefined, { hour: "numeric" }).replace(/\s?(AM|PM|a\.\s?m\.|p\.\s?m\.)$/i, (m) => m.trim().slice(0, 1).toLowerCase()); };
-  const size = $derived(compact ? 26 : 32);
+  const size = $derived(compact ? 12 : 14);
   const step = $derived(size + 8);
   const past = $derived(stops.filter((s) => s.tone !== "next").length);
   const ahead = $derived(stops.filter((s) => s.tone === "next").length);
   /** The soonest run anywhere, for a quiet day: tomorrow's 8 AM, say. */
   const soonest = $derived([...agents].filter((a) => a.nextRun && a.status !== "needs-setup" && !a.paused).sort((a, b) => a.nextRun!.localeCompare(b.nextRun!))[0] ?? null);
   const ring = (tone: Tone) => tone === "bad" ? "var(--color-bad)" : tone === "ask" ? "var(--color-ask)" : tone === "mute" ? "var(--color-mute)" : "transparent";
-  // One card for the face under the pointer (or the focused one), placed from the track's edges so it never leaves it.
+  // The dot under the pointer (or the focused one): the line under the track says it.
   let shown = $state<string | null>(null);
   const tip = $derived(stops.find((s) => s.key === shown) ?? null);
 </script>
 
-<div class="track relative select-none" style="--size: {size}px; height: {lanes * step + 44}px" role="group" aria-label={t("Today, hour by hour")}>
+<div class="track relative select-none" style="--size: {size}px; height: {lanes * step + 40}px" role="group" aria-label={t("Today, hour by hour")}>
   <!-- The hours: a hairline per label, the label under it. -->
   {#each hours as h (h)}
     <!-- An hour label too close to the now pill steps aside for it. -->
@@ -126,20 +127,13 @@
   </span>
 
   {#each stops as s (s.key)}
-    <a href={s.to} class="stop absolute grid place-items-center rounded-full" class:next={s.tone === "next"} class:lit={shown === s.key} class:bead={s.small}
-       style="left: {s.x}%; bottom: {22 + 10 + s.lane * step}px; width: var(--size); height: var(--size); --ring: {ring(s.tone)}"
+    <a href={s.to} class="stop absolute grid place-items-center rounded-full" class:next={s.tone === "next"} class:lit={shown === s.key} class:small={s.small} class:live={s.live}
+       style="left: {s.x}%; bottom: {22 + 8 + s.lane * step}px; width: calc(var(--size) + 10px); height: calc(var(--size) + 10px); --c: {colorOf(s.agent)}; --ring: {ring(s.tone)}"
        aria-label="{s.agent} · {s.when} · {s.text}"
        onmouseenter={() => (shown = s.key)} onmouseleave={() => (shown = shown === s.key ? null : shown)} onfocus={() => (shown = s.key)} onblur={() => (shown = shown === s.key ? null : shown)}>
-      {#if s.small}<span class="block rounded-full" style="width: 10px; height: 10px; background: {colorOf(s.agent)}; box-shadow: 0 0 0 2px color-mix(in oklab, {colorOf(s.agent)} 30%, transparent)"></span>
-      {:else}<Mark name={s.agent} size={size} status={s.live ? "working" : "idle"} />{/if}
+      <span class="dotmark block rounded-full" aria-hidden="true"></span>
     </a>
   {/each}
-  {#if tip}
-    <div class="tip panel-raised" role="tooltip" style="left: clamp(0px, calc({tip.x}% - 120px), calc(100% - 240px)); bottom: {22 + 10 + (tip.lane + 1) * step + 6}px">
-      <span class="flex items-baseline gap-2"><b style="color: {colorOf(tip.agent)}">{tip.agent}</b><span class="text-[12px] tabular-nums text-mute">{tip.when}</span></span>
-      <span class="mt-0.5 block text-[12.5px] leading-snug text-fg-2">{tip.text}</span>
-    </div>
-  {/if}
 
   {#if !stops.length}
     <p class="absolute left-0 right-0 top-1 text-center text-[13px] text-mute">
@@ -148,19 +142,27 @@
   {/if}
 </div>
 {#if stops.length}
-  <p class="mt-2 text-[12.5px] text-mute">
-    {past === 0 ? t("Nothing has run yet") : past === 1 ? t("1 run so far") : t("{n} runs so far", { n: past })}{#if ahead}{" · "}{ahead === 1 ? t("1 more to come today") : t("{n} more to come today", { n: ahead })}{/if}
+  <!-- The line under the track: the day in numbers, or the dot under the pointer in words. -->
+  <p class="mt-2 flex min-h-[22px] items-center gap-2 text-[12.5px] text-mute" aria-live="polite">
+    {#if tip}
+      <Mark name={tip.agent} size={18} status={tip.live ? "working" : "idle"} /><span class="min-w-0 truncate"><b class="font-bold" style="color: {colorOf(tip.agent)}">{tip.agent}</b> · <span class="tabular-nums">{tip.when}</span> · <span class="text-fg-2">{tip.text}</span></span>
+    {:else}
+      <span>{past === 0 ? t("Nothing has run yet") : past === 1 ? t("1 run so far") : t("{n} runs so far", { n: past })}{#if ahead}{" · "}{ahead === 1 ? t("1 more to come today") : t("{n} more to come today", { n: ahead })}{/if}</span>
+    {/if}
   </p>
 {/if}
 
 <style>
-  .stop { transform: translateX(-50%); outline-offset: 3px; transition: transform .18s cubic-bezier(.2,.8,.2,1), opacity .18s; }
-  .stop::before { content: ""; position: absolute; inset: -3px; border-radius: 9999px; border: 2px solid var(--ring); pointer-events: none; }
-  /* What is still to come: a hollow face, dashed, until its time. */
-  .stop.next { opacity: .55; }
-  .stop.next::before { border: 1.5px dashed var(--color-mute); inset: -4px; }
-  .stop.bead::before { border: none; }
-  .stop.lit, .stop:focus-visible { transform: translateX(-50%) scale(1.15); z-index: 5; opacity: 1; }
-  .tip { position: absolute; width: 240px; padding: 10px 12px; text-align: left; pointer-events: none; z-index: 6; animation: rise .15s ease both; }
-  @media (prefers-reduced-motion: reduce) { .stop { transition: none } .tip { animation: none } }
+  .stop { transform: translateX(-50%); outline-offset: 2px; transition: transform .18s cubic-bezier(.2,.8,.2,1), opacity .18s; }
+  /* The dot: the agent's color, a soft halo of it; an ask or a failure puts its own ring outside. */
+  .dotmark { width: var(--size); height: var(--size); background: var(--c); box-shadow: 0 0 0 3px color-mix(in oklab, var(--c) 28%, transparent); transition: transform .18s cubic-bezier(.2,.8,.2,1); }
+  .stop::before { content: ""; position: absolute; inset: 1px; border-radius: 9999px; border: 2px solid var(--ring); pointer-events: none; }
+  /* A heartbeat's repeats: smaller, quieter. */
+  .stop.small .dotmark { transform: scale(.6); box-shadow: none; opacity: .7; }
+  /* What is still to come: hollow, dashed, until its time. */
+  .stop.next .dotmark { background: transparent; border: 2px dashed var(--c); box-shadow: none; opacity: .75; }
+  .stop.live .dotmark { animation: pulse 1.6s ease-in-out infinite; }
+  .stop.lit .dotmark, .stop:focus-visible .dotmark { transform: scale(1.35); opacity: 1; }
+  .stop.lit, .stop:focus-visible { z-index: 5; }
+  @media (prefers-reduced-motion: reduce) { .stop, .dotmark { transition: none; animation: none } }
 </style>

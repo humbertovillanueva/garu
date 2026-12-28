@@ -799,7 +799,8 @@ export const es: Record<string, string> = {
   "Tell an agent": "Dile algo a un agente",
   "Which agent": "Qué agente",
   "Tell {name} something…": "Dile algo a {name}…",
-  "Pick a face, then tell it something…": "Elige una cara y dile algo…",
+  "Pick an agent, then tell it something…": "Elige un agente y dile algo…",
+  "Tell…": "Dile a…",
   "Sending…": "Enviando…",
   // ---- New agent: what each catalog agent wants first
   "{keys} in .env": "{keys} en .env",
