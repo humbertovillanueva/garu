@@ -14,6 +14,8 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - catalog: the ones that need nothing first
 - new agent: what each one needs, on the card and the site
 - docs: bull in the agent lists
+- changelog: today
+- site: ten agents, and a dot before the badge
 
 ## 2026-12-27
 
