@@ -136,7 +136,7 @@
   // The day under the pointer in the week's bars; the line under them says it.
   let hoverDay = $state<string | null>(null);
   const dayWords = (d: { day: string; runs: number; asked: number; costUsd: number }) => `${new Date(d.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}: ${d.runs === 1 ? t("1 run") : t("{n} runs", { n: d.runs })}, ${d.asked === 0 ? t("never asked you") : d.asked === 1 ? t("asked you once") : t("asked you {n} times", { n: d.asked })}, ${usd(d.costUsd, week?.priced ?? true)}`;
-  // "Tell an agent": pick a face, write, send; the agent's page opens on its thread. Agents with a Garufile and
+  // "Tell an agent": pick one by name, write, send; the agent's page opens on its thread. Agents with a Garufile and
   // their setup done can be told things; the server says if one is busy or the demo.
   const talkable = $derived(live.agents.filter((a) => a.configured && a.status !== "needs-setup"));
   let to = $state("");
@@ -238,10 +238,9 @@
       {/if}
 
       {#if talkable.length}
-        <!-- Tell an agent: pick one by name, write, send; its page opens on the thread, where the reply lands. One face at most. -->
+        <!-- Tell an agent: pick one by name, write, send; its page opens on the thread, where the reply lands. The name in its color, no face. -->
         <form class="panel rise flex flex-wrap items-center gap-x-2.5 gap-y-2 px-3 py-2.5 sm:flex-nowrap" onsubmit={(e) => { e.preventDefault(); void tell(); }} aria-label={t("Tell an agent")}>
-          <label class="flex flex-none items-center gap-2">
-            {#if to}<Mark name={to} size={26} />{/if}
+          <label class="flex flex-none items-center">
             <select class="field !w-auto !min-h-[38px] !py-1.5 !text-[13.5px] font-semibold" bind:value={to} aria-label={t("Which agent")} style={to ? `color: ${colorOf(to)}` : ""}>
               <option value="">{t("Tell…")}</option>
               {#each talkable as a (a.name)}<option value={a.name}>{a.name}</option>{/each}
@@ -262,7 +261,7 @@
           <Skeleton rows={3} h={52} />
         {:else}
           <div class="panel rise divide-y divide-line overflow-hidden">
-            <!-- The day as a track: the faces at their hours, now as a line, what's still to come ahead. -->
+            <!-- The day as a track: the runs as dots at their hours, now as a line, what's still to come ahead. -->
             <div class="px-4 pb-3 pt-4"><DayTrack runs={runsOf} agents={live.agents} {routines} /></div>
             {#each workingUnlisted as a (a.name)}
               <a href={href("agent", a.name)} class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 sm:flex-nowrap">
@@ -337,12 +336,12 @@
           <div class="space-y-2.5">
             {#each comingUp.slice(0, 4) as a (a.name)}
               <a href={href("agent", a.name)} class="flex items-center gap-2.5 text-[13.5px]" title={a.description || cronLabel(a.cron)}>
-<span class="min-w-0 flex-1 leading-tight"><span class="font-bold" style="color: {colorOf(a.name)}">{a.name}</span><span class="block truncate text-[12.5px] text-mute">{cronLabel(a.cron)}</span></span><span class="flex-none text-fg-2">{until(a.nextRun)}</span>
+                <span class="min-w-0 flex-1 leading-tight"><span class="font-bold" style="color: {colorOf(a.name)}">{a.name}</span><span class="block truncate text-[12.5px] text-mute">{cronLabel(a.cron)}</span></span><span class="flex-none text-fg-2">{until(a.nextRun)}</span>
               </a>
             {/each}
             {#each routinesUp.slice(0, 3) as r (r.id)}
               <a href={href("agent", r.agent)} class="flex items-center gap-2.5 text-[13.5px]" title={r.message}>
-<span class="min-w-0 flex-1 leading-tight"><span class="font-bold" style="color: {colorOf(r.agent)}">{r.agent}</span><span class="block truncate text-[12.5px] text-mute">{t("routine")} · {r.message}</span></span><span class="flex-none text-fg-2">{until(r.nextAt)}</span>
+                <span class="min-w-0 flex-1 leading-tight"><span class="font-bold" style="color: {colorOf(r.agent)}">{r.agent}</span><span class="block truncate text-[12.5px] text-mute">{t("routine")} · {r.message}</span></span><span class="flex-none text-fg-2">{until(r.nextAt)}</span>
               </a>
             {/each}
           </div>
