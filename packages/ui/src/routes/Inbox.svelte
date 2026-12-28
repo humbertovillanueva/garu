@@ -140,16 +140,15 @@
           <div class="panel rise divide-y divide-line overflow-hidden">
             {#each recent as r (r.id)}
               <a href={href("run", r.agent, r.runId)} class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 text-[13.5px]">
-                <Mark name={r.agent} size={32} />
-                <span class="min-w-0 flex-1 truncate font-bold sm:w-[64px] sm:flex-none" style="color: {colorOf(r.agent)}">{r.agent}</span>
-                <span class="mono order-last min-w-0 basis-full truncate pl-[46px] text-[12.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0 sm:text-[13.5px]" title={r.tool}>{r.tool}</span>
+                <span class="min-w-0 flex-1 truncate font-bold sm:w-[88px] sm:flex-none" style="color: {colorOf(r.agent)}">{r.agent}</span>
+                <span class="mono order-last min-w-0 basis-full truncate text-[12.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1 sm:text-[13.5px]" title={r.tool}>{r.tool}</span>
                 {#if expired(r.decision?.by)}
                   <span class="tag tag-bad">{t("expired")}</span>
                 {:else}
                   <span class="tag" class:tag-ok={r.decision?.approved} class:tag-bad={!r.decision?.approved}>{r.decision?.approved ? t("approved") : t("declined")}</span>
                 {/if}
                 <span class="flex-none whitespace-nowrap text-right text-[13px] tabular-nums text-mute sm:w-[88px]">{when(r.decision?.at)}</span>
-                {#if r.decision?.note}<span class="order-last basis-full pl-[46px] text-[12.5px] italic text-mute">“{r.decision.note}”</span>{/if}
+                {#if r.decision?.note}<span class="order-last basis-full text-[12.5px] italic text-mute sm:pl-[102px]">“{r.decision.note}”</span>{/if}
               </a>
             {/each}
           </div>
