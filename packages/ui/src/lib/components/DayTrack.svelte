@@ -149,7 +149,7 @@
 </div>
 {#if stops.length}
   <p class="mt-2 text-[12.5px] text-mute">
-    {past === 0 ? t("Nothing has run yet") : past === 1 ? t("1 run so far") : t("{n} runs so far", { n: past })}{#if ahead} · {ahead === 1 ? t("1 more to come today") : t("{n} more to come today", { n: ahead })}{/if}
+    {past === 0 ? t("Nothing has run yet") : past === 1 ? t("1 run so far") : t("{n} runs so far", { n: past })}{#if ahead}{" · "}{ahead === 1 ? t("1 more to come today") : t("{n} more to come today", { n: ahead })}{/if}
   </p>
 {/if}
 
