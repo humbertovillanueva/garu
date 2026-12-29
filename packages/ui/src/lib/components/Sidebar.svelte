@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * The shell's navigation. Desktop: a sidebar of names, 240 px wide, that folds to a 64 px rail of icons; the pages
-   * first, then the agents the owner pinned (a small face beside each, the one place faces appear in navigation),
-   * then the rest by name on request, then Settings. Phone: a slim top bar and the tab bar within thumb reach.
+   * first, then the agents the owner pinned, then the rest on request, each with its small face (22 px) and its role
+   * in a word, then Settings. Phone: a slim top bar and the tab bar within thumb reach.
    */
   import Logo from "./Logo.svelte";
   import { route, href } from "../router.svelte";
@@ -45,6 +45,10 @@
   /** An agent that wants the owner: an ask waiting, or a run it cannot start. */
   const wants = (a: (typeof live.agents)[number]) => a.status === "waiting" || a.status === "needs-setup" || Boolean(a.availability && !a.availability.canRun);
   const whatsNew = $derived(prefs.seenRelease !== latest.id);
+  const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  /** One short line on Garu itself; the whole story on hover. */
+  const health = $derived(live.up ? t("Garu is running") : t("Schedules off"));
+  const healthTitle = $derived(live.up ? t("On this computer, schedules running") : t("On this computer, schedules off"));
 </script>
 
 <!-- Desktop sidebar -->
@@ -85,10 +89,10 @@
     {/if}
     <nav aria-label={t("Agents")} class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden px-2 py-1">
       {#each pinned as a (a.name)}
-        <a href={href("agent", a.name)} class="side agent" class:active={isActive("agent", a.name)} class:collapsed title={collapsed ? `${a.name}${roleOf(a) ? ` · ${roleOf(a)}` : ""}` : undefined}>
+        <a href={href("agent", a.name)} class="side agent" class:active={isActive("agent", a.name)} class:collapsed title={collapsed ? `${cap(a.name)}${roleOf(a) ? ` · ${roleOf(a)}` : ""}` : undefined}>
           <span class="icon"><Mark name={a.name} size={collapsed ? 26 : 22} status={a.status} /></span>
           {#if !collapsed}
-            <span class="min-w-0 flex-1 truncate">{a.name}</span>
+            <span class="min-w-0 flex-1 truncate">{cap(a.name)}</span>
             {#if roleOf(a)}<span class="truncate text-[12px] text-mute">{roleOf(a)}</span>{/if}
           {/if}
           {#if wants(a)}<span class="dot flex-none" class:absolute={collapsed} class:right-2={collapsed} class:top-1.5={collapsed} style="width: 6px; height: 6px; background: var(--color-ask)"></span>{/if}
@@ -96,10 +100,11 @@
       {/each}
       {#if !collapsed && others.length}
         {#if showAll}
+          {#if pinned.length}<div class="mx-2 my-1.5 border-t hairline" role="separator"></div>{/if}
           {#each others as a (a.name)}
             <a href={href("agent", a.name)} class="side agent" class:active={isActive("agent", a.name)}>
-              <span class="icon"><span class="dot" style="width: 8px; height: 8px; background: var(--color-line-2)"></span></span>
-              <span class="min-w-0 flex-1 truncate">{a.name}</span>
+              <span class="icon"><Mark name={a.name} size={22} status={a.status} /></span>
+              <span class="min-w-0 flex-1 truncate">{cap(a.name)}</span>
               {#if roleOf(a)}<span class="truncate text-[12px] text-mute">{roleOf(a)}</span>{/if}
               {#if wants(a)}<span class="dot flex-none" style="width: 6px; height: 6px; background: var(--color-ask)"></span>{/if}
             </a>
@@ -119,7 +124,7 @@
       {#if !collapsed}<span class="min-w-0 flex-1 truncate">{t("Settings")}</span>{#if whatsNew}<span class="text-[11px] font-semibold" style="color: var(--color-accent)">{t("New")}</span>{/if}{/if}
     </a>
     {#if !collapsed}
-      <div class="flex items-center gap-2 px-3 pt-2 text-[11.5px] text-mute"><span class="dot" style="width: 6px; height: 6px; background: {live.up ? 'var(--color-ok)' : 'var(--color-mute)'}"></span><span class="truncate">{live.up ? t("On this computer, schedules running") : t("On this computer, schedules off")}</span></div>
+      <a href={href("settings")} class="flex items-center gap-2 rounded-lg px-3 py-1.5 text-[12px] text-mute hover:text-fg" title={healthTitle}><span class="dot" style="width: 6px; height: 6px; background: {live.up ? 'var(--color-ok)' : 'var(--color-mute)'}"></span><span class="truncate">{health}</span></a>
     {/if}
   </div>
 </aside>
