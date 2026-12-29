@@ -314,10 +314,11 @@ export class ToolBus {
    * The owner's answer, recorded, then the call or not. An approval with edited arguments goes out
    * with the owner's version, after the policy has seen it: an edit can't reach what a rule blocks.
    */
-  private async afterAsk(target: { server: string; tool: string }, qualified: string, args: Record<string, unknown>, callId: string, decision: Decision, answer: { approved: boolean; by: string; note?: string; args?: Record<string, unknown> }): Promise<CallOutcome & { callId: string }> {
+  private async afterAsk(target: { server: string; tool: string }, qualified: string, args: Record<string, unknown>, callId: string, decision: Decision, answer: { approved: boolean; by: string; note?: string; args?: Record<string, unknown>; recorded?: boolean }): Promise<CallOutcome & { callId: string }> {
     const rec = this.opts.recorder;
     const { approved, by, note } = answer;
-    rec.record({ type: "approval.resolved", callId, approved, by, ...(note ? { note } : {}), ...(answer.args ? { edited: answer.args } : {}) });
+    // A resumed run has already written the answer (first thing, before any server is reached), so the log never loses it.
+    if (!answer.recorded) rec.record({ type: "approval.resolved", callId, approved, by, ...(note ? { note } : {}), ...(answer.args ? { edited: answer.args } : {}) });
     if (!approved) return { status: "denied", decision, by, callId, ...(note ? { note } : {}) };
     if (answer.args) {
       const again = this.opts.policy.decide({ server: target.server, tool: target.tool, args: answer.args });
@@ -334,11 +335,11 @@ export class ToolBus {
    * A call whose ask was answered after the run parked. The answer is recorded under the call's
    * original id, then the call goes out, or doesn't, exactly as if the answer had come at once.
    */
-  async callDecided(qualified: string, args: Record<string, unknown>, callId: string, decision: Decision, answer: { approved: boolean; by: string; note?: string; args?: Record<string, unknown> }): Promise<CallOutcome & { callId: string }> {
+  async callDecided(qualified: string, args: Record<string, unknown>, callId: string, decision: Decision, answer: { approved: boolean; by: string; note?: string; args?: Record<string, unknown>; recorded?: boolean }): Promise<CallOutcome & { callId: string }> {
     const rec = this.opts.recorder;
     const target = this.resolve(qualified);
     if (!target) {
-      rec.record({ type: "approval.resolved", callId, approved: answer.approved, by: answer.by, ...(answer.note ? { note: answer.note } : {}) });
+      if (!answer.recorded) rec.record({ type: "approval.resolved", callId, approved: answer.approved, by: answer.by, ...(answer.note ? { note: answer.note } : {}) });
       if (!answer.approved) return { status: "denied", decision, by: answer.by, callId, ...(answer.note ? { note: answer.note } : {}) };
       const error = `unknown tool "${qualified}" (its server is no longer in the Garufile)`;
       rec.record({ type: "tool.result", callId, ok: false, durationMs: 0, error });

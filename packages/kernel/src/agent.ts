@@ -216,8 +216,18 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
   const input = parked ? parked.input : opts.input;
   const dueAt = parked ? (parked.dueAt ? new Date(parked.dueAt) : undefined) : opts.dueAt;
   const owner = parked ? parked.owner : opts.owner;
-  if (parked) recorder.record({ type: "run.resumed", parkedAt: parked.parkedAt });
-  else
+  // The answer to each call a parked run waited on goes into the log right after "resumed", before a model or a
+  // tool server is reached: a resume that dies on a dead sign-in still leaves the decision in the run, and the run
+  // page reads the same truth as the Inbox. The bus is told it is written (`recorded`), so the replay does not repeat it.
+  const answerFor = (requestId: string) => opts.resume?.answers[requestId] ?? { approved: false, by: "inbox: request vanished" };
+  if (parked) {
+    recorder.record({ type: "run.resumed", parkedAt: parked.parkedAt });
+    for (const s of parked.step) {
+      if (s.kind === "done") continue;
+      const a = answerFor(s.call.requestId);
+      recorder.record({ type: "approval.resolved", callId: s.call.callId, approved: a.approved, by: a.by, ...(a.note ? { note: a.note } : {}), ...(a.args ? { edited: a.args } : {}) });
+    }
+  } else
     recorder.record({
       type: "run.start",
       agent: g.name,
@@ -294,12 +304,10 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     // Coming back: the step the run stopped in is finished first. Calls that were done stay as they
     // were; the ones that waited get their answer recorded and go out now, or come back as DENIED.
     if (parked) {
-      const answers = opts.resume!.answers;
       const results: ContentBlock[] = await Promise.all(parked.step.map(async (s): Promise<ContentBlock> => {
         if (s.kind === "done") return s.block;
         const c = s.call;
-        const answer = answers[c.requestId] ?? { approved: false, by: "inbox: request vanished" };
-        return resultBlock(await bus.callDecided(c.qualified, c.args, c.callId, c.decision, answer), c.toolUseId);
+        return resultBlock(await bus.callDecided(c.qualified, c.args, c.callId, c.decision, { ...answerFor(c.requestId), recorded: true }), c.toolUseId);
       }));
       messages.push({ role: "user", content: results });
     }
