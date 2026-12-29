@@ -24,6 +24,10 @@ describe("the brief", () => {
     expect(s.map(text)).toEqual(["3 meetings today.", "Lena is still waiting on the pricing copy before the design review.", "22 emails sorted. None need a reply.", "MSFT moved most, -0.5%.", "One of Bull's calls was outside its rules and didn't go out."]);
     expect(s.at(-1)!.kind).toBe("blocked");
   });
+  it("a quiet result is not news", () => {
+    const s = briefOf({ asks: [], agents: [], runs: [run("tick", "Nothing new: 2 files."), run("bull", "NVDA moved most, +1.0%.")], next: null, t });
+    expect(s.map(text)).toEqual(["NVDA moved most, +1.0%."]);
+  });
   it("a run that did not finish is said, with why, before what is worth knowing", () => {
     const s = briefOf({ asks: [], agents: [], runs: [{ agent: "bea", runId: "b", status: "error", why: "the gmail sign-in had ended", href: "#/run/bea/b" }, run("bull", "NVDA moved most, +1.0%.")], next: null, t });
     expect(s.map(text)).toEqual(["Bea couldn't finish: the gmail sign-in had ended.", "NVDA moved most, +1.0%."]);

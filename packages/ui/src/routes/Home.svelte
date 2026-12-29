@@ -275,7 +275,8 @@
                     {#each r.outcome.metrics.slice(0, 6) as [k, v] (k)}<div class="flex gap-1.5"><dt class="text-mute">{k}</dt><dd class="font-semibold tabular-nums">{v}</dd></div>{/each}
                   </dl>
                 {/if}
-                {#each (r.outcome?.attention ?? []).slice(0, 2) as line, i (i)}
+                <!-- A failed run's derived attention is the error itself, already said above in words. -->
+                {#each (r.outcome?.attention ?? []).filter((l) => l !== r.summary && !(r.status !== "ok" && !r.outcome?.reported)).slice(0, 2) as line, i (i)}
                   <p class="mt-1.5 border-l-2 pl-3 text-[13.5px] text-fg-2" style="border-color: var(--color-ask)">{line}</p>
                 {/each}
               </a>

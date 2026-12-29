@@ -62,7 +62,9 @@ export function briefOf(input: { asks: BriefAsk[]; agents: BriefAgent[]; runs: B
   // 3. Worth knowing, from today's outcomes: an agent's note for the owner first, then reported results with numbers,
   //    then the rest, newest first; one sentence per agent; a repeated quiet result counts once.
   const seen = new Set<string>();
-  const done = runs.filter((r) => r.status === "ok" && !r.offline && r.outcome?.summary);
+  // A quiet result ("Nothing new: 2 files.") is routine, not news: Home folds it; the brief leaves it out.
+  const quiet = /^(nothing (new|to report|changed)|no change|all quiet|ok\b|done\b)/i;
+  const done = runs.filter((r) => r.status === "ok" && !r.offline && r.outcome?.summary && !quiet.test(r.outcome.summary.trim()));
   const rank = (r: BriefRun) => (r.outcome!.attention.length ? 0 : r.outcome!.reported && r.outcome!.metrics.length ? 1 : r.outcome!.reported ? 2 : 3);
   const infos: Sentence[] = [];
   for (const r of [...done].sort((x, y) => rank(x) - rank(y))) {
