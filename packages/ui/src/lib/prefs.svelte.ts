@@ -13,8 +13,12 @@ export interface Prefs {
   seenRelease: string;
   /** When Home was last looked at on this device; six hours or more later it opens with what happened meanwhile. */
   lastLook: string;
+  /** The agents pinned to the top of the sidebar, by name; empty means the first few on a schedule. */
+  pinned: string[];
+  /** The desktop sidebar folded to its icons. */
+  railCollapsed: boolean;
 }
-const defaults: Prefs = { haptics: true, landOnInbox: true, theme: "auto", language: "auto", seenRelease: "", lastLook: "" };
+const defaults: Prefs = { haptics: true, landOnInbox: true, theme: "auto", language: "auto", seenRelease: "", lastLook: "", pinned: [], railCollapsed: false };
 function load(): Prefs {
   try {
     const raw = localStorage.getItem(KEY);
