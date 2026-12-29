@@ -5,6 +5,19 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 ## 2026-12-29
 
 - home: sign in from the first row
+- changelog: today
+- kernel: what came of a run, as the agent reports it
+- control room: one answer to "can this agent run right now", at every door
+- server test: a sign-in is keyed by issuer and scopes
+- ui: who takes a task typed in plain words
+- ui: the words for an ask, and the brief that opens the day
+- review card: the button says what a yes does, and a swipe only reveals
+- brief: a run that did not finish is said, with why, in plain words
+- shell: a sidebar of names, pinned agents with a small face, folding to a rail
+- home: the brief, the composer, what needs you, highlights, up next
+- shell: the main column is 1180px wide
+- home: a quiet result is not news, and a failure's error is not repeated
+- brief test: the quiet heartbeat result is no longer a sentence of the brief
 
 ## 2026-12-28
 
