@@ -18,6 +18,16 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - shell: the main column is 1180px wide
 - home: a quiet result is not news, and a failure's error is not repeated
 - brief test: the quiet heartbeat result is no longer a sentence of the brief
+- changelog
+- kernel: the report's summary is a sentence to the owner, not a log line
+- ui: what is true now, from today's runs and the agents as they stand
+- brief: holds and missed jobs in the owner's words, and what comes next as a job
+- home: attention apart from highlights, a composer that checks the pick, and room for a thumb
+- sidebar: every agent with its face, names capitalized, "Garu is running"
+- settings: a sign-in Google ended says so
+- settings: the const tag sits under the each block
+- ui: a run you asked for is not a missed job, GitHub keeps its capital, one ask more
+- home: the composer never points back at an agent that can't run; small fixes from review
 
 ## 2026-12-28
 
