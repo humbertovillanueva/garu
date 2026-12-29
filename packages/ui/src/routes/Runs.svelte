@@ -119,7 +119,7 @@
         <button type="button" class="tag !px-3 !py-1.5 !text-[13px]" style={agentFilter === a.name ? `background: color-mix(in oklab, ${colorOf(a.name)} 22%, transparent); color: ${colorOf(a.name)}` : "background: var(--color-panel); border: 1px solid var(--color-line); color: var(--color-fg-2)"} aria-pressed={agentFilter === a.name} onclick={() => { agentFilter = agentFilter === a.name ? "" : a.name; shown = PAGE; syncAddress(); }}>{a.name}</button>
       {/each}
       {#if inView.length && q}<span class="ml-auto text-[13px] text-mute">{inView.length === 1 ? t("1 run mentions “{q}”", { q }) : t("{n} runs mention “{q}”", { n: inView.length, q })}</span>
-      {:else if inView.length}<a href={href("cost")} class="tap ml-auto whitespace-nowrap text-[13px] text-mute hover:text-fg">{dayFilter ? t("{total} that day · Cost", { total: usd(total) }) : t("{total} total · Cost", { total: usd(total) })}</a>{/if}
+      {:else if inView.length}<a href={href("cost")} class="tap ml-auto whitespace-nowrap text-[13px] text-mute hover:text-fg">{dayFilter ? t("{total} that day · View cost report", { total: usd(total) }) : inView.length === 1 ? t("{total} for the 1 run shown · View cost report", { total: usd(total) }) : t("{total} for the {n} runs shown · View cost report", { total: usd(total), n: inView.length })}</a>{/if}
     </div>
   {/if}
 

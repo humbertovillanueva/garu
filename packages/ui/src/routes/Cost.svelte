@@ -148,13 +148,13 @@
       {#each perAgent as p (p.agent)}
         <div class="flex items-center gap-3 px-4 py-2.5">
           <Mark name={p.agent} size={26} />
-          <div class="min-w-0 w-28 flex-none">
+          <div class="w-20 min-w-0 flex-none sm:w-28">
             <div class="truncate text-[13.5px] font-medium">{p.agent}</div>
             <div class="text-[12px] text-mute">{p.runs === 1 ? t("1 run") : t("{n} runs", { n: p.runs })}</div>
           </div>
-          <div class="flex h-8 min-w-0 flex-1 items-end gap-[3px]" role="group" aria-label={t("Daily spend by agent")}>
+          <div class="flex h-8 min-w-0 flex-1 items-end gap-px sm:gap-[3px]" role="group" aria-label={t("Daily spend by agent")}>
             {#each p.series as r (r.day)}
-              <span class="min-w-[3px] flex-1 rounded-sm" style="height: {Math.max(r.costUsd > 0 ? 8 : 3, Math.round((r.costUsd / p.max) * 100))}%; background: {r.costUsd > 0 ? colorFor(p.agent) : 'var(--color-line)'}" title={barLabel(r)}></span>
+              <span class="min-w-0 flex-1 basis-0 rounded-sm" style="height: {Math.max(r.costUsd > 0 ? 8 : 3, Math.round((r.costUsd / p.max) * 100))}%; background: {r.costUsd > 0 ? colorFor(p.agent) : 'var(--color-line)'}" title={barLabel(r)}></span>
             {/each}
           </div>
           <div class="w-16 flex-none text-right text-[13.5px] font-medium tabular-nums">{usd(p.cost)}</div>
