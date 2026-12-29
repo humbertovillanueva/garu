@@ -15,7 +15,7 @@ describe("the brief", () => {
       runs: [run("bull", "NVDA moved most, +1.0%.", { metrics: [["NVDA", "+1.0%"]] }), run("tick", "Nothing new: 2 files.", { reported: false }), run("tick", "Nothing new: 2 files.", { reported: false })],
       next: { agent: "tick", when: "at noon" }, t,
     });
-    expect(s.map(text)).toEqual(["Bea wants to write Lena Ortiz a draft reply in your name.", "Bea and Tomay are on hold until you reconnect gmail and calendar.", "NVDA moved most, +1.0%.", "Nothing new: 2 files."]);
+    expect(s.map(text)).toEqual(["Bea wants to write Lena Ortiz a draft reply in your name.", "Bea and Tomay are on hold until you reconnect gmail and calendar.", "NVDA moved most, +1.0%."]);
     expect(s[0]!.parts[0]).toMatchObject({ href: "#/inbox" });
     expect(s[2]!.parts.find((p) => p.strong)?.text).toBe("1.0%");
   });
