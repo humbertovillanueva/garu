@@ -7,9 +7,11 @@
  * Words come through `t`, so this runs in plain node.
  */
 import type { T } from "./asks";
-import { jobOf, partOfDay, serviceName, type JobAgent } from "./jobs";
+import { jobOf, partOfDay, serviceName, whenWords, type JobAgent } from "./jobs";
 
-export interface ReconRun { agent: string; runId: string; startedAt: string; status: string; offline?: boolean; summary?: string; href: string }
+export interface ReconRun { agent: string; runId: string; startedAt: string; status: string; offline?: boolean; summary?: string; /** cron, catch-up:…, routine:…, manual, chat, webhook:…, ask:…; missing means scheduled. */ trigger?: string; href: string }
+/** A run the schedule started, as against one the owner (or another agent) asked for. */
+export const scheduledRun = (r: { trigger?: string }) => !r.trigger || /^(cron|catch-up|routine)/.test(r.trigger);
 export interface ReconAgent extends JobAgent { availability?: { canRun: boolean; reasons: { kind: string; server?: string; text: string }[] } | null }
 
 /** A sign-in that stopped a run, from the recorder's sentence; the server's name or nothing. */
@@ -19,7 +21,8 @@ export function signInServerOf(text: string): string | null {
 }
 
 export interface Missed {
-  kind: "missed";
+  /** missed: the scheduled job did not happen and can run again now. stopped: something the owner asked for did not finish; they say it again if they want it. */
+  kind: "missed" | "stopped";
   agent: string;
   runId: string;
   href: string;
@@ -66,13 +69,17 @@ export function reconcile(input: { runs: ReconRun[]; agents: ReconAgent[]; t: T 
     const open = fails.filter((f) => !historical.has(f.runId));
     const last = open.at(-1);
     const job = jobOf(a, t);
-    const missedWords = last ? t("{when} {job}", { when: partOfDay(last.startedAt, t), job: job.noun }) : null;
+    const missedWords = last && scheduledRun(last) ? t("{when} {job}", { when: partOfDay(last.startedAt, t), job: job.noun }) : null;
     const reasons = a.availability && !a.availability.canRun ? a.availability.reasons : [];
     if (reasons.length) {
       for (const r of reasons) holds.push({ kind: r.kind === "signin" || r.kind === "env" || r.kind === "paused" ? r.kind : "other", agent: a.name, server: r.server ?? null, text: r.text, missed: missedWords });
       continue;
     }
     if (!last) continue;
+    if (!scheduledRun(last)) {
+      missed.push({ kind: "stopped", agent: a.name, runId: last.runId, href: last.href, restored: null, text: t("{agent} couldn't finish what you asked {when}.", { agent: cap(a.name), when: whenWords(last.startedAt, t) }), canRun: false });
+      continue;
+    }
     const server = signInServerOf(last.summary ?? "");
     const text = server
       ? t("{service} is connected again. {agent} missed {what}.", { service: serviceName(server), agent: cap(a.name), what: missedWords! })

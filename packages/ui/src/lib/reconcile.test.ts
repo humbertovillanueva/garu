@@ -30,6 +30,10 @@ describe("reconcile", () => {
     const r = reconcile({ t, agents: [{ ...bea, availability: { canRun: true, reasons: [] } }], runs: [run("bea", "a", "2026-12-29T14:00:00", "error", "the model was busy")] });
     expect(r.missed[0]).toMatchObject({ restored: null, text: "Bea missed this afternoon's inbox check and draft replies." });
   });
+  it("a chat the owner sent that did not finish is a stopped run, not a missed job", () => {
+    const r = reconcile({ t, agents: [{ ...bea, availability: { canRun: true, reasons: [] } }], runs: [run("bea", "a", "2026-12-29T07:00:00", "ok"), { ...run("bea", "b", "2026-12-29T15:00:00", "error", "the model was busy"), trigger: "chat" }] });
+    expect(r.missed).toEqual([{ kind: "stopped", agent: "bea", runId: "b", href: "#/run/bea/b", restored: null, text: "Bea couldn't finish what you asked this afternoon.", canRun: false }]);
+  });
   it("a run the network cut is not a failure, and a success resolves nothing it did not follow", () => {
     const r = reconcile({ t, agents: [{ ...bea, availability: { canRun: true, reasons: [] } }], runs: [run("bea", "a", "2026-12-29T08:00:00", "ok"), run("bea", "b", "2026-12-29T09:00:00", "error", SIGNIN), { ...run("bea", "c", "2026-12-29T10:00:00", "error"), offline: true }] });
     expect(r.historical.size).toBe(0);
@@ -41,7 +45,7 @@ describe("jobs", () => {
   it("names a job in the owner's words", () => {
     expect(jobOf(tomay, t).title).toBe("Meeting prep");
     expect(jobOf({ name: "bull", description: "where your tickers ended the day" }, t).title).toBe("Market close summary");
-    expect(jobOf({ name: "nudge", description: "check GitHub for a commit of yours today" }, t).title).toBe("GitHub commit reminder");
+    expect(jobOf({ name: "nudge", description: "check GitHub for a commit of yours today" }, t)).toEqual({ title: "GitHub commit reminder", noun: "GitHub commit reminder" });
     expect(jobOf({ name: "tick", description: "Appends a one-line status to tick.log" }, t).title).toBe("Status check");
     expect(jobOf({ name: "pip", description: "Summarizes the notes in ./workspace" }, t).noun).toBe("notes summary");
   });

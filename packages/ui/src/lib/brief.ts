@@ -14,7 +14,7 @@ export interface BriefAsk { agent: string; phrase: string; href: string }
 export interface BriefRun { agent: string; runId: string; status: string; offline?: boolean; outcome?: { summary: string; metrics: [string, string][]; attention: string[]; blockedCalls: number; reported: boolean }; href: string }
 /** What comes next, as a job: "the market close summary", "in 3 h 58 min". */
 export interface BriefNext { what: string; when: string; href?: string }
-export type Part = { text: string; strong?: boolean; href?: string };
+export type Part = { text: string; strong?: boolean; /** An agent's name: the page gives it the link's look. */ name?: boolean; href?: string };
 export interface Sentence { kind: "decision" | "hold" | "missed" | "info" | "blocked" | "quiet" | "next"; parts: Part[] }
 
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
@@ -44,8 +44,9 @@ export function briefOf(input: { asks: BriefAsk[]; holds: Hold[]; missed: Missed
   const max = input.max ?? 4;
   const out: Sentence[] = [];
   // 1. Decisions.
-  for (const a of asks.slice(0, 2)) out.push({ kind: "decision", parts: [{ text: cap(a.agent), href: a.href }, { text: ` ${t("wants to")} ${a.phrase}.` }] });
-  if (asks.length > 2) out.push({ kind: "decision", parts: [{ text: t("{n} more asks are waiting in the Inbox.", { n: asks.length - 2 }) }] });
+  for (const a of asks.slice(0, 2)) out.push({ kind: "decision", parts: [{ text: cap(a.agent), name: true, href: a.href }, { text: ` ${t("wants to")} ${a.phrase}.` }] });
+  if (asks.length === 3) out.push({ kind: "decision", parts: [{ text: t("1 more ask is waiting in the Inbox.") }] });
+  else if (asks.length > 3) out.push({ kind: "decision", parts: [{ text: t("{n} more asks are waiting in the Inbox.", { n: asks.length - 2 }) }] });
   // 2. On hold: the sign-ins gone, in one sentence, with what they cost today; then anything else.
   const signIns = holds.filter((h) => h.kind === "signin");
   if (signIns.length) {

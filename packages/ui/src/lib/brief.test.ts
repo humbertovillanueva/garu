@@ -37,7 +37,8 @@ describe("the brief", () => {
   it("a quiet day says so and what comes next; a third ask is counted", () => {
     expect(briefOf({ ...none, next: { what: "Bull's market close summary", when: "in 2 h" } }).map(text)).toEqual(["You're all caught up.", "Next up, Bull's market close summary in 2 h."]);
     const asks = ["a", "b", "c"].map((x) => ({ agent: x, phrase: `do ${x}`, href: "#/inbox" }));
-    expect(briefOf({ ...none, asks }).map(text)).toEqual(["A wants to do a.", "B wants to do b.", "1 more asks are waiting in the Inbox."]);
+    expect(briefOf({ ...none, asks }).map(text)).toEqual(["A wants to do a.", "B wants to do b.", "1 more ask is waiting in the Inbox."]);
+    expect(briefOf({ ...none, asks: [...asks, { agent: "d", phrase: "do d", href: "#/inbox" }] }).map(text).at(-1)).toBe("2 more asks are waiting in the Inbox.");
   });
   it("a refused call is one sentence", () => {
     const s = briefOf({ ...none, runs: [run("rook", "Checked the repo.", { blockedCalls: 2 })] });

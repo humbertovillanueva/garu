@@ -34,7 +34,36 @@ export function jobOf(a: JobAgent, t: T): { title: string; noun: string } {
   else if (role === "Files") title = t("Files check");
   else if (role === "Web") title = t("Web check");
   else title = t("Scheduled run");
-  return { title, noun: title.charAt(0).toLowerCase() + title.slice(1) };
+  // The noun form opens a sentence's object ("missed this morning's inbox check"): lowercase the first letter,
+  // unless the first word is a name with its own capitals (GitHub).
+  const first = title.split(" ")[0] ?? "";
+  const proper = /^[A-Z][a-z]+[A-Z]/.test(first) || /^[A-Z]{2,}/.test(first);
+  return { title, noun: proper ? title : title.charAt(0).toLowerCase() + title.slice(1) };
+}
+
+/** roleOf's word in the reader's language: the sidebar's and the chooser's "Email", "Markets". */
+export function roleWords(role: string, t: T): string {
+  switch (role) {
+    case "Email": return t("Email");
+    case "Calendar": return t("Calendar");
+    case "Markets": return t("Markets");
+    case "GitHub": return "GitHub";
+    case "Linear": return "Linear";
+    case "Notes": return t("Notes");
+    case "Heartbeat": return t("Heartbeat");
+    case "Files": return t("Files");
+    case "Web": return t("Web");
+    default: return role;
+  }
+}
+
+/** "this morning", "this afternoon", "this evening", "last night": when a run started, for a sentence about it. */
+export function whenWords(startedAt: string, t: T): string {
+  const h = new Date(startedAt).getHours();
+  if (h < 5) return t("last night");
+  if (h < 12) return t("this morning");
+  if (h < 18) return t("this afternoon");
+  return t("this evening");
 }
 
 /** "this morning's", "this afternoon's", "this evening's", "last night's", from the hour a run started, for a sentence about it. */
