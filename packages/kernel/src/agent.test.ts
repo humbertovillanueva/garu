@@ -10,6 +10,7 @@ import { FakeProvider } from "./providers/fake.js";
 import { Memory } from "./memory.js";
 import type { CompleteRequest, CompleteResponse } from "./provider.js";
 import { readRun } from "./recorder.js";
+import { summarizeRun } from "./store.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const serverPath = join(here, "testing", "echo-server.mjs");
@@ -91,7 +92,7 @@ policy:
     expect(res.status).toBe("ok");
     // echo's tools are all blocked and hidden; the one tool on offer is the ask, whose text names the others but not itself
     const offered = provider.calls[0]!.tools.map((t) => t.name);
-    expect(offered).toEqual(["garu__ask"]);
+    expect(offered).toEqual(["garu__ask", "garu__report"]);
     expect(provider.calls[0]!.tools[0]!.description).toContain("bea, rook");
     expect(provider.calls[0]!.tools[0]!.description).not.toContain("tomay-test");
     const results = provider.calls[1]!.messages.at(-1)!.content;
@@ -122,7 +123,7 @@ policy:
     const provider = new FakeProvider([{ stopReason: "end_turn", content: [{ type: "text", text: "alone" }] }]);
     const res = await runAgent({ garufile: asking, logRoot: mkdtempSync(join(tmpdir(), "garu-")), provider, approver: async () => ({ approved: false, by: "t" }) });
     expect(res.status).toBe("ok");
-    expect(provider.calls[0]!.tools).toEqual([]);
+    expect(provider.calls[0]!.tools.map((t) => t.name)).toEqual(["garu__report"]);
   });
 });
 
@@ -158,7 +159,7 @@ policy:
     expect(res.status).toBe("ok");
     expect(provider.calls[0]!.system).toContain("Your memory");
     expect(provider.calls[0]!.system).toContain("- 2026-11-10 · Lena's newsletters go under FYI");
-    expect(provider.calls[0]!.tools.map((t) => t.name).sort()).toEqual(["garu__forget", "garu__remember"]);
+    expect(provider.calls[0]!.tools.map((t) => t.name).sort()).toEqual(["garu__forget", "garu__remember", "garu__report"]);
     expect(provider.calls[1]!.messages.at(-1)!.content).toEqual([
       { type: "tool_result", toolUseId: "m1", content: "remembered" },
       { type: "tool_result", toolUseId: "m2", content: "forgotten" },
@@ -182,11 +183,52 @@ policy:
     const p1 = new FakeProvider([{ stopReason: "end_turn", content: [{ type: "text", text: "a" }] }]);
     await runAgent({ garufile: off, logRoot, memory: new Memory(join(logRoot, "memory")), provider: p1, approver: async () => ({ approved: false, by: "t" }) });
     expect(p1.calls[0]!.system).not.toContain("Your memory");
-    expect(p1.calls[0]!.tools).toEqual([]);
+    expect(p1.calls[0]!.tools.map((t) => t.name)).toEqual(["garu__report"]);
     const p2 = new FakeProvider([{ stopReason: "end_turn", content: [{ type: "text", text: "a" }] }]);
     await runAgent({ garufile: remembering, logRoot, provider: p2, approver: async () => ({ approved: false, by: "t" }) });
     expect(p2.calls[0]!.system).not.toContain("Your memory");
-    expect(p2.calls[0]!.tools).toEqual([]);
+    expect(p2.calls[0]!.tools.map((t) => t.name)).toEqual(["garu__report"]);
+  });
+});
+
+describe("runAgent reporting its outcome", () => {
+  const plain = parseGarufile(`
+name: reporter
+model: fake/any
+prompt: count things
+policy:
+  - tool: "*"
+    action: ask
+`);
+  it("garu.report is offered to every run, asked for in the prompt, recorded as the outcome and never as a tool call", async () => {
+    const logRoot = mkdtempSync(join(tmpdir(), "garu-"));
+    const provider = new FakeProvider([
+      { stopReason: "tool_use", content: [{ type: "tool_use", id: "r1", name: "garu__report", input: { summary: "22 emails sorted. None need a reply.", metrics: [{ label: "Need a reply", value: 0 }, { label: "Newsletters", value: "16" }], attention: ["Lena is waiting on the pricing copy"] } }] },
+      { stopReason: "end_turn", content: [{ type: "text", text: "22 new: 0 need a reply, 16 newsletters." }] },
+    ]);
+    const res = await runAgent({ garufile: plain, logRoot, provider, approver: async () => ({ approved: false, by: "t" }) });
+    expect(provider.calls[0]!.system).toContain("call garu.report once");
+    expect(provider.calls[1]!.messages.at(-1)!.content).toEqual([{ type: "tool_result", toolUseId: "r1", content: "noted; now give your final reply" }]);
+    const events = readRun(res.logPath);
+    // Not a call: the policy (ask on everything) never saw it, no approver was rung, and the recorder has it as the outcome.
+    expect(events.filter((e) => e.event.type === "tool.request" || e.event.type === "policy.decision")).toEqual([]);
+    expect(events.find((e) => e.event.type === "run.outcome")?.event).toEqual({ type: "run.outcome", summary: "22 emails sorted. None need a reply.", metrics: [["Need a reply", "0"], ["Newsletters", "16"]], attention: ["Lena is waiting on the pricing copy"] });
+    expect((events.find((e) => e.event.type === "tools.offered")!.event as { offered: string[] }).offered).toEqual(["garu.report"]);
+    const summary = summarizeRun(res.logPath, events)!;
+    expect(summary.outcome).toEqual({ summary: "22 emails sorted. None need a reply.", metrics: [["Need a reply", "0"], ["Newsletters", "16"]], attention: ["Lena is waiting on the pricing copy"], blockedCalls: 0, reported: true });
+    expect(summary.summary).toBe("22 new: 0 need a reply, 16 newsletters.");
+  });
+  it("a report without a summary is refused with a reason, and a run that never reports gets its outcome from its last words", async () => {
+    const logRoot = mkdtempSync(join(tmpdir(), "garu-"));
+    const provider = new FakeProvider([
+      { stopReason: "tool_use", content: [{ type: "tool_use", id: "r1", name: "garu__report", input: { metrics: [] } }] },
+      { stopReason: "end_turn", content: [{ type: "text", text: "- Meetings: 3 today.\n- Prep: the design review." }] },
+    ]);
+    const res = await runAgent({ garufile: plain, logRoot, provider, approver: async () => ({ approved: false, by: "t" }) });
+    expect(provider.calls[1]!.messages.at(-1)!.content).toEqual([{ type: "tool_result", toolUseId: "r1", isError: true, content: expect.stringMatching(/needs a summary/) }]);
+    const events = readRun(res.logPath);
+    expect(events.some((e) => e.event.type === "run.outcome")).toBe(false);
+    expect(summarizeRun(res.logPath, events)!.outcome).toEqual({ summary: "Meetings: 3 today. Prep: the design review.", metrics: [], attention: [], blockedCalls: 0, reported: false });
   });
 });
 
@@ -349,7 +391,7 @@ describe("runAgent", () => {
     expect(res.turns).toBe(2);
 
     // the model saw the tools under provider-safe names — minus echo.danger, which policy blocks unconditionally
-    expect(provider.calls[0]?.tools.map((t) => t.name).sort()).toEqual(["echo__add", "echo__cut_read", "echo__cut_write", "echo__echo", "echo__fail", "echo__peek"]);
+    expect(provider.calls[0]?.tools.map((t) => t.name).sort()).toEqual(["echo__add", "echo__cut_read", "echo__cut_write", "echo__echo", "echo__fail", "echo__peek", "garu__report"]);
     const offered = readRun(res.logPath).find((e) => e.event.type === "tools.offered")!.event;
     expect(offered).toMatchObject({ type: "tools.offered", hidden: ["echo.danger"] });
 

@@ -19,6 +19,7 @@ export * from "./routines.js";
 export * from "./edit.js";
 export * from "./sandbox.js";
 export * from "./store.js";
+export * from "./outcome.js";
 export * from "./discover.js";
 export * from "./chat.js";
 export * from "./grants.js";

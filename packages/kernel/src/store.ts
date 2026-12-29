@@ -9,6 +9,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { readRun, type Envelope } from "./recorder.js";
+import { deriveOutcome, firstSentence, type RunOutcome } from "./outcome.js";
 import type { Garufile } from "./garufile.js";
 
 export interface RunSummary {
@@ -35,6 +36,8 @@ export interface RunSummary {
   blocked?: string[];
   /** Time the run sat parked for an answer: on the clock between start and end, none of it the agent's work. Absent when it never parked. */
   parkedMs?: number;
+  /** What came of it: reported by the agent (garu.report) or made from its last words; see outcome.ts. */
+  outcome: RunOutcome;
   path: string;
 }
 
@@ -131,10 +134,12 @@ export function summarizeRun(path: string, events: Envelope[], now = Date.now())
     costUsd: 0,
     priced: true,
     summary: null,
+    outcome: { summary: "", metrics: [], attention: [], blockedCalls: 0, reported: false },
     path,
   };
   const toolOf = new Map<string, string>();
   let parkedAt: number | null = null;
+  let reported: { summary: string; metrics: [string, string][]; attention: string[] } | null = null;
   for (const { ts, event: e } of events) {
     switch (e.type) {
       case "tool.request":
@@ -162,6 +167,9 @@ export function summarizeRun(path: string, events: Envelope[], now = Date.now())
         if (parkedAt !== null) s.parkedMs = (s.parkedMs ?? 0) + Math.max(0, Date.parse(ts) - parkedAt);
         parkedAt = null;
         break;
+      case "run.outcome":
+        reported = { summary: e.summary, metrics: e.metrics ?? [], attention: e.attention ?? [] };
+        break;
       case "run.end":
         s.endedAt = ts;
         s.status = e.status;
@@ -179,6 +187,10 @@ export function summarizeRun(path: string, events: Envelope[], now = Date.now())
     const waiting = events.some((e) => e.event.type === "approval.requested") && !events.some((e) => e.event.type === "approval.resolved");
     if (last && now - Date.parse(last) > (waiting ? WAITING_INTERRUPTED_AFTER_MS : INTERRUPTED_AFTER_MS)) s.status = "interrupted";
   }
+  // The blocked count is the kernel's, never the agent's claim; a failed run that reported still says what stopped it.
+  s.outcome = reported
+    ? { ...reported, blockedCalls: s.toolCalls.block, reported: true, attention: s.status !== "ok" && s.status !== "running" && s.status !== "parked" && !s.offline && s.summary ? [...reported.attention, firstSentence(s.summary, 160)] : reported.attention }
+    : deriveOutcome(s);
   return s;
 }
 

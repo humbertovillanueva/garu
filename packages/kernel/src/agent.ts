@@ -16,6 +16,7 @@ import { removeParked, writeParked, type ParkedRun, type ParkedStep } from "./pa
 import { PolicyEngine } from "./policy.js";
 import { Recorder, type Envelope } from "./recorder.js";
 import { fromModelToolName, splitModelId, toModelToolName, type ContentBlock, type ModelMessage, type ModelProvider, type ModelTool } from "./provider.js";
+import { REPORT_PROMPT, REPORT_TOOL, parseReport } from "./outcome.js";
 import { getProvider } from "./providers/index.js";
 import { costOf, priceFor } from "./pricing.js";
 
@@ -254,7 +255,11 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       description: t.description,
       inputSchema: t.inputSchema,
     }));
-    if (!parked) recorder.record({ type: "tools.offered", offered: known, hidden });
+    // garu.report: how the agent says what came of the run. Not a tool call: it changes nothing outside Garu, goes
+    // through no rule, and is recorded as the run's outcome (run.outcome), not as a request.
+    const reportName = toModelToolName(REPORT_TOOL.qualified);
+    tools.push({ name: reportName, description: REPORT_TOOL.description, inputSchema: REPORT_TOOL.inputSchema });
+    if (!parked) recorder.record({ type: "tools.offered", offered: [...known, REPORT_TOOL.qualified], hidden });
 
     // The Garufile prompt is who the agent is and what its job is: it lives in the system prompt.
     // The user turn is what this particular run is about: a chat message, a note, or simply "do your job".
@@ -282,6 +287,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       ...(due ? [`This run was due at ${spell(due)} (local date ${dayOf(due)}; UTC ${due.toISOString()}) and is running late: the computer was asleep or off. "Today", "tonight" and the local date your instructions refer to mean the due time's day, not the current one.`] : []),
       ...(parked ? [`This run paused at ${spell(new Date(parked.parkedAt))} while your owner was asked about one of your calls, and resumed now: the answer is in the tool results that follow. Carry on from there; don't start over.`] : []),
       `Your standing instructions:\n${g.prompt.trim()}`,
+      REPORT_PROMPT,
       `The user message that follows is what this run is about. If it asks a question, answer it. If it asks for work, do it. If it only says to carry out your standing instructions, do exactly that. Never do work the message asked you not to do.`,
     ].join("\n\n");
 
@@ -353,11 +359,17 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       // both cards reach the inbox at once instead of the second waiting on the first; the results
       // still go back to the model in the order it asked.
       const outs = await Promise.all(toolUses.map(async (tu) => {
+        if (tu.name === reportName) {
+          const r = parseReport(tu.input);
+          if (r.ok) recorder.record({ type: "run.outcome", summary: r.summary, ...(r.metrics.length ? { metrics: r.metrics } : {}), ...(r.attention.length ? { attention: r.attention } : {}) });
+          const block: ContentBlock = { type: "tool_result", toolUseId: tu.id, content: r.ok ? "noted; now give your final reply" : r.reason, ...(r.ok ? {} : { isError: true }) };
+          return { tu, qualified: undefined, out: null, block };
+        }
         const qualified = fromModelToolName(tu.name, known);
         const out: (CallOutcome & { callId: string }) | null = qualified ? await bus.call(qualified, tu.input) : null;
-        return { tu, qualified, out };
+        return { tu, qualified, out, block: undefined as ContentBlock | undefined };
       }));
-      const blockOf = (o: (typeof outs)[number]): ContentBlock => o.out ? resultBlock(o.out, o.tu.id) : { type: "tool_result", toolUseId: o.tu.id, content: `unknown tool ${o.tu.name}`, isError: true };
+      const blockOf = (o: (typeof outs)[number]): ContentBlock => o.block ? o.block : o.out ? resultBlock(o.out, o.tu.id) : { type: "tool_result", toolUseId: o.tu.id, content: `unknown tool ${o.tu.name}`, isError: true };
       // One of them is waiting on a person and the hold is over: the whole step is saved as it stands
       // and the run puts itself away. The calls that finished keep their results; the waiting ones are
       // made when the answer comes, under the same call ids, in this same log.

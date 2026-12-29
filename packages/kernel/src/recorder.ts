@@ -14,6 +14,8 @@ import { formatUsd } from "./pricing.js";
 export type GaruEvent =
   | { type: "run.start"; agent: string; model: string; trigger: string; sandbox?: { image: string; network: string }; /** A catch-up, or a cron fire that came late (the machine slept through its minute): when the schedule meant it to run (ISO). */ dueAt?: string }
   | { type: "tools.offered"; offered: string[]; hidden: string[] }
+  /** What came of the run, as the agent reported it with garu.report (see outcome.ts); at most one per run, the last one counts. */
+  | { type: "run.outcome"; summary: string; metrics?: [string, string][]; attention?: string[] }
   | { type: "run.end"; status: "ok" | "error" | "blocked" | "max_turns" | "budget_exceeded"; summary?: string; costUsd?: number; priced?: boolean; offline?: boolean; /** With offline: the model, not the network, was the reason (busy through every retry). */ busy?: { model: string; reason: string }; quota?: { model: string; retryAt: string; limit?: number } }
   /** The run put itself away, waiting on these inbox requests; it resumes in this same log when they are answered. */
   | { type: "run.parked"; requests: string[] }
@@ -137,6 +139,8 @@ export function formatEvent(env: Envelope): string {
       return `${t} ▶ run ${env.runId} (${e.agent}, ${e.model}, trigger=${e.trigger}${e.sandbox ? `, sandbox=${e.sandbox.image}/${e.sandbox.network}` : ""})`;
     case "tools.offered":
       return `${t}   tools: ${e.offered.length} offered${e.hidden.length ? `, ${e.hidden.length} hidden (always blocked: ${e.hidden.join(", ")})` : ""}`;
+    case "run.outcome":
+      return `${t} ☰ outcome: ${truncate(e.summary, 80)}${e.metrics?.length ? ` · ${e.metrics.map(([k, v]) => `${k} ${v}`).join(", ")}` : ""}${e.attention?.length ? ` · for you: ${e.attention.join(" ")}` : ""}`;
     case "run.end": {
       const cost = e.costUsd !== undefined ? ` · ${formatUsd(e.costUsd)}${e.priced === false ? " (unpriced model)" : ""}` : "";
       return `${t} ■ run ${e.status}${cost}${e.summary ? ` — ${e.summary}` : ""}`;

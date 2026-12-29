@@ -28,6 +28,8 @@ export interface RunSummary {
   parkedMs?: number;
   /** With a search: where the word appears in what the agent read or wrote, a few words either side. */
   match?: string;
+  /** What came of the run: the agent's own report (garu.report) or its last words; blockedCalls counted by the kernel. Absent from an older control room. */
+  outcome?: { summary: string; metrics: [string, string][]; attention: string[]; blockedCalls: number; reported: boolean };
   trigger: string;
   model: string;
   sandbox: { image: string; network: string } | null;
