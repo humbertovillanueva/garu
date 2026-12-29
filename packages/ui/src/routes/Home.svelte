@@ -113,17 +113,42 @@
   const pace = $derived.by(() => { const d = new Date(ticker.now); const gone = d.getDate(); return gone ? (spent / gone) * monthEnd.getDate() : 0; });
   // The system's own health, as lines with a dot: green when fine, amber when something wants you.
   const health = $derived.by(() => {
-    const out: { ok: boolean; text: string; to?: string }[] = [];
+    const out: { ok: boolean; text: string; to?: string; signIn?: { agent: string; server: string } }[] = [];
     out.push(live.up ? { ok: true, text: t("schedules running") } : { ok: false, text: isApp ? t("schedules off; start Garu on your computer with the login service") : t("schedules off; start Garu with --up or the login service"), to: href("settings") });
     if (live.reach) out.push({ ok: false, text: t("your phone can't reach this computer; Tailscale stopped {when}", { when: humanTime(live.reach.since) }), to: href("settings") });
     else if (!isApp) out.push({ ok: true, text: t("reachable from your phone") });
-    for (const a of signInSoon) for (const x of a.signInExpiring ?? []) out.push({ ok: false, text: x.ended ? t("{agent}'s {server} sign-in ended {when}; sign in again", { agent: a.name, server: x.server, when: humanTime(x.endsAt) }) : x.endsAt ? t("{agent}'s {server} sign-in ends {when}", { agent: a.name, server: x.server, when: until(x.endsAt) }) : t("{agent}'s {server} sign-in ends in {days} days", { agent: a.name, server: x.server, days: Math.max(0, 7 - x.days) }), to: href("agent", a.name) });
-    for (const a of needsSetup) out.push({ ok: false, text: isApp ? t("{agent} needs setup on your computer", { agent: a.name }) : t("{agent} needs setup: {what}", { agent: a.name, what: [...a.needs.map((v) => t("add {name} to .env", { name: v })), ...a.signIn.map((s) => t("sign in to {server}", { server: s }))].join(", ") }), to: href("agent", a.name) });
+    for (const a of signInSoon) for (const x of a.signInExpiring ?? []) out.push({ ok: false, text: x.ended ? t("{agent}'s {server} sign-in ended {when}; sign in again", { agent: a.name, server: x.server, when: humanTime(x.endsAt) }) : x.endsAt ? t("{agent}'s {server} sign-in ends {when}", { agent: a.name, server: x.server, when: until(x.endsAt) }) : t("{agent}'s {server} sign-in ends in {days} days", { agent: a.name, server: x.server, days: Math.max(0, 7 - x.days) }), to: href("agent", a.name), signIn: { agent: a.name, server: x.server } });
+    // An agent without its setup: one row per key for .env (words), one per sign-in it lacks (with the button).
+    for (const a of needsSetup) {
+      if (a.needs.length) out.push({ ok: false, text: isApp ? t("{agent} needs setup on your computer", { agent: a.name }) : t("{agent} needs setup: {what}", { agent: a.name, what: a.needs.map((v) => t("add {name} to .env", { name: v })).join(", ") }), to: href("agent", a.name) });
+      for (const srv of a.signIn) out.push({ ok: false, text: isApp ? t("{agent} needs setup on your computer", { agent: a.name }) : t("{agent} needs setup: {what}", { agent: a.name, what: t("sign in to {server}", { server: srv }) }), to: href("agent", a.name), signIn: { agent: a.name, server: srv } });
+    }
     return out;
   });
 
+  // Sign in from here: the same loopback flow as the agent's page (POST …/signin hands back the address to open in a
+  // tab). One at a time, since the callback port is fixed; the row clears itself once the live refresh shows it renewed.
+  let signingIn = $state<string | null>(null);
+  let signInError = $state("");
+  async function signInNow(agent: string, server: string) {
+    if (signingIn) return;
+    const tab = window.open("", "_blank");
+    signInError = "";
+    signingIn = `${agent}/${server}`;
+    try {
+      const { url } = await api.signIn(agent, server);
+      if (tab) tab.location.href = url;
+      else window.location.assign(url);
+    } catch (e) {
+      tab?.close();
+      signInError = errorText(e);
+      signingIn = null;
+    }
+  }
+  $effect(() => { if (signingIn && !health.some((h) => h.signIn && `${h.signIn.agent}/${h.signIn.server}` === signingIn)) signingIn = null; });
   // Connections to review: a Google sign-in near its end or past it, per agent and server.
-  const connections = $derived(live.agents.flatMap((a) => (a.signInExpiring ?? []).map((x) => ({ agent: a.name, ...x }))));
+  // Near its end, past it, or gone: a sign-in an agent lacks counts here too.
+  const connections = $derived(live.agents.flatMap((a) => [...(a.signInExpiring ?? []).map((x) => ({ agent: a.name, server: x.server })), ...a.signIn.map((server) => ({ agent: a.name, server }))]));
   const connectionLine = $derived.by(() => {
     if (!connections.length) return "";
     const agents = [...new Set(connections.map((c) => c.agent))];
@@ -196,9 +221,17 @@
       <h2 class="label label-ask mb-1.5">{t("Needs a look")}</h2>
       <div class="space-y-1">
         {#each attention as h, i (i)}
-          {#if h.to}<a href={h.to} class="tap flex items-start gap-2.5 text-[14px] text-fg-2 hover:text-fg"><span class="dot mt-[7px]" style="background: var(--color-ask)"></span><span class="[overflow-wrap:anywhere]">{h.text} ›</span></a>
-          {:else}<div class="flex items-start gap-2.5 text-[14px] text-fg-2"><span class="dot mt-[7px]" style="background: var(--color-ask)"></span><span class="[overflow-wrap:anywhere]">{h.text}</span></div>{/if}
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-fg-2">
+            {#if h.to}<a href={h.to} class="tap flex min-w-0 items-start gap-2.5 hover:text-fg"><span class="dot mt-[7px]" style="background: var(--color-ask)"></span><span class="[overflow-wrap:anywhere]">{h.text} ›</span></a>
+            {:else}<span class="flex min-w-0 items-start gap-2.5"><span class="dot mt-[7px]" style="background: var(--color-ask)"></span><span class="[overflow-wrap:anywhere]">{h.text}</span></span>{/if}
+            <!-- The sign-in itself, right here: one tap opens Google in a tab; the row goes once the live refresh shows it renewed. -->
+            {#if h.signIn && !isApp && !live.demo}
+              {@const key = `${h.signIn.agent}/${h.signIn.server}`}
+              <button type="button" class="btn btn-primary !py-1 !text-[12.5px]" disabled={signingIn !== null} aria-label={t("Sign in to {server}", { server: h.signIn.server })} onclick={() => void signInNow(h.signIn!.agent, h.signIn!.server)}>{signingIn === key ? t("Waiting for the other tab…") : t("Sign in")}</button>
+            {/if}
+          </div>
         {/each}
+        {#if signInError}<p class="text-[12.5px]" role="alert" style="color: var(--color-bad)">{signInError}</p>{/if}
       </div>
     </div>
   {/if}
