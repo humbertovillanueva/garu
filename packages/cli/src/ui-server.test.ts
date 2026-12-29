@@ -224,6 +224,44 @@ describe("who gets in", () => {
   });
 });
 
+describe("availability", () => {
+  it("an agent whose sign-in Google ended, or that never had one, is refused at every door, and the page says why", async () => {
+    // Sign-ins are keyed by the OAuth client and scopes, not by agent, so each case gets its own client id.
+    const tool = (name: string, clientId: string) => `tools:\n  - name: ${name}\n    command: node\n    args: ["-e", "0"]\n    auth: oauth\n    oauth:\n      issuer: https://accounts.google.com\n      clientId: ${clientId}\n      clientSecret: secret\n      scopes: [https://www.googleapis.com/auth/${name}.readonly]\n`;
+    mkdirSync(join(root, "agents", "gone"), { recursive: true });
+    const GONE = `name: gone\nmodel: fake/any\nprompt: p\n${tool("gmail", "gone-client")}policy:\n  - tool: "*"\n    action: ask\n`;
+    writeFileSync(join(root, "agents", "gone", "Garufile.yaml"), GONE);
+    const authRoot = join(root, ".garu", "auth");
+    const p = signInFor(parseGarufile(GONE).tools[0]!, authRoot);
+    p.saveTokens({ access_token: "a", refresh_token: "r", token_type: "bearer" });
+    for (const f of readdirSync(authRoot)) {
+      const path = join(authRoot, f);
+      const st = JSON.parse(readFileSync(path, "utf8")) as { signedInAt?: string; access_token?: string };
+      if (st.signedInAt && Date.now() - Date.parse(st.signedInAt) < 86_400_000) { st.signedInAt = new Date(Date.now() - 8 * 86_400_000).toISOString(); writeFileSync(path, JSON.stringify(st)); }
+    }
+    mkdirSync(join(root, "agents", "nosign"), { recursive: true });
+    writeFileSync(join(root, "agents", "nosign", "Garufile.yaml"), `name: nosign\nmodel: fake/any\nprompt: p\n${tool("calendar", "nosign-client")}policy:\n  - tool: "*"\n    action: ask\n`);
+    const agents = ((await (await get("/api/agents")).json()) as { agents: { name: string; availability: { canRun: boolean; reasons: { kind: string; server?: string; text: string }[] } }[] }).agents;
+    expect(agents.find((a) => a.name === "gone")!.availability).toEqual({ canRun: false, reasons: [{ kind: "signin", server: "gmail", text: "gone's gmail sign-in ended; sign in again first" }] });
+    expect(agents.find((a) => a.name === "nosign")!.availability).toEqual({ canRun: false, reasons: [{ kind: "signin", server: "calendar", text: "nosign needs a sign-in to calendar first" }] });
+    expect(agents.find((a) => a.name === "pip")!.availability).toEqual({ canRun: true, reasons: [] });
+    for (const name of ["gone", "nosign"]) {
+      expect((await post(`/api/agents/${name}/run`, {})).status, name).toBe(409);
+      expect((await post(`/api/agents/${name}/chat`, { text: "hi" })).status, name).toBe(409);
+    }
+    // A yes for a draft the dead sign-in would have to make is refused before anything is decided; the ask stays open.
+    const ask = pending("gmail.create_draft", { to: "x@example.com" }, "gone");
+    const r = await post(`/api/inbox/${ask}/approve`, {});
+    expect(r.status).toBe(409);
+    expect(((await r.json()) as { error: string }).error).toMatch(/gmail needs a sign-in before this can go/);
+    expect(((await (await get("/api/inbox")).json()) as { pending: { id: string }[] }).pending.map((x) => x.id)).toContain(ask);
+    // Declining it is always fine.
+    expect((await post(`/api/inbox/${ask}/deny`, {})).status).toBe(200);
+    rmSync(join(root, "agents", "gone"), { recursive: true, force: true });
+    rmSync(join(root, "agents", "nosign"), { recursive: true, force: true });
+  });
+});
+
 describe("schedules and caps", () => {
   it("refuses a schedule that does not parse, a negative cap and a fractional run limit", async () => {
     for (const cron of ["99 99 * * *", "0 24 * * *", "every tuesday"]) expect((await post("/api/agents/pip/settings", { cron })).status, cron).toBe(400);

@@ -59,6 +59,8 @@ export interface Agent {
   signIn: string[];
   /** Google sign-ins six days old or more: Google ends them at seven while the OAuth app is in Testing. */
   signInExpiring?: { server: string; days: number; endsAt?: string; ended?: boolean }[];
+  /** Why it can't run right now, if it can't: the reasons every door (Run now, a message, an approval) answers with. */
+  availability: { canRun: boolean; reasons: { kind: "env" | "signin" | "paused"; server?: string; text: string }[] };
   status: AgentStatus;
   /** The run in progress; its id is known once the recorder has written run.start. */
   inFlight: { runId: string | null; startedAt: string; turn: number; trigger: string } | null;

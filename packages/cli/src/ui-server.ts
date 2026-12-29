@@ -219,6 +219,35 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
    * How a run reaches the other agents. `hop` is how many asks deep this run already is: a run a person
    * or a schedule started is 0, the agent it asks runs at 1, and so on, up to MAX_ASK_HOPS.
    */
+  /** A sign-in's state: present and inside Google's seven days, missing, or past them (the next call will fail). */
+  const signInState = (tl: DiscoveredAgent["garufile"]["tools"][number]): "ok" | "missing" | "ended" | "n/a" => {
+    if (tl.auth !== "oauth") return "n/a";
+    const p = signInFor(tl, authRoot);
+    if (!p.signedIn()) return "missing";
+    const at = p.signedInAt();
+    const google = /^https:\/\/accounts\.google\.com/.test(tl.oauth?.issuer ?? "");
+    return google && at && at.getTime() + 7 * 86_400_000 <= Date.now() ? "ended" : "ok";
+  };
+  /**
+   * Why an agent can't run right now, every reason: a key missing from .env, a sign-in it never had or that Google
+   * ended, a pause. One source for every door (Run now, a message, a webhook, another agent's ask, an approval) and
+   * for the page, so nothing offers a run that would stop at its first tool call.
+   */
+  const availabilityOf = (a: DiscoveredAgent): { kind: "env" | "signin" | "paused"; server?: string; text: string }[] => {
+    const g = a.garufile;
+    const out: { kind: "env" | "signin" | "paused"; server?: string; text: string }[] = [];
+    if (opts.demo) return out;
+    if (g.paused) out.push({ kind: "paused", text: t("{name} is paused; resume it on its page first", { name: g.name }) });
+    const keys = missingEnv(g.tools, process.env);
+    if (keys.length) out.push({ kind: "env", text: t("{name} needs {keys} in .env", { name: g.name, keys: keys.join(", ") }) });
+    for (const tl of g.tools) {
+      const st = signInState(tl);
+      if (st === "missing") out.push({ kind: "signin", server: tl.name, text: t("{name} needs a sign-in to {server} first", { name: g.name, server: tl.name }) });
+      else if (st === "ended") out.push({ kind: "signin", server: tl.name, text: t("{name}'s {server} sign-in ended; sign in again first", { name: g.name, server: tl.name }) });
+    }
+    return out;
+  };
+  const unavailable = (a: DiscoveredAgent): string | null => availabilityOf(a)[0]?.text ?? null;
   /** The day's cap, once reached: the sentence every door answers with, and the log line. */
   const cappedToday = (a: DiscoveredAgent): string | null => {
     const c = capReached(a.garufile, store);
@@ -232,6 +261,8 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
       const refusal = askRefusal({ asker: asker.garufile.name, target, hop, agents: agents.map((x) => ({ name: x.garufile.name, door: hasDoor(x) })), busy: live.has(target) });
       if (refusal) throw new Error(refusal);
       const to = agents.find((x) => x.garufile.name === target)!;
+      const why = unavailable(to);
+      if (why) throw new Error(why);
       const capped = cappedToday(to);
       if (capped) throw new Error(capped);
       opts.log(`▶ ${target} (asked by ${asker.garufile.name})`);
@@ -598,6 +629,8 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
       needs,
       signIn,
       signInExpiring,
+      // Why it can't run right now, if it can't: the same reasons every door answers with.
+      availability: g && a ? (() => { const reasons = availabilityOf(a); return { canRun: reasons.length === 0, reasons }; })() : { canRun: false, reasons: [] },
       status,
       inFlight: inFlight ?? null,
       pending: pending.length,
@@ -854,6 +887,8 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         // Checked after the body is read, with nothing to wait on between here and startRun marking the
         // agent busy, so two "Run now" taps in the same instant start one run and the other is refused.
         if (live.has(name)) return json(res, { error: t("{name} is already running", { name }) }, 409);
+        const why = unavailable(a);
+        if (why) return json(res, { error: why }, 409);
         const capped = cappedToday(a);
         if (capped) return json(res, { error: capped }, 429);
         opts.log(`▶ ${name} (from the control room${note ? ", with a note" : ""})`);
@@ -882,6 +917,8 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         const message = typeof body.message === "string" ? body.message.trim() : "";
         if (message.length > 8000) return json(res, { error: t("message is too long (8000 characters at most)") }, 400);
         if (live.has(name)) return json(res, { error: t("{name} is already running", { name }) }, 409);
+        const why = unavailable(a);
+        if (why) return json(res, { error: why }, 409);
         const capped = cappedToday(a);
         if (capped) return json(res, { error: capped }, 429);
         opts.log(`▶ ${name} (webhook ${hookName}${message ? ", with a message" : ""})`);
@@ -1087,6 +1124,8 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
           if (!text) return json(res, { error: t("empty message") }, 400);
           // Same as Run now: the busy check comes after the body, right before the run is started.
           if (live.has(name)) return json(res, { error: t("{name} is still working on the last message", { name }) }, 409);
+          const why = unavailable(a);
+          if (why) return json(res, { error: why }, 409);
           const capped = cappedToday(a);
           if (capped) return json(res, { error: capped }, 429);
           const displayName = name.charAt(0).toUpperCase() + name.slice(1);
@@ -1199,6 +1238,14 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         // The owner's edited arguments: an object, on an approve, never with a grant (the grant would cover the model's version, not theirs).
         const edited = d[2] === "approve" && body.args && typeof body.args === "object" && !Array.isArray(body.args) ? (body.args as Record<string, unknown>) : undefined;
         if (edited && body.for) return json(res, { error: t("An edited approval can't also be a 24h approval: the edit is yours, the grant would cover the model's version.") }, 400);
+        // A yes for a tool whose server has no sign-in, or one Google ended, would only fail at the call: say so first.
+        if (d[2] === "approve") {
+          const req0 = inbox.pending().find((p) => p.id === d[1]);
+          const owner = req0 && discover().agents.find((x) => x.garufile.name === req0.agent);
+          const tl = owner?.garufile.tools.find((x) => x.name === req0!.tool.split(".")[0]);
+          const st = tl ? signInState(tl) : "n/a";
+          if (st === "missing" || st === "ended") return json(res, { error: t("{server} needs a sign-in before this can go; sign in again on {name}'s page first", { server: tl!.name, name: owner!.garufile.name }) }, 409);
+        }
         try {
           // The duration is checked before anything is decided: a bad one changes nothing.
           const durationMs = d[2] === "approve" && body.for ? parseDuration(body.for) : null;
