@@ -11,7 +11,7 @@
   import Timeline from "../lib/components/Timeline.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
   import Empty from "../lib/components/Empty.svelte";
-  import type { Envelope, Replay } from "../lib/types";
+  import type { Envelope, Replay, RunAsk } from "../lib/types";
   import { t } from "../lib/i18n.svelte";
   import { explainRun } from "@garu/kernel/why";
 
@@ -28,6 +28,9 @@
     });
   });
 
+  // The run's asks as the Inbox has them: a decision the log missed (a resume that died first) is still shown.
+  let asks = $state<RunAsk[]>([]);
+  $effect(() => { live.tick; void api.runAsks(agent, runId).then((r) => (asks = r)).catch(() => {}); });
   const a = $derived(agentByName(agent));
   const start = $derived(events?.find((e) => e.event.type === "run.start"));
   const end = $derived(events?.find((e) => e.event.type === "run.end"));
@@ -53,8 +56,20 @@
   const times = (n: number) => (n > 1 ? ` ×${n}` : "");
   const allowedList = $derived((why?.allowed ?? []).map((a) => `${a.tool}${times(a.n)}${a.rule !== a.tool ? ` (${t("rule {rule}", { rule: a.rule })})` : ""}`).join(", "));
   const blockedList = $derived((why?.blocked ?? []).map((b) => `${b.tool}${times(b.n)}${b.reason ? ` (${b.reason})` : ""}`).join(", "));
-  const askedOutcome = (a: { approved: number; declined: number; expired: number; grant: number; notes: string[] }) =>
-    [a.approved ? `${t("approved by {who}", { who: t("you") })}${times(a.approved)}` : "", a.declined ? `${t("declined by {who}", { who: t("you") })}${times(a.declined)}${a.notes.length ? ` (“${a.notes.join("”, “")}”)` : ""}` : "", a.expired ? `${t("expired, no answer")}${times(a.expired)}` : "", a.grant ? `${t("allowed by your 24h approval")}${times(a.grant)}` : ""].filter(Boolean).join(", ") || t("waiting for you");
+  const outcomeWords = (a: { approved: number; declined: number; expired: number; grant: number; notes: string[] }) =>
+    [a.approved ? `${t("approved by {who}", { who: t("you") })}${times(a.approved)}` : "", a.declined ? `${t("declined by {who}", { who: t("you") })}${times(a.declined)}${a.notes.length ? ` (“${a.notes.join("”, “")}”)` : ""}` : "", a.expired ? `${t("expired, no answer")}${times(a.expired)}` : "", a.grant ? `${t("allowed by your 24h approval")}${times(a.grant)}` : ""].filter(Boolean).join(", ");
+  /** What came of a tool's asks: from the log; failing that, from the Inbox's decisions; "waiting" only while the run can still pick up. */
+  const askedOutcome = (a: { tool: string; approved: number; declined: number; expired: number; grant: number; notes: string[] }) => {
+    const fromLog = outcomeWords(a);
+    if (fromLog) return fromLog;
+    const mine = asks.filter((x) => x.tool === a.tool && x.decision);
+    if (mine.length) {
+      const c = { approved: 0, declined: 0, expired: 0, grant: 0, notes: [] as string[] };
+      for (const x of mine) { const d = x.decision!; if (/expired/.test(d.by)) c.expired++; else if (d.approved) c.approved++; else { c.declined++; if (d.note) c.notes.push(d.note); } }
+      return outcomeWords(c);
+    }
+    return end ? t("no answer was recorded before the run ended") : t("waiting for you");
+  };
   const stoppedText = $derived.by(() => {
     const s = why?.stopped;
     if (!s) return "";
@@ -234,7 +249,7 @@
     {/if}
     <details class="panel" bind:open={steps}>
       <summary class="cursor-pointer px-4 py-3 text-[13.5px] text-fg-2">{t("How it was made")} <span class="text-mute">· {t("{n} steps", { n: events.length })}</span></summary>
-      <div class="border-t hairline p-4"><Timeline {events} running={status === "running"} focus={focusCall} /></div>
+      <div class="border-t hairline p-4"><Timeline {events} {asks} running={status === "running"} focus={focusCall} /></div>
     </details>
   {/if}
 </section>

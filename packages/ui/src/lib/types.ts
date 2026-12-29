@@ -42,6 +42,9 @@ export interface RunSummary {
   summary: string | null;
 }
 
+/** One ask of a run as the Inbox keeps it: the decision lives here even when the run's log never got it. */
+export interface RunAsk { id: string; callId: string; tool: string; createdAt: string; expiresAt: string; decision?: { approved: boolean; by: string; at: string; note?: string; args?: Record<string, unknown> } }
+
 export type AgentStatus = "idle" | "scheduled" | "working" | "waiting" | "needs-setup" | "paused";
 
 export interface Agent {

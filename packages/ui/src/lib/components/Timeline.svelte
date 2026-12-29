@@ -7,9 +7,13 @@
   import { tick } from "svelte";
   /** Why the model was retried, in the reader's words; anything else is shown as the server said it. */
   const reasonLabel = (r: string) => (r === "rate limited" ? t("rate limited") : r === "high demand" ? t("high demand") : r);
-  import type { Envelope } from "../types";
+  import type { Envelope, RunAsk } from "../types";
 
-  let { events, compact = false, running = false, focus = "" }: { events: Envelope[]; compact?: boolean; running?: boolean; focus?: string } = $props();
+  let { events, asks = [], compact = false, running = false, focus = "" }: { events: Envelope[]; asks?: RunAsk[]; compact?: boolean; running?: boolean; focus?: string } = $props();
+  /** The run is over: a call still without an answer in the log is not "waiting", it never got one here. */
+  const ended = $derived(events.some((e) => e.event.type === "run.end"));
+  /** What came after a pause: the run picked up (run.resumed), or it ended without picking up. */
+  const after = (env: Envelope) => { const i = events.indexOf(env); const later = events.slice(i + 1); return { resumed: later.find((x) => x.event.type === "run.resumed"), ended: later.find((x) => x.event.type === "run.end") }; };
   let open = $state<Record<number, boolean>>({});
   // A call named from outside (the inbox's decided list) opens and scrolls into view once the rows exist.
   let focused = "";
@@ -38,10 +42,17 @@
   });
   function decisionOf(row: Row) {
     const d = row.children.find((c) => c.event.type === "policy.decision")?.event["decision"] as { action: "allow" | "ask" | "block"; reason: string } | undefined;
-    const approval = row.children.find((c) => c.event.type === "approval.resolved")?.event as { approved: boolean; by: string; note?: string; edited?: Record<string, unknown> } | undefined;
-    const waiting = !approval && row.children.some((c) => c.event.type === "approval.requested");
+    let approval = row.children.find((c) => c.event.type === "approval.resolved")?.event as { approved: boolean; by: string; note?: string; edited?: Record<string, unknown> } | undefined;
+    const requested = row.children.some((c) => c.event.type === "approval.requested");
+    // The log has the ask but not the answer: the Inbox's decision for the same call stands in (a resume that died before writing it).
+    if (!approval && requested) {
+      const ask = asks.find((x) => x.callId === (row.env.event as { callId?: string })["callId"])?.decision;
+      if (ask) approval = { approved: ask.approved, by: ask.by, ...(ask.note ? { note: ask.note } : {}), ...(ask.args ? { edited: ask.args } : {}) };
+    }
+    const waiting = !approval && requested && !ended;
+    const unanswered = !approval && requested && ended;
     const result = row.children.find((c) => c.event.type === "tool.result")?.event as { ok: boolean; durationMs: number; error?: string; result?: unknown } | undefined;
-    return { d, approval, waiting, result };
+    return { d, approval, waiting, unanswered, result };
   }
   const pretty = (v: unknown) => JSON.stringify(v, null, 2);
   /** The rows that tell the run's story get a mark instead of a dot, the ones the terminal log uses. */
@@ -81,11 +92,11 @@
 
       {:else if row.kind === "call"}
         {@const req = e["request"] as { server: string; tool: string; args: Record<string, unknown> }}
-        {@const { d, approval, waiting, result } = decisionOf(row)}
+        {@const { d, approval, waiting, unanswered, result } = decisionOf(row)}
         <div class="panel overflow-hidden" id="call-{e['callId']}" style={waiting ? "border-color: color-mix(in oklab, var(--color-ask) 45%, var(--color-line))" : focus && e["callId"] === focus ? "border-color: var(--color-accent)" : ""}>
           <button class="tap flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-left text-[13px]" aria-expanded={Boolean(open[row.env.seq])} onclick={() => (open[row.env.seq] = !open[row.env.seq])}>
             <span class="mono text-mute">{clockExact(row.env.ts)}</span>
-            {#if said(req, { d, approval, waiting, result })}{@const s = said(req, { d, approval, waiting, result })!}
+            {#if said(req, { d, approval, waiting, unanswered, result })}{@const s = said(req, { d, approval, waiting, unanswered, result })!}
               <span class="font-medium">{s.verb}</span>
               {#if s.text}<span class="text-fg-2 [overflow-wrap:anywhere]">“{truncate(s.text, 140)}”</span>{/if}
               <span class="mono text-[11px] text-mute">{req.server}.{req.tool}</span>
@@ -96,6 +107,7 @@
             {#if approval}<Decision action={approval.approved ? "allow" : "block"} label={approval.approved ? (/^grant\b/.test(approval.by) ? t("allowed by your 24h approval") : approval.edited ? t("approved by {who}, with your edits", { who: decidedBy(approval.by) }) : t("approved by {who}", { who: decidedBy(approval.by) })) : expired(approval.by) ? t("expired, no answer") : t("declined by {who}", { who: decidedBy(approval.by) })} />{/if}
             {#if approval?.note}<span class="text-[12.5px] italic text-fg-2">“{approval.note}”</span>{/if}
             {#if waiting}<span class="pulse text-[12px]" style="color: var(--color-ask)">{t("waiting for you")}</span>{/if}
+            {#if unanswered}<span class="text-[12px] text-mute">{t("no answer was recorded before the run ended")}</span>{/if}
             {#if result}
               <span class="mono text-[12px]" style="color: {result.ok ? 'var(--color-mute)' : 'var(--color-bad)'}">{result.ok ? t("ok · {ms}ms", { ms: result.durationMs }) : t("error · {error}", { error: result.error ?? "" })}</span>
             {:else if d && d.action === "block"}
@@ -117,7 +129,10 @@
           {#if e.type === "run.start"}<span class="text-mute">{e["sandbox"] ? t("Run started, sandboxed") : t("Run started")}</span>
           {:else if e.type === "tools.offered"}{@const offered = (e["offered"] as string[]).length}{@const hidden = (e["hidden"] as string[]).length}<span class="text-mute">{offered === 1 ? t("1 tool offered") : t("{n} tools offered", { n: offered })}{hidden ? `, ${hidden === 1 ? t("1 more hidden because the policy always blocks it") : t("{n} more hidden because the policy always blocks them", { n: hidden })}` : ""}</span>
           {:else if e.type === "run.end"}<span class="font-medium">{t("Run {status}", { status: statusLabel(e["status"] as string) })}</span>{#if e["quota"]}{@const q = e["quota"] as { model: string; retryAt: string }}<span class="text-fg-2">— {t("Gemini's daily limit for {model} is used up; it resets {when}. Add billing to the key, or switch the model.", { model: q.model, when: until(q.retryAt) })}</span>{:else if e["summary"]}<span class="text-fg-2">— {plainTimes(String(e["summary"]))}</span>{/if}
-          {:else if e.type === "run.parked"}<span class="font-medium">{t("Parked, waiting for your answer")}</span><span class="text-fg-2">— {t("the run picks up here once you decide; nothing stays open meanwhile")}</span>
+          {:else if e.type === "run.parked"}{@const next = after(row.env)}
+            {#if next.resumed}<span class="font-medium">{t("Parked for your answer")}</span><span class="text-fg-2">— {t("the run picked up {span} later", { span: span(new Date(next.resumed.ts).getTime() - new Date(row.env.ts).getTime()) })}</span>
+            {:else if next.ended}<span class="font-medium">{t("Parked for your answer")}</span><span class="text-fg-2">— {t("the run ended without picking up")}</span>
+            {:else}<span class="font-medium">{t("Parked, waiting for your answer")}</span><span class="text-fg-2">— {t("the run picks up here once you decide; nothing stays open meanwhile")}</span>{/if}
           {:else if e.type === "run.resumed"}<span class="font-medium">{t("Resumed")}</span><span class="text-fg-2">— {t("your answer came after {span}; parked since {when}", { span: span(new Date(row.env.ts).getTime() - new Date(String(e["parkedAt"])).getTime()), when: humanTime(String(e["parkedAt"])) })}</span>
           {:else if e.type === "host.slept"}<span class="font-medium">{t("The computer was asleep for {span}", { span: span(e["ms"] as number) })}</span><span class="text-fg-2">— {t("the run waited for it to wake up; nothing was lost")}</span>
           {:else if e.type === "budget.exceeded"}<span style="color: var(--color-bad)">{t("budget cap hit: {cost} reached the cap of {cap} — {n} call(s) not executed", { cost: usd(e["costUsd"] as number), cap: usd(e["maxCostUsd"] as number), n: e["pendingToolCalls"] as number })}</span>

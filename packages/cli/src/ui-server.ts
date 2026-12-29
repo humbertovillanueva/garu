@@ -1183,6 +1183,13 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         const events = store.run(agentName, decodeURIComponent(replayM[2]!));
         return events ? json(res, replayRun(events, g.policy)) : json(res, { error: t("no such run") }, 404);
       }
+      // The run's asks as the Inbox has them: the run page reads a decision from here when the log never got it
+      // (a resume that died before writing it), matched by call id.
+      const ma = /^\/api\/runs\/([^/]+)\/([^/]+)\/asks$/.exec(path);
+      if (ma) {
+        const agent = decodeURIComponent(ma[1]!); const runId = decodeURIComponent(ma[2]!);
+        return json(res, inbox.all().filter((r) => r.agent === agent && r.runId === runId).map((r) => ({ id: r.id, callId: r.callId, tool: r.tool, createdAt: r.createdAt, expiresAt: r.expiresAt, ...(r.decision ? { decision: r.decision } : {}) })));
+      }
       const m = /^\/api\/runs\/([^/]+)\/([^/]+)$/.exec(path);
       if (m) {
         const events = store.run(decodeURIComponent(m[1]!), decodeURIComponent(m[2]!));
