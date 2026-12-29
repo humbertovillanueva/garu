@@ -78,6 +78,17 @@ body {
 .title { font-size: 30px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
 /* Home's greeting: the one line that may be bigger than a title. */
 .display { font-size: 36px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
+/* A section heading on Home: sentence case, one size, no letter-spacing. */
+.heading { font-size: 17px; font-weight: 600; letter-spacing: -.01em; color: var(--color-fg); }
+/* The brief: the day in a few sentences; the facts in bold, the names as links. */
+.brief { font-size: 17px; line-height: 1.55; color: var(--color-fg-2); max-width: 64ch; }
+.brief strong { font-weight: 600; color: var(--color-fg); }
+.brief a { color: var(--color-fg); text-decoration: none; border-bottom: 1px solid color-mix(in oklab, var(--color-accent) 40%, transparent); transition: border-color .15s; }
+.brief a:hover { border-bottom-color: var(--color-accent); }
+/* The composer: one box with its own presence; a violet glow when it is lit. */
+.composer { border: 1px solid var(--color-line-2); border-radius: 16px; background: var(--color-panel); box-shadow: var(--shadow-panel); transition: border-color .18s, box-shadow .18s; }
+.composer:focus-within, .composer.lit { border-color: color-mix(in oklab, var(--color-accent) 60%, var(--color-line-2)); box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-accent) 14%, transparent), var(--shadow-panel); }
+.composer .send { animation: rise .2s ease both; }
 /* A section label: small caps, quiet. */
 .label { display: flex; align-items: center; gap: 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .14em; color: var(--color-mute); font-weight: 600; }
 /* The amber label over what needs you. */
