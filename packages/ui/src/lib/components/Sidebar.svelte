@@ -1,40 +1,30 @@
 <script lang="ts">
+  /**
+   * The shell's navigation. Desktop: a sidebar of names, 240 px wide, that folds to a 64 px rail of icons; the pages
+   * first, then the agents the owner pinned (a small face beside each, the one place faces appear in navigation),
+   * then the rest by name on request, then Settings. Phone: a slim top bar and the tab bar within thumb reach.
+   */
+  import Logo from "./Logo.svelte";
+  import { route, href } from "../router.svelte";
+  import { isApp } from "../server.svelte";
+  import { t } from "../i18n.svelte";
+  import Mark from "./Mark.svelte";
+  import Icon from "./Icon.svelte";
+  import { live } from "../api.svelte";
+  import { prefs, setPref } from "../prefs.svelte";
+  import { roleOf } from "../route";
+  import { latest } from "../whatsnew";
+  import { openPalette } from "../palette.svelte";
+
   /** The palette's shortcut, as this keyboard names it. */
   const jumpKey = /Mac|iPhone|iPad/.test(typeof navigator === "undefined" ? "" : navigator.platform) ? "⌘K" : "Ctrl K";
   // The live dot beats once when something new arrives, so "live" is seen to mean it.
   let beat = $state(false);
   let beatTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => { if (!live.tick) return; beat = true; clearTimeout(beatTimer); beatTimer = setTimeout(() => (beat = false), 600); });
-  import Logo from "./Logo.svelte";
-  import { route, href } from "../router.svelte";
-  import { isApp } from "../server.svelte";
-  import { until } from "../format";
-  import { t, parts } from "../i18n.svelte";
-  import Mark from "./Mark.svelte";
-  import Icon from "./Icon.svelte";
-  import { KIND_COLOR, NO_FACE_COLOR } from "../colors";
-  import { api, errorText, live } from "../api.svelte";
-  import { announce } from "../a11y.svelte";
-  // "Run now" from the dock's card: the same door as the agent page's button.
-  let starting = $state<string | null>(null);
-  async function runNow(name: string) {
-    starting = name;
-    try { await api.startRun(name); announce(t("{agent} is running", { agent: name })); location.hash = href("agent", name); }
-    catch (e) { announce(errorText(e)); }
-    finally { starting = null; }
-  }
 
-  // The pop-out card is fixed to the window (the scrolling list would clip it), level with the face it belongs to and
-  // kept inside the window's height.
-  function placePop(e: Event) {
-    const el = e.currentTarget as HTMLElement;
-    const r = el.getBoundingClientRect();
-    const top = Math.min(Math.max(r.top + r.height / 2, 110), window.innerHeight - 110);
-    el.style.setProperty("--pop-top", `${top}px`);
-  }
   const isActive = (name: string, part?: string) => route.name === name && (part === undefined || route.parts[0] === part);
-  const shortRoot = $derived(live.root.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~"));
-  const nav = $derived([
+  const pages = $derived([
     { n: "home", label: t("Home"), icon: "home" as const, active: () => isActive("home") },
     { n: "inbox", label: t("Inbox"), icon: "inbox" as const, active: () => isActive("inbox") },
     { n: "agents", label: t("Agents"), icon: "agents" as const, active: () => isActive("agents") },
@@ -42,61 +32,95 @@
     { n: "cost", label: t("Cost"), icon: "cost" as const, active: () => isActive("cost") },
   ]);
   const tabs = $derived([["home", t("Home")], ["inbox", t("Inbox")], ["agents", t("Agents")], ["runs", t("Runs")]] as const);
-  const short = (a: { status: string; needs: string[]; signIn: string[]; cron: string | null; nextRun: string | null; inFlight: { turn: number } | null; pending: number; lastRun: { status: string; startedAt: string } | null; configured: boolean }) =>
-    a.status === "needs-setup" ? t("needs setup") : a.status === "waiting" ? t("waiting for you") : a.status === "working" ? t("working") : a.status === "scheduled" ? t("next run {when}", { when: until(a.nextRun) }) : "";
+
+  // Pinned: the owner's choice, or the first three on a schedule while none is chosen. The rest unfold by name.
+  const pinned = $derived.by(() => {
+    const chosen = prefs.pinned.filter((n) => live.agents.some((a) => a.name === n));
+    if (chosen.length) return live.agents.filter((a) => chosen.includes(a.name));
+    return live.agents.filter((a) => a.cron && a.configured).slice(0, 3);
+  });
+  const others = $derived(live.agents.filter((a) => !pinned.includes(a)));
+  let showAll = $state(false);
+  const collapsed = $derived(prefs.railCollapsed);
+  /** An agent that wants the owner: an ask waiting, or a run it cannot start. */
+  const wants = (a: (typeof live.agents)[number]) => a.status === "waiting" || a.status === "needs-setup" || Boolean(a.availability && !a.availability.canRun);
+  const whatsNew = $derived(prefs.seenRelease !== latest.id);
 </script>
 
-<!-- Desktop rail: the pages as icons, then the agents as faces. Hover a face and it grows, the one under it
-     leans in, and its card pops out with its state and two actions. Keyboard: Tab to a face shows the same card. -->
-<aside class="sticky top-0 hidden h-screen w-[92px] flex-none flex-col items-stretch gap-3.5 overflow-hidden border-r hairline bg-panel-2 px-2.5 pb-3 pt-4 lg:flex" style="z-index: 30">
-  <a href={href("home")} class="flex justify-center py-1" aria-label="Garu" title={live.connected ? t("live") : live.disconnectedAt ? t("offline") : t("connecting")}>
-    <span class="relative"><Logo size={32} /><span class="dot absolute -right-1 -top-0.5" class:beat style="width: 8px; height: 8px; background: {live.connected ? 'var(--color-ok)' : live.disconnectedAt ? 'var(--color-ask)' : 'var(--color-mute)'}; box-shadow: 0 0 8px {live.connected ? 'var(--color-ok)' : 'transparent'}"></span></span>
-  </a>
+<!-- Desktop sidebar -->
+<aside class="sticky top-0 hidden h-screen flex-none flex-col overflow-hidden border-r hairline bg-panel-2 lg:flex" class:w-[240px]={!collapsed} class:w-[64px]={collapsed} style="z-index: 30; transition: width .2s cubic-bezier(.2,.8,.2,1)">
+  <div class="flex items-center gap-2.5 px-3 pb-2 pt-4" class:justify-center={collapsed}>
+    <a href={href("home")} class="flex items-center gap-2.5" aria-label="Garu" title={live.connected ? t("live") : live.disconnectedAt ? t("offline") : t("connecting")}>
+      <span class="relative flex-none"><Logo size={28} /><span class="dot absolute -right-1 -top-0.5" class:beat style="width: 7px; height: 7px; background: {live.connected ? 'var(--color-ok)' : live.disconnectedAt ? 'var(--color-ask)' : 'var(--color-mute)'}; box-shadow: 0 0 8px {live.connected ? 'var(--color-ok)' : 'transparent'}"></span></span>
+      {#if !collapsed}<span class="text-[16px] font-bold tracking-tight">Garu</span>{/if}
+    </a>
+    {#if !collapsed}
+      <button type="button" class="ml-auto grid h-8 w-8 place-items-center rounded-lg text-mute hover:bg-panel-3 hover:text-fg" onclick={() => setPref("railCollapsed", true)} aria-label={t("Fold the sidebar")} title={t("Fold the sidebar")}><span class="inline-block rotate-180"><Icon name="chevron" size={16} /></span></button>
+    {/if}
+  </div>
+  {#if collapsed}
+    <button type="button" class="mx-auto mb-1 grid h-8 w-8 place-items-center rounded-lg text-mute hover:bg-panel-3 hover:text-fg" onclick={() => setPref("railCollapsed", false)} aria-label={t("Unfold the sidebar")} title={t("Unfold the sidebar")}><Icon name="chevron" size={16} /></button>
+  {/if}
 
-  <nav aria-label={t("Main")} class="flex flex-col gap-0.5">
-    {#each nav as item (item.n)}
-      <a href={href(item.n)} class="railitem" class:active={item.active()} aria-current={item.active() ? "page" : undefined}>
-        <Icon name={item.icon} size={20} />
-        <span>{item.label}</span>
-        {#if item.n === "inbox" && live.pending.length}<span class="absolute right-3 top-1 rounded-full px-1.5 text-[10.5px] font-bold text-bg" style="background: var(--color-ask)">{live.pending.length}<span class="sr-only"> {t("waiting")}</span></span>{/if}
+  <nav aria-label={t("Main")} class="flex flex-col gap-0.5 px-2">
+    {#each pages as p (p.n)}
+      <a href={href(p.n)} class="side" class:active={p.active()} class:collapsed aria-current={p.active() ? "page" : undefined} title={collapsed ? p.label : undefined}>
+        <span class="icon"><Icon name={p.icon} size={18} /></span>
+        {#if !collapsed}<span class="min-w-0 flex-1 truncate">{p.label}</span>{/if}
+        {#if p.n === "inbox" && live.pending.length}<span class="count" class:absolute={collapsed} class:right-1.5={collapsed} class:top-1={collapsed} style="background: var(--color-ask)">{live.pending.length}<span class="sr-only"> {t("waiting")}</span></span>{/if}
       </a>
     {/each}
-  </nav>
-
-  <div class="mx-2 h-px bg-line"></div>
-
-  <!-- The agents scroll on their own when the window is short; the pages above and Settings below stay put. -->
-  <nav aria-label={t("Agents")} class="dock flex min-h-0 flex-1 flex-col items-stretch gap-0.5 overflow-y-auto overflow-x-hidden py-2.5">
-    {#each live.agents as a (a.name)}
-      {@const sub = short(a)}
-      {@const color = a.persona?.kind ? KIND_COLOR[a.persona.kind] : NO_FACE_COLOR}
-      <div class="item" class:here={isActive("agent", a.name)} onmouseenter={placePop} onfocusin={placePop} role="presentation">
-        <a href={href("agent", a.name)} class="orbwrap" aria-label="{a.name}{sub ? `: ${sub}` : ''}"><Mark name={a.name} size={44} status={a.status} /></a>
-        <div class="pop panel-raised">
-          <div class="flex items-center gap-2"><span class="text-[16px] font-extrabold" style="color: {color}">{a.name}</span>{#if sub}<span class="truncate text-[12px]" style="color: {a.status === 'waiting' || a.status === 'needs-setup' ? 'var(--color-ask)' : 'var(--color-mute)'}">{sub}</span>{/if}</div>
-          {#if a.description}<p class="m-0 line-clamp-2 text-[13px] leading-snug text-fg-2">{a.description}</p>{/if}
-          <div class="mt-0.5 flex gap-2">
-            {#if a.status === "waiting"}<a href={href("inbox")} class="btn btn-ok !py-1.5 !text-[12.5px]">{t("Approve")}</a>
-            {:else if a.configured && !live.demo && a.status !== "working"}<button type="button" class="btn btn-primary !py-1.5 !text-[12.5px]" disabled={starting === a.name} onclick={() => void runNow(a.name)}>{starting === a.name ? t("Starting…") : t("Run now")}</button>{/if}
-            <a href={href("agent", a.name)} class="btn !py-1.5 !text-[12.5px]">{t("Open")}</a>
-          </div>
-        </div>
-      </div>
-    {/each}
-    {#if !isApp && !live.demo && live.loaded}
-      <div class="item" class:here={isActive("new")} onmouseenter={placePop} onfocusin={placePop} role="presentation">
-        <a href={href("new")} class="orbwrap grid h-11 w-11 place-items-center rounded-full border border-dashed text-mute" style="border-color: var(--color-line-2)" aria-label={t("New agent")}><span class="text-[20px] leading-none">+</span></a>
-        <div class="pop panel-raised"><div class="text-[15px] font-extrabold">{t("New agent")}</div><p class="m-0 text-[13px] leading-snug text-fg-2">{live.agents.length ? t("A few questions, then a Garufile; or bring one of Garu's own by name.") : t("No Garufiles found under this folder yet.")}</p></div>
-      </div>
+    {#if !isApp && !collapsed}
+      <button type="button" class="side text-mute" onclick={openPalette}><span class="icon"><Icon name="spark" size={18} /></span><span class="min-w-0 flex-1 truncate text-left">{t("Jump or search")}</span><span class="mono text-[11px]">{jumpKey}</span></button>
     {/if}
   </nav>
 
-  <div class="flex flex-none flex-col gap-0.5">
-    <a href={href("settings")} class="railitem" class:active={isActive("settings")} title={`${live.up ? t("schedules running") : t("schedules off")} · ${shortRoot}`}>
-      <Icon name="settings" size={20} />
-      <span>{t("Settings")}</span>
-      <span class="dot absolute right-3 top-2" style="width: 6px; height: 6px; background: {live.up ? 'var(--color-ok)' : 'var(--color-mute)'}"></span>
+  <!-- The agents: pinned first, with a small face each; the rest by name when asked. The list scrolls on its own. -->
+  <div class="mt-3 flex min-h-0 flex-1 flex-col">
+    {#if !collapsed}
+      <div class="flex items-center gap-2 px-4 pb-1 text-[12px] font-semibold text-mute">
+        <span class="flex-1">{t("Agents")}</span>
+        {#if !isApp && !live.demo && live.loaded}<a href={href("new")} class="grid h-6 w-6 place-items-center rounded-md hover:bg-panel-3 hover:text-fg" aria-label={t("New agent")} title={t("New agent")}>+</a>{/if}
+      </div>
+    {/if}
+    <nav aria-label={t("Agents")} class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden px-2 py-1">
+      {#each pinned as a (a.name)}
+        <a href={href("agent", a.name)} class="side agent" class:active={isActive("agent", a.name)} class:collapsed title={collapsed ? `${a.name}${roleOf(a) ? ` · ${roleOf(a)}` : ""}` : undefined}>
+          <span class="icon"><Mark name={a.name} size={collapsed ? 26 : 22} status={a.status} /></span>
+          {#if !collapsed}
+            <span class="min-w-0 flex-1 truncate">{a.name}</span>
+            {#if roleOf(a)}<span class="truncate text-[12px] text-mute">{roleOf(a)}</span>{/if}
+          {/if}
+          {#if wants(a)}<span class="dot flex-none" class:absolute={collapsed} class:right-2={collapsed} class:top-1.5={collapsed} style="width: 6px; height: 6px; background: var(--color-ask)"></span>{/if}
+        </a>
+      {/each}
+      {#if !collapsed && others.length}
+        {#if showAll}
+          {#each others as a (a.name)}
+            <a href={href("agent", a.name)} class="side agent" class:active={isActive("agent", a.name)}>
+              <span class="icon"><span class="dot" style="width: 8px; height: 8px; background: var(--color-line-2)"></span></span>
+              <span class="min-w-0 flex-1 truncate">{a.name}</span>
+              {#if roleOf(a)}<span class="truncate text-[12px] text-mute">{roleOf(a)}</span>{/if}
+              {#if wants(a)}<span class="dot flex-none" style="width: 6px; height: 6px; background: var(--color-ask)"></span>{/if}
+            </a>
+          {/each}
+        {/if}
+        <button type="button" class="side text-mute" onclick={() => (showAll = !showAll)} aria-expanded={showAll}>
+          <span class="icon"></span><span class="min-w-0 flex-1 truncate text-left text-[13px]">{showAll ? t("Show fewer") : t("Show all {n}", { n: live.agents.length })}</span>
+        </button>
+      {/if}
+      {#if !collapsed && live.loaded && !live.agents.length}<p class="px-2 py-1 text-[12.5px] text-mute">{t("No agents yet.")}</p>{/if}
+    </nav>
+  </div>
+
+  <div class="flex flex-none flex-col gap-0.5 px-2 pb-3">
+    <a href={href("settings")} class="side" class:active={isActive("settings")} class:collapsed title={collapsed ? t("Settings") : (live.up ? t("schedules running") : t("schedules off"))}>
+      <span class="icon relative"><Icon name="settings" size={18} />{#if whatsNew}<span class="dot absolute -right-1 -top-1" style="width: 7px; height: 7px; background: var(--color-accent)"></span>{/if}</span>
+      {#if !collapsed}<span class="min-w-0 flex-1 truncate">{t("Settings")}</span>{#if whatsNew}<span class="text-[11px] font-semibold" style="color: var(--color-accent)">{t("New")}</span>{/if}{/if}
     </a>
+    {#if !collapsed}
+      <div class="flex items-center gap-2 px-3 pt-2 text-[11.5px] text-mute"><span class="dot" style="width: 6px; height: 6px; background: {live.up ? 'var(--color-ok)' : 'var(--color-mute)'}"></span><span class="truncate">{live.up ? t("On this computer, schedules running") : t("On this computer, schedules off")}</span></div>
+    {/if}
   </div>
 </aside>
 
@@ -110,7 +134,7 @@
     <!-- "connecting" until the first connection or a drop: a fresh launch isn't offline -->
     <span class="dot" class:beat style="background: {live.connected ? 'var(--color-ok)' : live.disconnectedAt ? 'var(--color-ask)' : 'var(--color-mute)'}"></span>{live.connected ? t("live") : live.disconnectedAt ? t("offline") : t("connecting")}
   </span>
-  <a href={href("settings")} class="-my-2 -mr-3 grid h-11 w-11 place-items-center text-mute hover:text-fg" aria-label={t("Settings")}><Icon name="settings" size={18} /></a>
+  <a href={href("settings")} class="relative -my-2 -mr-3 grid h-11 w-11 place-items-center text-mute hover:text-fg" aria-label={t("Settings")}><Icon name="settings" size={18} />{#if whatsNew}<span class="dot absolute right-2 top-2" style="width: 7px; height: 7px; background: var(--color-accent)"></span>{/if}</a>
 </header>
 
 <!-- Phone: bottom tab bar, within thumb reach -->
@@ -128,21 +152,17 @@
 </nav>
 
 <style>
-  /* The rail's page items: icon over a small label, the accent when it is the page you are on. */
-  .railitem { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 0 7px; border-radius: 14px; font-size: 10.5px; font-weight: 600; color: var(--color-mute); transition: background .15s, color .15s; }
-  .railitem:hover { background: var(--color-panel-3); color: var(--color-fg); }
-  .railitem.active { background: var(--color-accent); color: var(--color-accent-fg); }
-  /* The dock. */
-  .dock .item { position: relative; display: flex; align-items: center; justify-content: center; padding: 6px 0; border-radius: 14px; }
-  .dock .orbwrap { border-radius: 9999px; outline-offset: 3px; }
-  .dock .item.here { background: var(--color-panel-3); }
-  .dock .orbwrap { display: grid; place-items: center; transition: transform .22s cubic-bezier(.2,.8,.2,1); }
-  .dock .item:hover .orbwrap, .dock .item:focus-within .orbwrap { transform: scale(1.3); }
-  .dock .item:hover + .item .orbwrap { transform: scale(1.1); }
-  .dock .pop { position: fixed; left: 100px; top: var(--pop-top, 50%); width: 260px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; text-align: left; transform: translate(-8px, -50%); opacity: 0; pointer-events: none; transition: opacity .18s, transform .22s cubic-bezier(.2,.8,.2,1); z-index: 40; }
-  .dock .item:hover .pop, .dock .item:focus-within .pop { opacity: 1; transform: translate(0, -50%); pointer-events: auto; }
-  @media (prefers-reduced-motion: reduce) { .dock .orbwrap, .dock .pop { transition: none } }
+  /* A row of the sidebar: icon, name, a word of role; the accent only on the page you are on. */
+  .side { position: relative; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; font-size: 14px; font-weight: 500; color: var(--color-fg-2); transition: background .15s, color .15s; }
+  .side:hover { background: var(--color-panel-3); color: var(--color-fg); }
+  .side.active { background: var(--color-panel-3); color: var(--color-fg); }
+  .side.active::before { content: ""; position: absolute; left: -8px; top: 9px; bottom: 9px; width: 2px; border-radius: 2px; background: var(--color-accent); }
+  .side.collapsed { justify-content: center; padding: 9px 0; }
+  .icon { display: grid; place-items: center; width: 22px; height: 22px; flex: none; color: var(--color-mute); transition: color .15s; }
+  .side:hover .icon, .side.active .icon { color: var(--color-fg); }
+  .side.agent { font-weight: 600; }
+  .count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: var(--color-bg); }
   .beat { animation: beat .6s ease-out; }
   @keyframes beat { 0% { transform: scale(1) } 35% { transform: scale(1.9); opacity: .6 } 100% { transform: scale(1) } }
-  @media (prefers-reduced-motion: reduce) { .beat { animation: none !important } }
+  @media (prefers-reduced-motion: reduce) { .beat { animation: none !important } .side, .icon { transition: none } }
 </style>
