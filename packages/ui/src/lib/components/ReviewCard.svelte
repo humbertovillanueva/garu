@@ -13,6 +13,7 @@
   import type { ApprovalRequest, WriteDiff } from "../types";
   import { announce } from "../a11y.svelte";
   import { t } from "../i18n.svelte";
+  import { describeAsk } from "../asks";
   /** This card's element: where focus goes next is decided from its neighbours. */
   let cardEl = $state<HTMLElement | null>(null);
 
@@ -33,9 +34,10 @@
   // Fix and go: the text of a draft, a message or a note can be edited in place and approved as edited.
   // The agent's tool gets your version, the log says so, and a rule that would block it still does.
   let editing = $state(false);
-  // On a phone, a swipe decides: right approves, left declines, past a third of the card's width. The
-  // card follows the finger and tints toward the answer; let go early and it settles back. Mouse and
-  // trackpad never swipe (they'd fight with text selection), and nothing swipes while you edit.
+  // On a phone, a swipe reveals: right arms the yes (the button lights up and takes focus; one press decides), left
+  // opens the decline. The card follows the finger and tints toward the answer; let go early and it settles back. A
+  // swipe alone never decides anything. Mouse and trackpad never swipe (they'd fight with text selection), and nothing
+  // swipes while you edit.
   const coarse = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
   let dx = $state(0);
   let swiping = $state(false);
@@ -58,8 +60,30 @@
     if (!swiping || e.pointerId !== pointerId) return;
     swiping = false;
     const d = dx; dx = 0;
-    if (d > SWIPE) void decide(true);
-    else if (d < -SWIPE) void decide(false);
+    if (d > SWIPE) { armed = true; void haptic("light"); void tick().then(() => primaryEl?.focus()); }
+    else if (d < -SWIPE) declining = true;
+  }
+  // The yes, armed by a swipe: lit until pressed or until the card is touched elsewhere.
+  let armed = $state(false);
+  let primaryEl = $state<HTMLButtonElement | null>(null);
+  // A yes that sends, posts or runs something asks once more; a draft or a note does not (nothing leaves).
+  let confirming = $state(false);
+  function onPrimary() {
+    if (consequential && !confirming) { confirming = true; return; }
+    confirming = false;
+    void decide(true);
+  }
+  // A yes for a tool whose server has no live sign-in would only fail at the call: offer the reconnect instead.
+  const owner = $derived(agentByName(req.agent));
+  const downServer = $derived(owner?.availability?.reasons.find((r) => r.kind === "signin" && r.server === req.tool.split(".")[0]) ?? null);
+  let reconnecting = $state(false);
+  async function reconnect() {
+    if (!downServer?.server || reconnecting) return;
+    const tab = window.open("", "_blank");
+    reconnecting = true; error = null;
+    try { const { url } = await api.signIn(req.agent, downServer.server); if (tab) tab.location.href = url; else window.location.assign(url); }
+    catch (e) { tab?.close(); error = errorText(e); }
+    finally { reconnecting = false; }
   }
   let draft = $state<Record<string, string>>({});
   function startEdit() { draft = Object.fromEntries(editable.map((k) => [k, a[k] as string])); editing = true; declining = false; }
@@ -89,7 +113,7 @@
   const scope = $derived(scopeKey ? SCOPE_WORD[scopeKey] ?? scopeKey : "");
   const grantHint = $derived(scopeKey ? t("Also allow {tool} for this {scope} without asking, for 24 hours", { tool: req.tool, scope }) : t("Also allow {tool} with any arguments without asking, for 24 hours", { tool: req.tool }));
   // The same thing said on the card itself (a tooltip never shows on a phone).
-  const grantNote = $derived(scopeKey ? t("“Approve for 24h” also allows {tool} for this {scope} without asking, for 24 hours.", { tool: req.tool, scope }) : t("“Approve for 24h” also allows {tool} with any arguments without asking, for 24 hours.", { tool: req.tool }));
+  const grantNote = $derived(scopeKey ? t("Also allows {tool} for this {scope} without asking, for 24 hours. A permanent rule belongs in the Garufile.", { tool: req.tool, scope }) : t("Also allows {tool} with any arguments without asking, for 24 hours. A permanent rule belongs in the Garufile.", { tool: req.tool }));
 
   const tool = $derived(req.tool.split(".").slice(1).join(".") || req.tool);
   const a = $derived(req.args as Record<string, unknown>);
@@ -116,11 +140,15 @@
   const content = $derived(str("content") ?? str("text") ?? "");
   const postText = $derived(str("text") ?? str("message") ?? str("content") ?? "");
   const postTo = $derived(str("channel") ?? str("room") ?? str("chat_id") ?? str("recipient"));
-  // What the card is about, for the header and the spoken "Approved: bea, …". A call with no better name is named by its tool id, never "a command".
+  // What the card is about, in words shared with Home's brief: the thing, the verb, what a yes does and what happens then.
+  const words = $derived(describeAsk({ tool: req.tool, args: a }, t));
   const askAgent = $derived(str("agent") ?? "");
-  const object = $derived(shape === "file" ? fileName : shape === "email" ? (firstTo ? t("an email to {to}", { to: firstTo }) : t("an email")) : shape === "post" ? (postTo ? t("a message to {to}", { to: postTo }) : t("a message")) : shape === "command" ? t("a command") : shape === "ask" ? t("a question for {agent}", { agent: askAgent }) : shape === "note" ? t("a note") : req.tool);
-  // A draft only waits in Drafts; saying "send" would promise more than happens.
-  const verb = $derived(shape === "email" ? (/draft/i.test(tool) ? t("wants to draft") : t("wants to send")) : shape === "post" ? t("wants to post") : shape === "file" ? t("wants to write") : shape === "command" ? t("wants to run") : shape === "ask" ? t("wants to ask") : shape === "note" ? (req.tool === "garu.forget" ? t("wants to forget") : t("wants to remember")) : t("wants to call"));
+  const object = $derived(words.object);
+  const _objectUnused = $derived(shape === "file" ? fileName : shape === "email" ? (firstTo ? t("an email to {to}", { to: firstTo }) : t("an email")) : shape === "post" ? (postTo ? t("a message to {to}", { to: postTo }) : t("a message")) : shape === "command" ? t("a command") : shape === "ask" ? t("a question for {agent}", { agent: askAgent }) : shape === "note" ? t("a note") : req.tool);
+  const verb = $derived(words.verb);
+  // A yes that sends, posts or runs something asks once more; a draft or a note does not (nothing leaves).
+  const consequential = $derived(words.shape === "command" || words.shape === "post" || (words.shape === "email" && !/draft/i.test(tool)));
+  const _verbUnused = $derived(shape === "email" ? (/draft/i.test(tool) ? t("wants to draft") : t("wants to send")) : shape === "post" ? t("wants to post") : shape === "file" ? t("wants to write") : shape === "command" ? t("wants to run") : shape === "ask" ? t("wants to ask") : shape === "note" ? (req.tool === "garu.forget" ? t("wants to forget") : t("wants to remember")) : t("wants to call"));
 
   // For a file write: what would actually change. Unchanged lines collapse to a little context; tap to see everything.
   let diff = $state<WriteDiff | null>(null);
@@ -164,7 +192,6 @@
       </div>
       <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-mute">
         <span>{req.reason}</span>
-        {#if shape !== "generic"}<span aria-hidden="true">·</span><span class="mono text-[12px]" title={req.tool}>{req.tool}</span>{/if}
         <span aria-hidden="true">·</span><span>{t("asked {when}", { when: when(req.createdAt) })}</span>
         <span aria-hidden="true">·</span><span>{t("expires {until}", { until: until(req.expiresAt) })}</span>
       </div>
@@ -257,26 +284,43 @@
       </div>
     {/if}
     {#if shape !== "generic"}
-      <button class="tap mt-2 text-[11.5px] text-mute hover:text-fg" aria-expanded={showRaw} onclick={() => (showRaw = !showRaw)}>{showRaw ? t("hide raw arguments") : t("show raw arguments")}</button>
-      {#if showRaw}<pre class="mono mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-bg/60 p-2 text-[11.5px] text-mute">{JSON.stringify(req.args, null, 2)}</pre>{/if}
+      <button class="tap mt-2 text-[12px] text-mute hover:text-fg" aria-expanded={showRaw} onclick={() => (showRaw = !showRaw)}>{showRaw ? t("Hide details") : t("Details")}</button>
+      {#if showRaw}<div class="mt-1 rounded-md bg-bg/60 p-2 text-[11.5px] text-mute"><div class="mb-1">{t("tool")}: <span class="mono">{req.tool}</span></div><pre class="mono max-h-40 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(req.args, null, 2)}</pre></div>{/if}
     {/if}
+    <!-- What a yes does, before the button that does it; or what stands in the way. -->
+    <p class="mt-3 text-[13px] text-fg-2">{downServer ? t("{server} needs a sign-in before this can go.", { server: downServer.server ?? "" }) : words.consequence}</p>
   </div>
 
-  <div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 px-5 pb-5">
-    <button class="btn btn-ok !px-6 !py-3 !text-[15px]" disabled={busy} onclick={() => decide(true)}>{edited ? t("Approve as edited") : t("Approve")}</button>
-    {#if !declining}
+  <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-5 pb-5">
+    {#if downServer}
+      <button class="btn btn-primary !px-5 !py-3 !text-[15px]" disabled={busy || reconnecting} onclick={reconnect}>{reconnecting ? t("Waiting for the other tab…") : t("Reconnect {server}", { server: downServer.server ?? "" })}</button>
+    {:else if confirming}
+      <span class="text-[14px] font-medium">{t("Go ahead?")}</span>
+      <button class="btn btn-ok !px-5 !py-3 !text-[15px]" disabled={busy} onclick={onPrimary}>{t("Yes, {action}", { action: words.primary.toLowerCase() })}</button>
+      <button class="btn !py-3 !text-[15px]" disabled={busy} onclick={() => (confirming = false)}>{t("Not yet")}</button>
+    {:else}
+      <button bind:this={primaryEl} class="btn btn-ok !px-6 !py-3 !text-[15px]" class:armed disabled={busy} onclick={onPrimary} onblur={() => (armed = false)}>{edited ? t("{action} as edited", { action: words.primary }) : words.primary}</button>
+    {/if}
+    {#if !declining && !confirming}
       <button class="btn btn-bad !py-3 !text-[15px]" disabled={busy} onclick={() => (declining = true)}>{t("Decline")}</button>
     {/if}
     {#if editing}
       <button class="tap text-[13.5px] hover:text-fg" style="color: var(--color-accent)" disabled={busy} onclick={() => (editing = false)}>{t("Keep the original")}</button>
-    {:else}
+    {:else if !confirming}
       {#if editable.length}<button class="tap text-[13.5px] hover:text-fg" style="color: var(--color-accent)" disabled={busy} onclick={startEdit}>{shape === "email" ? t("Edit the draft") : t("Edit")}</button>{/if}
-      <button class="tap text-[13.5px] hover:text-fg" style="color: var(--color-accent)" disabled={busy} title={grantHint} onclick={() => decide(true, "24h")}>{t("Approve for 24h")}</button>
+      <!-- The wider permission sits behind More, with its scope spelled out, so it is never the quick tap. -->
+      {#if !downServer}
+        <details class="more relative">
+          <summary class="tap list-none text-[13.5px] text-mute hover:text-fg [&::-webkit-details-marker]:hidden">{t("More")} <span aria-hidden="true">▾</span></summary>
+          <div class="panel-raised absolute left-0 z-10 mt-2 w-[min(320px,80vw)] p-3 text-[13px]">
+            <button class="btn w-full !py-2 !text-[13.5px]" disabled={busy} onclick={() => decide(true, "24h")}>{t("Allow for 24 hours")}</button>
+            <p class="mt-2 text-[12px] leading-snug text-mute">{grantNote}</p>
+          </div>
+        </details>
+      {/if}
     {/if}
     {#if error}<span class="text-[12.5px]" role="alert" style="color: var(--color-bad)">{error}</span>{/if}
     <a href="{href('run', req.agent, req.runId)}?call={encodeURIComponent(req.callId)}" class="tap ml-auto text-[12.5px] text-mute hover:text-fg">{t("open the run")} <span aria-hidden="true">→</span></a>
-    <!-- What the 24h button really grants, on the card itself: a tooltip never shows on a phone. -->
-    <span class="basis-full text-[11.5px] text-mute">{grantNote}</span>
   </div>
   {#if declining}
     <!-- A decline can carry a reason. The agent reads it before its next step, so "wrong repo" fixes the run instead of just stopping one call. -->
@@ -290,6 +334,9 @@
 </div>
 
 <style>
+  /* The yes, armed by a swipe: a ring in its color until it is pressed. */
+  .armed { box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-ok) 45%, transparent); }
+  .more summary::-webkit-details-marker { display: none; }
   /* The draft, folded: two lines and a fade; "read the whole draft" opens it. */
   .fold { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 </style>

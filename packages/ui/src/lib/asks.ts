@@ -55,7 +55,7 @@ export function describeAsk(req: { tool: string; args: Record<string, unknown> }
   const primary = shape === "email" ? (draft ? t("Create draft") : t("Send email")) : shape === "post" ? t("Post message") : shape === "file" ? (/edit|append/i.test(tool) ? t("Edit file") : t("Write file")) : shape === "command" ? t("Run command") : shape === "ask" ? t("Ask {agent}", { agent: askAgent }) : shape === "note" ? (req.tool === "garu.forget" ? t("Forget it") : t("Remember it")) : t("Allow it");
   const consequence =
     shape === "email" ? (draft ? t("If you say yes, this appears in your drafts. Nothing is sent; sending stays with you.") : t("If you say yes, this email is sent to {to}.", { to: to ?? t("the recipient") }))
-    : shape === "post" ? t("If you say yes, this is posted where {agent}'s rules point; people there will read it.", { agent: "" }).replace("'s", "").replace("  ", " ")
+    : shape === "post" ? (postTo ? t("If you say yes, this is posted to {to}; people there will read it.", { to: postTo }) : t("If you say yes, this message is posted; people there will read it."))
     : shape === "file" ? t("If you say yes, {file} is written on this computer. Nothing leaves it.", { file: fileName || t("the file") })
     : shape === "command" ? t("If you say yes, this command runs on this computer.")
     : shape === "ask" ? t("If you say yes, {agent} is asked and answers in its own run.", { agent: askAgent })
