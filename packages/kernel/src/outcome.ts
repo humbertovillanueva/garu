@@ -45,7 +45,7 @@ export const REPORT_TOOL: Omit<ModelTool, "name"> & { qualified: string } = {
 
 /** The paragraph of the system prompt that asks for the report. */
 export const REPORT_PROMPT =
-  "When your work is done, call garu.report once (one sentence on what came of it, the numbers that matter as label/value pairs, anything your owner should know or do), then give your final reply.";
+  "When your work is done, call garu.report once, then give your final reply. Its summary is one sentence to your owner about their day, not about your steps: \"Your calendar is clear today\" or \"NVDA was your biggest mover, down 1.5%\", never \"Fetched the calendar and found 0 meetings\". Add the numbers that matter as label/value pairs, and anything your owner should know or do. Only facts you saw.";
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
