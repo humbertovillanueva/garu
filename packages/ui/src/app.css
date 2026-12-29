@@ -90,11 +90,7 @@ body {
 .composer { border: 1px solid var(--color-line-2); border-radius: 16px; background: var(--color-panel); box-shadow: var(--shadow-panel); transition: border-color .18s, box-shadow .18s; }
 .composer:focus-within, .composer.lit { border-color: color-mix(in oklab, var(--color-accent) 60%, var(--color-line-2)); box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-accent) 14%, transparent), var(--shadow-panel); }
 .composer .send { animation: rise .2s ease both; }
-/* A chip you press: room for a finger. */
-.chip-tap { min-height: 34px; padding: 6px 12px; font-size: 13px; cursor: pointer; transition: border-color .15s, background .15s; }
-.chip-tap:hover { border-color: var(--color-mute); background: var(--color-panel-3); }
-.chip-tap:disabled { opacity: .45; cursor: default; }
-@media (pointer: coarse) { .btn, .chip-tap { min-height: 44px; } }
+
 /* A section label: small caps, quiet. */
 .label { display: flex; align-items: center; gap: 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .14em; color: var(--color-mute); font-weight: 600; }
 /* The amber label over what needs you. */
@@ -162,6 +158,11 @@ body {
 .btn-bad { background: transparent; border-color: var(--color-line-2); color: var(--color-bad); }
 .btn-bad:hover { background: color-mix(in oklab, var(--color-bad) 12%, transparent); }
 .chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 3px 10px; font-size: 12px; border: 1px solid var(--color-line-2); background: var(--color-panel-2); color: var(--color-fg-2); white-space: nowrap; }
+/* A chip you press: room for a finger. After .chip so its padding wins. */
+.chip-tap { min-height: 34px; padding: 6px 12px; font-size: 13px; cursor: pointer; transition: border-color .15s, background .15s; }
+.chip-tap:hover { border-color: var(--color-mute); background: var(--color-panel-3); }
+.chip-tap:disabled { opacity: .45; cursor: default; }
+@media (pointer: coarse) { .btn, .chip-tap { min-height: 44px; } }
 /* A box you can find before you focus it: the border clears 3:1 against the page (the hairline doesn't). */
 .field-border { border-color: color-mix(in oklab, var(--color-mute) 60%, var(--color-bg)); }
 /* A chat bubble must never be wider than the phone: a long path, URL or token in it wraps anywhere. On

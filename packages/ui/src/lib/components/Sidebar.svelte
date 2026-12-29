@@ -13,6 +13,7 @@
   import { live } from "../api.svelte";
   import { prefs, setPref } from "../prefs.svelte";
   import { roleOf } from "../route";
+  import { roleWords } from "../jobs";
   import { latest } from "../whatsnew";
   import { openPalette } from "../palette.svelte";
 
@@ -46,6 +47,7 @@
   const wants = (a: (typeof live.agents)[number]) => a.status === "waiting" || a.status === "needs-setup" || Boolean(a.availability && !a.availability.canRun);
   const whatsNew = $derived(prefs.seenRelease !== latest.id);
   const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  const role = (a: (typeof live.agents)[number]) => roleWords(roleOf(a), t);
   /** One short line on Garu itself; the whole story on hover. */
   const health = $derived(live.up ? t("Garu is running") : t("Schedules off"));
   const healthTitle = $derived(live.up ? t("On this computer, schedules running") : t("On this computer, schedules off"));
@@ -89,11 +91,11 @@
     {/if}
     <nav aria-label={t("Agents")} class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden px-2 py-1">
       {#each pinned as a (a.name)}
-        <a href={href("agent", a.name)} class="side agent" class:active={isActive("agent", a.name)} class:collapsed title={collapsed ? `${cap(a.name)}${roleOf(a) ? ` · ${roleOf(a)}` : ""}` : undefined}>
+        <a href={href("agent", a.name)} class="side agent" class:active={isActive("agent", a.name)} class:collapsed title={collapsed ? `${cap(a.name)}${role(a) ? ` · ${role(a)}` : ""}` : undefined}>
           <span class="icon"><Mark name={a.name} size={collapsed ? 26 : 22} status={a.status} /></span>
           {#if !collapsed}
             <span class="min-w-0 flex-1 truncate">{cap(a.name)}</span>
-            {#if roleOf(a)}<span class="truncate text-[12px] text-mute">{roleOf(a)}</span>{/if}
+            {#if role(a)}<span class="truncate text-[12px] text-mute">{role(a)}</span>{/if}
           {/if}
           {#if wants(a)}<span class="dot flex-none" class:absolute={collapsed} class:right-2={collapsed} class:top-1.5={collapsed} style="width: 6px; height: 6px; background: var(--color-ask)"></span>{/if}
         </a>
@@ -105,7 +107,7 @@
             <a href={href("agent", a.name)} class="side agent" class:active={isActive("agent", a.name)}>
               <span class="icon"><Mark name={a.name} size={22} status={a.status} /></span>
               <span class="min-w-0 flex-1 truncate">{cap(a.name)}</span>
-              {#if roleOf(a)}<span class="truncate text-[12px] text-mute">{roleOf(a)}</span>{/if}
+              {#if role(a)}<span class="truncate text-[12px] text-mute">{role(a)}</span>{/if}
               {#if wants(a)}<span class="dot flex-none" style="width: 6px; height: 6px; background: var(--color-ask)"></span>{/if}
             </a>
           {/each}

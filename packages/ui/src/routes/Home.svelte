@@ -25,7 +25,7 @@
   import { briefOf, QUIET, type Sentence } from "../lib/brief";
   import { routeTask, roleOf, fitScore } from "../lib/route";
   import { reconcile } from "../lib/reconcile";
-  import { jobOf, serviceName } from "../lib/jobs";
+  import { jobOf, serviceName, roleWords } from "../lib/jobs";
   import { foldRuns, quietRun } from "../lib/runs";
   import { blockedQualifier } from "../lib/runwords";
   import { headline } from "../lib/text";
@@ -45,7 +45,7 @@
   const configured = $derived(live.agents.filter((a) => a.configured));
 
   // ---- what is true now: holds from the agents, failures reconciled against later runs
-  const now = $derived(reconcile({ runs: runsOf.map((r) => ({ agent: r.agent, runId: r.runId, startedAt: r.startedAt, status: r.status, offline: r.offline, summary: r.summary ?? undefined, href: href("run", r.agent, r.runId) })), agents: configured, t }));
+  const now = $derived(reconcile({ runs: runsOf.map((r) => ({ agent: r.agent, runId: r.runId, startedAt: r.startedAt, status: r.status, offline: r.offline, summary: r.summary ?? undefined, trigger: r.trigger, href: href("run", r.agent, r.runId) })), agents: configured, t }));
   const signIns = $derived(now.holds.filter((h) => h.kind === "signin"));
   const otherHolds = $derived(now.holds.filter((h) => h.kind !== "signin"));
   const schedulesOff = $derived(!live.up && live.agents.some((a) => a.cron));
@@ -74,9 +74,13 @@
   let box = $state<HTMLTextAreaElement | null>(null);
   const route = $derived(routeTask(text, configured));
   const picked = $derived(pick ? agentByName(pick) ?? null : null);
-  const auto = $derived(route.kind === "one" ? (route.agent as Agent) : null);
-  /** The best fit by the words, whoever was picked: the one to suggest when the pick does not fit. */
-  const bestFit = $derived(route.kind === "one" || route.kind === "blocked" ? (route.agent as Agent) : route.kind === "many" ? (route.agents[0] as Agent) : null);
+  /** The words' choice: one clear fit, or the fit that cannot run right now (the line then says what to fix). */
+  const auto = $derived(route.kind === "one" || route.kind === "blocked" ? (route.agent as Agent) : null);
+  /** The best fit among the agents that can run now: the one to suggest when a pick does not fit. Never a blocked one. */
+  const bestFit = $derived.by(() => {
+    const open = routeTask(text, configured.filter((a) => a.availability?.canRun !== false));
+    return open.kind === "one" ? (open.agent as Agent) : open.kind === "many" ? (open.agents[0] as Agent) : null;
+  });
   /** A pick the words fit far worse than another agent (one shared word against a real match): say so before offering to send. */
   const mismatch = $derived.by(() => {
     if (!picked || !text.trim() || !bestFit || bestFit.name === picked.name) return null;
@@ -88,8 +92,9 @@
   const targetBlocked = $derived(target && target.availability && !target.availability.canRun ? target.availability.reasons[0]! : null);
   // A pick is for this request: clearing the box clears it.
   $effect(() => { if (!text.trim() && pick !== null) pick = null; });
-  const SUGGESTED: [string, string][] = [["Email", "Summarize my inbox"], ["Calendar", "Prepare me for today's meetings"], ["Markets", "How did my tickers close?"], ["GitHub", "Anything new on the repo?"], ["Linear", "What's next in the backlog?"], ["Notes", "Summarize the notes in my workspace"]];
+  const SUGGESTED = $derived<[string, string][]>([["Email", t("Summarize my inbox")], ["Calendar", t("Prepare me for today's meetings")], ["Markets", t("How did my tickers close?")], ["GitHub", t("Anything new on the repo?")], ["Linear", t("What's next in the backlog?")], ["Notes", t("Summarize the notes in my workspace")]]);
   const suggestions = $derived(SUGGESTED.filter(([role]) => configured.some((a) => roleOf(a) === role && a.availability?.canRun !== false)).slice(0, 3).map(([, s]) => s));
+  const role = (a: { tools?: string[]; policy?: { list: { tool: string }[] } | null; description?: string }) => roleWords(roleOf(a), t);
   function grow() { const el = box; if (!el) return; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 180)}px`; }
   function onKey(e: KeyboardEvent) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); } }
   async function send(anyway = false) {
@@ -154,7 +159,7 @@
     {:else if !live.agents.length}
       <p class="brief mt-3">{t("Garu runs small agents on your computer, on a schedule, and asks you before anything leaves it. Say what you'd like taken care of, or pick a starter below.")}</p>
     {:else}
-      <p class="brief mt-3">{#each brief as s, i (i)}{#if i}{" "}{/if}<span class:text-fg={s.kind === "decision" || s.kind === "hold" || s.kind === "missed"} class:text-mute={s.kind === "next"}>{#each s.parts as p, k (k)}{#if p.href}<a href={p.href} class:strong={p.strong}>{p.text}</a>{:else if p.strong}<strong>{p.text}</strong>{:else}{p.text}{/if}{/each}</span>{/each}</p>
+      <p class="brief mt-3">{#each brief as s, i (i)}{#if i}{" "}{/if}<span class:text-fg={s.kind === "decision" || s.kind === "hold" || s.kind === "missed"} class:text-mute={s.kind === "next"}>{#each s.parts as p, k (k)}{#if p.href}<a href={p.href} class:strong={p.strong} class:name={p.name}>{p.text}</a>{:else if p.strong}<strong>{p.text}</strong>{:else}{p.text}{/if}{/each}</span>{/each}</p>
     {/if}
     <p class="mt-2.5 text-[13px] text-mute">{longDate(new Date(ticker.now))}</p>
   </div>
@@ -166,21 +171,21 @@
         <span class="mt-[5px] flex-none opacity-80" aria-hidden="true"><Logo size={22} /></span>
         <textarea bind:this={box} rows="1" class="box min-w-0 flex-1 resize-none bg-transparent py-1 text-[16px] leading-[1.45] text-fg outline-none placeholder:text-mute" placeholder={t("What would you like me to take care of?")} aria-label={t("What would you like me to take care of?")} bind:value={text} oninput={grow} onkeydown={onKey} disabled={sending || !configured.length}></textarea>
       </div>
-      {#if text.trim()}
+      {#if text.trim() || !configured.length}
         <!-- Who would take it, and why, in one line; or what stands in the way; or a choice. The actions sit to the right, or below on a phone. -->
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2.5 border-t hairline px-4 py-3 text-[14px] text-fg-2">
-          <div class="flex min-w-0 flex-1 basis-[240px] items-center gap-2.5">
+          <div class="flex min-w-0 flex-1 basis-[240px] flex-wrap items-center gap-2.5">
             {#if !configured.length}
               <span>{t("No agent is set up yet. Pick a starter below and it takes this on.")}</span>
             {:else if mismatch && picked}
-              <Mark name={picked.name} size={24} /><span>{t("{picked} handles {role}; this reads like {otherRole} work, which {other} can take.", { picked: cap(picked.name), role: roleOf(picked) || t("something else"), otherRole: roleOf(mismatch) || t("other"), other: cap(mismatch.name) })}</span>
+              <Mark name={picked.name} size={24} /><span>{t("{picked} handles {role}; this reads like {otherRole} work, which {other} can take.", { picked: cap(picked.name), role: role(picked) || t("something else"), otherRole: role(mismatch) || t("other"), other: cap(mismatch.name) })}</span>
             {:else if targetBlocked && target}
               <Mark name={target.name} size={24} /><span>{targetBlocked.kind === "signin" ? t("{agent} needs {service} for this, and that sign-in isn't live. Reconnect it and your request stays right here.", { agent: cap(target.name), service: serviceName(targetBlocked.server ?? "") }) : cap(targetBlocked.text)}</span>
             {:else if target}
-              <Mark name={target.name} size={24} /><span class="truncate"><b class="font-semibold" style="color: {colorOf(target.name)}">{cap(target.name)}</b>{#if roleOf(target)} <span class="text-mute">· {roleOf(target)}</span>{/if} <span class="text-mute">·</span> {picked ? t("your pick") : t("would take this")}</span>
+              <Mark name={target.name} size={24} /><span class="truncate"><b class="font-semibold" style="color: {colorOf(target.name)}">{cap(target.name)}</b>{#if role(target)} <span class="text-mute">· {role(target)}</span>{/if} <span class="text-mute">·</span> {picked ? t("your pick") : t("would take this")}</span>
             {:else if route.kind === "many"}
               <span>{t("A few could take this:")}</span>
-              {#each route.agents as a (a.name)}<button type="button" class="chip chip-tap hover:text-fg" onclick={() => (pick = a.name)}><Mark name={a.name} size={18} />{cap(a.name)}{#if roleOf(a)} · {roleOf(a)}{/if}</button>{/each}
+              {#each route.agents as a (a.name)}<button type="button" class="chip chip-tap hover:text-fg" onclick={() => (pick = a.name)}><Mark name={a.name} size={18} />{cap(a.name)}{#if role(a)} · {role(a)}{/if}</button>{/each}
             {:else}
               <span>{t("No agent of yours does this yet.")}</span>
             {/if}
@@ -203,7 +208,7 @@
         </div>
         {#if pick === ""}
           <div class="flex flex-wrap gap-2 border-t hairline px-4 py-3">
-            {#each configured as a (a.name)}<button type="button" class="chip chip-tap hover:text-fg" disabled={a.availability?.canRun === false} title={a.availability?.reasons[0]?.text} onclick={() => (pick = a.name)}><Mark name={a.name} size={18} />{cap(a.name)}{#if roleOf(a)} · {roleOf(a)}{/if}</button>{/each}
+            {#each configured as a (a.name)}<button type="button" class="chip chip-tap hover:text-fg" disabled={a.availability?.canRun === false} title={a.availability?.reasons[0]?.text} onclick={() => (pick = a.name)}><Mark name={a.name} size={18} />{cap(a.name)}{#if role(a)} · {role(a)}{/if}</button>{/each}
           </div>
         {/if}
       {:else if suggestions.length}
@@ -259,9 +264,9 @@
             <Mark name={m.agent} size={30} />
             <div class="min-w-0 flex-1">
               <p class="text-[14.5px] text-fg">{m.text}</p>
-              <a href={m.href} class="mt-0.5 inline-block text-[13px] text-mute hover:text-fg">{t("See what stopped it")} ›</a>
+              <a href={m.href} class="tap mt-0.5 inline-flex items-center text-[13px] text-mute hover:text-fg">{t("See what stopped it")} ›</a>
             </div>
-            <button type="button" class="btn !py-2 !text-[13px]" disabled={starting !== null || agentByName(m.agent)?.status === "working"} onclick={() => void runNow(m.agent)}>{starting === m.agent || agentByName(m.agent)?.status === "working" ? t("Running…") : t("Run now")}</button>
+            {#if m.canRun}<button type="button" class="btn !py-2 !text-[13px]" disabled={starting !== null || agentByName(m.agent)?.status === "working"} onclick={() => void runNow(m.agent)}>{starting === m.agent || agentByName(m.agent)?.status === "working" ? t("Running…") : t("Run now")}</button>{/if}
           </div>
         {/each}
         {#each otherHolds as h, i (i)}
@@ -375,6 +380,8 @@
 
 <style>
   .strong { font-weight: 600; color: var(--color-fg); }
+  /* The parts of the brief that open something and are short enough to mark: a name, a number. */
+  .brief a.strong, .brief a.name { text-decoration: underline dotted; text-decoration-color: color-mix(in oklab, var(--color-accent) 55%, transparent); text-underline-offset: 3px; }
   /* One thing that needs you: who, what it costs, the action. */
   .item { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; padding: 12px 14px; border: 1px solid var(--color-line); border-radius: 14px; background: var(--color-panel); }
   .item > :global(.btn) { margin-left: auto; }
