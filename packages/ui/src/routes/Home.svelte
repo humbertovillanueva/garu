@@ -39,6 +39,10 @@
   let routines = $state<Routine[]>([]);
   $effect(() => { live.tick; void api.routines().then((r) => (routines = r.routines.filter((x) => x.nextAt))).catch(() => (routines = [])); });
 
+  // A phone: the brief leads with one sentence and folds the rest, the box asks in two words, the buttons fill the row.
+  let narrow = $state(false);
+  $effect(() => { const mq = window.matchMedia("(max-width: 639px)"); const f = () => (narrow = mq.matches); f(); mq.addEventListener("change", f); return () => mq.removeEventListener("change", f); });
+  let moreBrief = $state(false);
   const greeting = $derived.by(() => { const hour = new Date(ticker.now).getHours(); return hour < 5 ? t("Still up") : hour < 12 ? t("Good morning") : hour < 18 ? t("Good afternoon") : t("Good evening"); });
   const colorOf = (name: string) => { const k = agentByName(name)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
   const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
@@ -69,6 +73,15 @@
   // ---- the composer: type first; the words pick the agent; nothing goes out without "Send to {agent}"
   let text = $state("");
   let pick = $state<string | null>(null);
+  // The draft lives in this tab while you look at a run or the Inbox and come back; never in the address, never sent on return.
+  const DRAFT_KEY = "garu.draft";
+  let restored = $state(false);
+  $effect(() => {
+    if (restored) return;
+    try { const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "null") as { text?: string; pick?: string | null } | null; if (d?.text) { text = d.text; pick = d.pick ?? null; requestAnimationFrame(grow); } } catch { /* a draft that can't be read is no draft */ }
+    restored = true;
+  });
+  $effect(() => { if (!restored) return; try { if (text.trim()) sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ text, pick })); else sessionStorage.removeItem(DRAFT_KEY); } catch { /* storage full or off: the draft just does not survive */ } });
   let sending = $state(false);
   let sendError = $state<string | null>(null);
   let box = $state<HTMLTextAreaElement | null>(null);
@@ -90,8 +103,8 @@
   });
   const target = $derived(picked ?? auto);
   const targetBlocked = $derived(target && target.availability && !target.availability.canRun ? target.availability.reasons[0]! : null);
-  // A pick is for this request: clearing the box clears it.
-  $effect(() => { if (!text.trim() && pick !== null) pick = null; });
+  // A pick is for this request: clearing the box clears it (a pick restored with a draft comes after this runs once).
+  $effect(() => { if (restored && !text.trim() && pick !== null) pick = null; });
   const SUGGESTED = $derived<[string, string][]>([["Email", t("Summarize my inbox")], ["Calendar", t("Prepare me for today's meetings")], ["Markets", t("How did my tickers close?")], ["GitHub", t("Anything new on the repo?")], ["Linear", t("What's next in the backlog?")], ["Notes", t("Summarize the notes in my workspace")]]);
   const suggestions = $derived(SUGGESTED.filter(([role]) => configured.some((a) => roleOf(a) === role && a.availability?.canRun !== false)).slice(0, 3).map(([, s]) => s));
   const role = (a: { tools?: string[]; policy?: { list: { tool: string }[] } | null; description?: string }) => roleWords(roleOf(a), t);
@@ -153,13 +166,14 @@
 <section class="mx-auto max-w-[1180px] space-y-10">
   <!-- The brief: the greeting and the day in a few sentences to its owner. -->
   <div class="rise">
-    <h1 class="display">{live.you ? t("{greeting}, {name}.", { greeting, name: live.you }) : `${greeting}.`}</h1>
+    <h1 class="display max-sm:text-[28px]">{live.you ? t("{greeting}, {name}.", { greeting, name: live.you }) : `${greeting}.`}</h1>
     {#if !live.loaded}
       <p class="brief mt-3">{t("Loading your agents…")}</p>
     {:else if !live.agents.length}
       <p class="brief mt-3">{t("Garu runs small agents on your computer, on a schedule, and asks you before anything leaves it. Say what you'd like taken care of, or pick a starter below.")}</p>
     {:else}
-      <p class="brief mt-3">{#each brief as s, i (i)}{#if i}{" "}{/if}<span class:text-fg={s.kind === "decision" || s.kind === "hold" || s.kind === "missed"} class:text-mute={s.kind === "next"}>{#each s.parts as p, k (k)}{#if p.href}<a href={p.href} class:strong={p.strong} class:name={p.name}>{p.text}</a>{:else if p.strong}<strong>{p.text}</strong>{:else}{p.text}{/if}{/each}</span>{/each}</p>
+      {@const shown = narrow && !moreBrief ? brief.slice(0, 1) : brief}
+      <p class="brief mt-3">{#each shown as s, i (i)}{#if i}{" "}{/if}{@const one = s.parts.every((p) => p.href === s.parts[0]!.href) ? s.parts[0]!.href : undefined}<span class:text-fg={s.kind === "decision" || s.kind === "hold" || s.kind === "missed"} class:text-mute={s.kind === "next"}>{#if one}<a href={one} class="sentence">{#each s.parts as p, k (k)}{#if p.strong}<strong>{p.text}</strong>{:else}{p.text}{/if}{/each}</a>{:else}{#each s.parts as p, k (k)}{#if p.href}<a href={p.href} class:strong={p.strong} class:name={p.name}>{p.text}</a>{:else if p.strong}<strong>{p.text}</strong>{:else}{p.text}{/if}{/each}{/if}</span>{/each}{#if narrow && brief.length > 1}{" "}<button type="button" class="tap inline text-[15px] text-mute underline decoration-dotted underline-offset-4 hover:text-fg" aria-expanded={moreBrief} onclick={() => (moreBrief = !moreBrief)}>{moreBrief ? t("Less") : t("More")}</button>{/if}</p>
     {/if}
     <p class="mt-2.5 text-[13px] text-mute">{longDate(new Date(ticker.now))}</p>
   </div>
@@ -169,7 +183,7 @@
     <form class="composer rise" class:lit={text.trim().length > 0} onsubmit={(e) => { e.preventDefault(); void send(); }} aria-label={t("Ask for something")}>
       <div class="flex items-start gap-3 px-4 pb-2 pt-3.5">
         <span class="mt-[5px] flex-none opacity-80" aria-hidden="true"><Logo size={22} /></span>
-        <textarea bind:this={box} rows="1" class="box min-w-0 flex-1 resize-none bg-transparent py-1 text-[16px] leading-[1.45] text-fg outline-none placeholder:text-mute" placeholder={t("What would you like me to take care of?")} aria-label={t("What would you like me to take care of?")} bind:value={text} oninput={grow} onkeydown={onKey} disabled={sending || !configured.length}></textarea>
+        <textarea bind:this={box} rows="1" class="box min-w-0 flex-1 resize-none bg-transparent py-1 text-[16px] leading-[1.45] text-fg outline-none placeholder:text-mute" placeholder={narrow ? t("Ask Garu…") : t("What would you like me to take care of?")} aria-label={t("What would you like me to take care of?")} bind:value={text} oninput={grow} onkeydown={onKey} disabled={sending || !configured.length}></textarea>
       </div>
       {#if text.trim() || !configured.length}
         <!-- Who would take it, and why, in one line; or what stands in the way; or a choice. The actions sit to the right, or below on a phone. -->
@@ -190,7 +204,7 @@
               <span>{t("No agent of yours does this yet.")}</span>
             {/if}
           </div>
-          <div class="ml-auto flex flex-wrap items-center gap-2">
+          <div class="actions ml-auto flex flex-wrap items-center gap-2">
             {#if mismatch && picked}
               <button type="button" class="btn !py-2 !text-[13px]" onclick={() => (pick = mismatch!.name)}>{t("Switch to {name}", { name: cap(mismatch.name) })}</button>
               <button type="button" class="btn btn-dim !py-2 !text-[13px]" disabled={sending} onclick={() => void send(true)}>{t("Send to {name} anyway", { name: cap(picked.name) })}</button>
@@ -212,7 +226,7 @@
           </div>
         {/if}
       {:else if suggestions.length}
-        <div class="flex gap-2 overflow-x-auto border-t hairline px-4 py-2.5 [scrollbar-width:none]">
+        <div class="scroll-cue flex gap-2 overflow-x-auto border-t hairline px-4 py-2.5 [scrollbar-width:none]">
           {#each suggestions as s (s)}<button type="button" class="chip chip-tap flex-none hover:text-fg" onclick={() => { text = s; box?.focus(); }}>{s}</button>{/each}
         </div>
       {/if}
@@ -301,7 +315,7 @@
       <div class="min-w-0">
         <div class="flex items-baseline justify-between gap-3">
           <h2 class="heading">{t("Highlights")}</h2>
-          <a href="{href('runs')}?day={localDay(new Date(ticker.now))}" class="tap text-[13px] text-mute hover:text-fg">{t("All runs")} ›</a>
+          <a href="{href('runs')}?day={localDay(new Date(ticker.now))}" class="tap text-[13px] text-mute hover:text-fg">{t("Today's runs")} ›</a>
         </div>
         {#if todayRuns === null}
           <div class="mt-3"><Skeleton rows={3} h={56} /></div>
@@ -356,7 +370,7 @@
       <aside class="min-w-0">
         <div class="flex items-baseline justify-between gap-3">
           <h2 class="heading">{t("Up next")}</h2>
-          <a href={href("agents")} class="tap text-[13px] text-mute hover:text-fg">{t("All schedules")} ›</a>
+          <a href={href("agents")} class="tap text-[13px] text-mute hover:text-fg">{t("View agents")} ›</a>
         </div>
         {#if schedulesOff}
           <p class="mt-3 text-[14px] text-mute">{t("Schedules are off, so nothing is coming up.")}</p>
@@ -380,6 +394,12 @@
 
 <style>
   .strong { font-weight: 600; color: var(--color-fg); }
+  /* A whole sentence that opens one thing: one link, its numbers bold inside it. */
+  .brief a.sentence strong { font-weight: 600; color: var(--color-fg); }
+  /* The suggestions scroll sideways on a phone: the right edge fades to say so. */
+  .scroll-cue { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+  /* On a phone the composer's buttons share the row and reach a thumb's height. */
+  @media (max-width: 639px) { .actions { width: 100%; } .actions > :global(.btn) { flex: 1 1 auto; min-height: 44px; } :global(.chip-tap) { min-height: 44px; } }
   /* The parts of the brief that open something and are short enough to mark: a name, a number. */
   .brief a.strong, .brief a.name { text-decoration: underline dotted; text-decoration-color: color-mix(in oklab, var(--color-accent) 55%, transparent); text-underline-offset: 3px; }
   /* One thing that needs you: who, what it costs, the action. */
