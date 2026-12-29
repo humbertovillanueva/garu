@@ -2,6 +2,10 @@
 
 Every change to Garu, by day, newest first: each line is one commit's title, as the history has it. Written by `node scripts/changelog.mjs`.
 
+## 2026-12-29
+
+- home: sign in from the first row
+
 ## 2026-12-28
 
 - home: the welcome stacks on a phone
@@ -35,6 +39,7 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - after the review: ten small things across the audit fixes
 - changelog: today
 - server: the cron in the refusal is a string
+- changelog: today
 
 ## 2026-12-27
 
