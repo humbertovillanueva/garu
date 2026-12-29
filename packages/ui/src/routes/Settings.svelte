@@ -342,9 +342,9 @@
           {:else}
             <ul class="space-y-2.5 text-[13.5px]">
               {#each s.remotes as r (r.agent + r.server)}
+                <!-- A sign-in that Google ended still has its token on disk: the agent's availability, the same fact Home reads, decides the word. -->
+                {@const ended = r.auth === "oauth" && agentByName(r.agent)?.availability?.reasons.some((x) => x.kind === "signin" && x.server === r.server)}
                 <li>
-                  <!-- A sign-in that Google ended still has its token on disk: the agent's availability, the same fact Home reads, decides the word. -->
-                  {@const ended = r.auth === "oauth" && agentByName(r.agent)?.availability?.reasons.some((x) => x.kind === "signin" && x.server === r.server)}
                   <div class="flex items-center gap-2">
                     <span class="dot" style="background: {r.signedIn === false || ended ? 'var(--color-ask)' : 'var(--color-ok)'}"></span>
                     <a href={href("agent", r.agent)} class="font-medium hover:underline">{r.agent}</a><span class="text-mute" aria-hidden="true">→</span><span class="mono">{r.server}</span>
