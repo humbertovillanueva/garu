@@ -18,7 +18,7 @@ describe("reconcile", () => {
   it("a sign-in restored with no later run is a missed job with Run now", () => {
     const r = reconcile({ t, agents: [{ ...bea, availability: { canRun: true, reasons: [] } }], runs: [run("bea", "a", "2026-12-29T08:00:00", "error", SIGNIN)] });
     expect(r.missed).toHaveLength(1);
-    expect(r.missed[0]).toMatchObject({ agent: "bea", restored: "gmail", canRun: true, text: "Gmail is connected again. Bea missed this morning's inbox check and draft replies." });
+    expect(r.missed[0]).toMatchObject({ agent: "bea", restored: "gmail", canRun: true, text: "Gmail is connected again. Bea missed this morning's inbox check and draft replies.", brief: "Bea's inbox check and draft replies from this morning is ready to run again." });
     expect(r.historical.size).toBe(0);
   });
   it("a sign-in still gone is a hold that names what it cost today", () => {
@@ -32,7 +32,7 @@ describe("reconcile", () => {
   });
   it("a chat the owner sent that did not finish is a stopped run, not a missed job", () => {
     const r = reconcile({ t, agents: [{ ...bea, availability: { canRun: true, reasons: [] } }], runs: [run("bea", "a", "2026-12-29T07:00:00", "ok"), { ...run("bea", "b", "2026-12-29T15:00:00", "error", "the model was busy"), trigger: "chat" }] });
-    expect(r.missed).toEqual([{ kind: "stopped", agent: "bea", runId: "b", href: "#/run/bea/b", restored: null, text: "Bea couldn't finish what you asked this afternoon.", canRun: false }]);
+    expect(r.missed).toEqual([{ kind: "stopped", agent: "bea", runId: "b", href: "#/run/bea/b", restored: null, text: "Bea couldn't finish what you asked this afternoon.", brief: "Bea couldn't finish what you asked this afternoon.", canRun: false }]);
   });
   it("a run the network cut is not a failure, and a success resolves nothing it did not follow", () => {
     const r = reconcile({ t, agents: [{ ...bea, availability: { canRun: true, reasons: [] } }], runs: [run("bea", "a", "2026-12-29T08:00:00", "ok"), run("bea", "b", "2026-12-29T09:00:00", "error", SIGNIN), { ...run("bea", "c", "2026-12-29T10:00:00", "error"), offline: true }] });

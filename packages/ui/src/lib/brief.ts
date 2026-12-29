@@ -39,7 +39,7 @@ export function listWords(items: string[], and: string): string {
 /** A quiet result ("Nothing new: 2 files.") is routine, not news: Home folds it; the brief leaves it out. */
 export const QUIET = /^(nothing (new|to report|changed)|no change|all quiet|ok\b|done\b)/i;
 
-export function briefOf(input: { asks: BriefAsk[]; holds: Hold[]; missed: Missed[]; runs: BriefRun[]; next: BriefNext | null; t: T; max?: number }): Sentence[] {
+export function briefOf(input: { asks: BriefAsk[]; holds: Hold[]; missed: Missed[]; runs: BriefRun[]; next: BriefNext | null; t: T; max?: number; /** How many sentences of news at most; one by default, the highlights carry the rest. */ news?: number }): Sentence[] {
   const { asks, holds, missed, runs, next, t } = input;
   const max = input.max ?? 4;
   const out: Sentence[] = [];
@@ -61,9 +61,9 @@ export function briefOf(input: { asks: BriefAsk[]; holds: Hold[]; missed: Missed
   }
   for (const h of holds) if (h.kind !== "signin") out.push({ kind: "hold", parts: [{ text: `${cap(h.text)}.` }] });
   // 3. Missed: a job that did not finish and can run again now.
-  for (const m of missed.slice(0, 2)) out.push({ kind: "missed", parts: [{ text: m.text, href: m.href }] });
-  // 4. Worth knowing, from today's outcomes: an agent's note for the owner first, then reported results with numbers,
-  //    then the rest, newest first; one sentence per agent.
+  for (const m of missed.slice(0, 2)) out.push({ kind: "missed", parts: [{ text: m.brief, href: m.href }] });
+  // 4. Worth knowing, from today's outcomes: one sentence, the best (an agent's note for the owner first, then a
+  //    reported result with numbers, then the rest, newest first); the highlights carry the others.
   const seen = new Set<string>();
   const done = runs.filter((r) => r.status === "ok" && !r.offline && r.outcome?.summary && !QUIET.test(r.outcome.summary.trim()));
   const rank = (r: BriefRun) => (r.outcome!.attention.length ? 0 : r.outcome!.reported && r.outcome!.metrics.length ? 1 : r.outcome!.reported ? 2 : 3);
@@ -75,7 +75,7 @@ export function briefOf(input: { asks: BriefAsk[]; holds: Hold[]; missed: Missed
     infos.push({ kind: "info", parts: markNumbers(cap(o.summary.replace(/\s+/g, " ").trim().replace(/[^.!?]$/, (c) => `${c}.`)), r.href) });
     for (const line of o.attention.slice(0, 1)) infos.push({ kind: "info", parts: [{ text: cap(line.replace(/[.!?]?$/, ".")), href: r.href }] });
   }
-  const room = Math.max(1, max - out.length);
+  const room = Math.min(input.news ?? 1, Math.max(1, max - out.length));
   out.push(...infos.slice(0, room));
   // 5. A call the rules refused today.
   const blocked = runs.filter((r) => (r.outcome?.blockedCalls ?? 0) > 0);

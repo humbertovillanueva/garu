@@ -22,13 +22,14 @@ describe("the brief", () => {
     expect(s[2]!.parts.find((p) => p.text === "+1.0%")).toMatchObject({ strong: true, href: "#/run/bull/1" });
   });
   it("a missed job that can run again is said, linked to the run", () => {
-    const s = briefOf({ ...none, missed: [{ kind: "missed", agent: "bea", runId: "a", href: "#/run/bea/a", restored: "gmail", text: "Gmail is connected again. Bea missed this morning's inbox check.", canRun: true }], runs: [run("bull", "NVDA moved most, +1.0%.")] });
-    expect(s.map(text)).toEqual(["Gmail is connected again. Bea missed this morning's inbox check.", "NVDA moved most, +1.0%."]);
+    const s = briefOf({ ...none, missed: [{ kind: "missed", agent: "bea", runId: "a", href: "#/run/bea/a", restored: "gmail", text: "Gmail is connected again. Bea missed this morning's inbox check.", brief: "Bea's inbox check from this morning is ready to run again.", canRun: true }], runs: [run("bull", "NVDA moved most, +1.0%.")] });
+    expect(s.map(text)).toEqual(["Bea's inbox check from this morning is ready to run again.", "NVDA moved most, +1.0%."]);
     expect(s[0]).toMatchObject({ kind: "missed", parts: [{ href: "#/run/bea/a" }] });
   });
-  it("an agent's note for the owner comes before a plain result, and a sentence gets its period", () => {
-    const s = briefOf({ ...none, runs: [run("bull", "NVDA moved most, +1.0%"), run("bea", "22 emails sorted", { attention: ["Lena Ortiz asked for the deck by Friday"] })] });
-    expect(s.map(text)).toEqual(["22 emails sorted.", "Lena Ortiz asked for the deck by Friday.", "NVDA moved most, +1.0%."]);
+  it("one sentence of news by default, the best one; more on request; a sentence gets its period", () => {
+    const runs = [run("bull", "NVDA moved most, +1.0%"), run("bea", "22 emails sorted", { attention: ["Lena Ortiz asked for the deck by Friday"] })];
+    expect(briefOf({ ...none, runs }).map(text)).toEqual(["22 emails sorted."]);
+    expect(briefOf({ ...none, runs, news: 3 }).map(text)).toEqual(["22 emails sorted.", "Lena Ortiz asked for the deck by Friday.", "NVDA moved most, +1.0%."]);
   });
   it("a quiet result is not news", () => {
     const s = briefOf({ ...none, runs: [run("tick", "Nothing new: 2 files."), run("bull", "NVDA moved most, +1.0%.")] });
@@ -41,7 +42,7 @@ describe("the brief", () => {
     expect(briefOf({ ...none, asks: [...asks, { agent: "d", phrase: "do d", href: "#/inbox" }] }).map(text).at(-1)).toBe("2 more asks are waiting in the Inbox.");
   });
   it("a refused call is one sentence", () => {
-    const s = briefOf({ ...none, runs: [run("rook", "Checked the repo.", { blockedCalls: 2 })] });
+    const s = briefOf({ ...none, runs: [run("rook", "Checked the repo.", { blockedCalls: 2 })], news: 2 });
     expect(s.map(text)).toEqual(["Checked the repo.", "2 of Rook's calls were outside the rules and didn't go out."]);
   });
 });

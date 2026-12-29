@@ -30,6 +30,8 @@ export interface Missed {
   restored: string | null;
   /** One sentence: "Gmail is connected again. Bea missed this morning's inbox check." */
   text: string;
+  /** The brief's shorter form: "Bea's inbox check from this morning is ready to run again." */
+  brief: string;
   /** Run now is offered: the agent can run. */
   canRun: boolean;
 }
@@ -77,14 +79,15 @@ export function reconcile(input: { runs: ReconRun[]; agents: ReconAgent[]; t: T 
     }
     if (!last) continue;
     if (!scheduledRun(last)) {
-      missed.push({ kind: "stopped", agent: a.name, runId: last.runId, href: last.href, restored: null, text: t("{agent} couldn't finish what you asked {when}.", { agent: cap(a.name), when: whenWords(last.startedAt, t) }), canRun: false });
+      const stopped = t("{agent} couldn't finish what you asked {when}.", { agent: cap(a.name), when: whenWords(last.startedAt, t) });
+      missed.push({ kind: "stopped", agent: a.name, runId: last.runId, href: last.href, restored: null, text: stopped, brief: stopped, canRun: false });
       continue;
     }
     const server = signInServerOf(last.summary ?? "");
     const text = server
       ? t("{service} is connected again. {agent} missed {what}.", { service: serviceName(server), agent: cap(a.name), what: missedWords! })
       : t("{agent} missed {what}.", { agent: cap(a.name), what: missedWords! });
-    missed.push({ kind: "missed", agent: a.name, runId: last.runId, href: last.href, restored: server, text, canRun: true });
+    missed.push({ kind: "missed", agent: a.name, runId: last.runId, href: last.href, restored: server, text, brief: t("{agent}'s {job} from {when} is ready to run again.", { agent: cap(a.name), job: job.noun, when: whenWords(last.startedAt, t) }), canRun: true });
   }
   return { historical, missed, holds };
 }
