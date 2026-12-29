@@ -1,6 +1,6 @@
 <script lang="ts">
   /** What this control room is running on: keys present (never their values), sign-ins, schedules, links. */
-  import { api, live, loader, errorText } from "../lib/api.svelte";
+  import { api, live, loader, errorText, agentByName } from "../lib/api.svelte";
   import { href } from "../lib/router.svelte";
   import Icon from "../lib/components/Icon.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
@@ -343,10 +343,12 @@
             <ul class="space-y-2.5 text-[13.5px]">
               {#each s.remotes as r (r.agent + r.server)}
                 <li>
+                  <!-- A sign-in that Google ended still has its token on disk: the agent's availability, the same fact Home reads, decides the word. -->
+                  {@const ended = r.auth === "oauth" && agentByName(r.agent)?.availability?.reasons.some((x) => x.kind === "signin" && x.server === r.server)}
                   <div class="flex items-center gap-2">
-                    <span class="dot" style="background: {r.signedIn === false ? 'var(--color-ask)' : 'var(--color-ok)'}"></span>
+                    <span class="dot" style="background: {r.signedIn === false || ended ? 'var(--color-ask)' : 'var(--color-ok)'}"></span>
                     <a href={href("agent", r.agent)} class="font-medium hover:underline">{r.agent}</a><span class="text-mute" aria-hidden="true">→</span><span class="mono">{r.server}</span>
-                    <span class="ml-auto text-[12px] text-mute">{r.auth === "oauth" ? (r.signedIn ? t("signed in") : t("not signed in")) : isApp ? t("key on your computer") : t("headers from .env")}</span>
+                    <span class="ml-auto text-[12px]" class:text-mute={!ended} style={ended ? "color: var(--color-ask)" : undefined}>{r.auth === "oauth" ? (ended ? t("sign-in ended") : r.signedIn ? t("signed in") : t("not signed in")) : isApp ? t("key on your computer") : t("headers from .env")}</span>
                   </div>
                   {#if r.local}
                     <div class="ml-4 text-[12px] text-mute">{t("on this computer · signs in with {host}", { host: r.url.replace(/^https?:\/\//, "").replace(/\/$/, "") })}</div>

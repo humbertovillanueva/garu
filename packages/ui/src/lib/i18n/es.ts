@@ -762,6 +762,7 @@ export const es: Record<string, string> = {
   "Agents are made on your computer; they show up here the moment one exists.": "Los agentes se crean en tu computadora; aparecen aquí en cuanto existe uno.",
   "Sending…": "Enviando…",
   "Send to {name}": "Enviar a {name}",
+  "sign-in ended": "inicio de sesión terminado",
   "Garu is running": "Garu está corriendo",
   "Schedules off": "Horarios apagados",
   "Nothing has finished yet today.": "Hoy no ha terminado nada todavía.",
