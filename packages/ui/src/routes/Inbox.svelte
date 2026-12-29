@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { displayName } from "../lib/text";
   import { api, live, refreshCore, errorText, agentByName } from "../lib/api.svelte";
   import { KIND_COLOR, NO_FACE_COLOR } from "../lib/colors";
   import { isApp } from "../lib/server.svelte";
@@ -79,7 +80,7 @@
   // The empty state is what you see most of the time, so it says what happens next.
   const nextUp = $derived.by(() => {
     const soon = live.agents.filter((a) => a.nextRun && a.status === "scheduled").sort((a, b) => a.nextRun!.localeCompare(b.nextRun!))[0];
-    return soon ? t("Next up: {agent}, {when}.", { agent: soon.name, when: until(soon.nextRun) }) : live.up ? t("No schedules are set.") : t("Schedules aren't running right now.");
+    return soon ? t("Next up: {agent}, {when}.", { agent: displayName(soon.name), when: until(soon.nextRun) }) : live.up ? t("No schedules are set.") : t("Schedules aren't running right now.");
   });
 </script>
 
@@ -105,7 +106,7 @@
         {#if !live.loaded}
           <Skeleton rows={2} h={160} />
         {:else if live.pending.length === 0}
-          <Empty title={t("Nothing waiting for you")} hint={nextUp} />
+          <Empty title={t("No approvals waiting")} hint={nextUp} />
         {:else}
           {#if live.pending.length > 1}
             <div class="flex flex-wrap items-center gap-2 text-[13px]">
@@ -142,7 +143,7 @@
 
       <!-- What is allowed right now outranks what was decided before: the 24-hour grants sit above the history. -->
       <div class="space-y-3">
-        <h2 class="label">{t("Temporary allows")}</h2>
+        <h2 class="label">{t("Temporary permissions")}</h2>
         <div class="panel rise p-4">
         {#if live.grants.length}
           <div class="space-y-3">

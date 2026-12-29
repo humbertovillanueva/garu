@@ -4,6 +4,9 @@
  */
 
 /** Markdown and list markers gone, whitespace folded: the words only. */
+/** An agent's name as a person reads it: "bea" → "Bea". Ids in code, paths and addresses stay as they are. */
+export const displayName = (name: string): string => (name ? name.charAt(0).toUpperCase() + name.slice(1) : name);
+
 export function plainWords(text: string): string {
   return text
     .replace(/^\s*(?:[-*•]|\d+[.)])\s+/gm, "")

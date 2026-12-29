@@ -1,6 +1,7 @@
 <script lang="ts">
   // Jump anywhere with the keyboard: ⌘K (Ctrl K elsewhere) opens a box; a few letters of an agent's name
   // or a page's land there, and any word can be searched for in the runs. Desktop only; the phone has its tabs.
+  import { displayName } from "../text";
   import { tick } from "svelte";
   import { live } from "../api.svelte";
   import { href } from "../router.svelte";
@@ -18,7 +19,7 @@
   const pages = $derived<Item[]>([
     { id: "page:home", label: t("Home"), hint: t("what needs you, what happened"), keys: "", to: href("home") },
     { id: "page:inbox", label: t("Inbox"), hint: t("the asks waiting for you"), keys: "", to: href("inbox") },
-    { id: "page:agents", label: t("Agents"), hint: t("every agent at a glance"), keys: "", to: href("agents") },
+    { id: "page:agents", label: t("Agents"), hint: t("every agent at a glance"), keys: "schedule schedules", to: href("agents") },
     { id: "page:runs", label: t("Runs"), hint: t("every run, searchable"), keys: "", to: href("runs") },
     { id: "page:cost", label: t("Cost"), hint: t("what the agents cost"), keys: "", to: href("cost") },
     { id: "page:new", label: t("New agent"), hint: t("a few questions, then a Garufile"), keys: "", to: href("new") },
@@ -28,7 +29,7 @@
   // An agent matches by name, by the words of its job (description, tagline, tools, tool ids, prompt) or by its
   // letters in order; the better match comes first, and the agents come before the search of the runs.
   const items = $derived.by(() => {
-    const agents: Item[] = live.agents.map((a) => ({ id: `agent:${a.name}`, label: a.name, hint: a.description, keys: agentKeys(a), to: href("agent", a.name), agent: { name: a.name, status: a.status } }));
+    const agents: Item[] = live.agents.map((a) => ({ id: `agent:${a.name}`, label: displayName(a.name), hint: a.description, keys: agentKeys(a), to: href("agent", a.name), agent: { name: a.name, status: a.status } }));
     const all = [...agents, ...pages];
     const needle = q.trim().toLowerCase();
     if (!needle) return all.slice(0, 12);

@@ -20,6 +20,7 @@
       t("Inbox: actions paused on an ask. Each shows what it is: a file with the change it would make, a message with its text."),
       t("Agents: every agent, its schedule and what it may touch. Open one to read its diary, message it, or run it now."),
       t("Runs: every run, grouped by day. Open one to replay it step by step: each model turn, each tool call, each decision."),
+      t("Cost: what the agents spent, by day and by agent, against the month's budget. On a phone, the total line on Runs opens it."),
       t("Settings: this device, how it's paired, and the advanced details of the control room."),
     ] },
     { title: t("Approvals that learn"), body: [

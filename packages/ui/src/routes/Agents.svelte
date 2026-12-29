@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { displayName } from "../lib/text";
   import { isApp } from "../lib/server.svelte";
   import { live } from "../lib/api.svelte";
   import { href } from "../lib/router.svelte";
@@ -25,7 +26,7 @@
           <Mark name={a.name} size={40} status={a.status} />
           <div class="min-w-0 flex-1">
             <div class="flex items-baseline justify-between gap-2">
-              <span class="truncate text-[15px] font-semibold">{a.name}</span>
+              <span class="truncate text-[15px] font-semibold">{displayName(a.name)}</span>
               <span class="text-[11.5px] text-mute">{a.runsToday ? t("{n} today", { n: a.runsToday }) : ""}</span>
             </div>
             <div class="mt-0.5 line-clamp-2 text-[13px] text-fg-2">{a.description || "—"}</div>

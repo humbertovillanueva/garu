@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { displayName } from "../lib/text";
   import { api, live, loader } from "../lib/api.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
   import { usd, localDay } from "../lib/format";
@@ -57,7 +58,7 @@
   // first six) and a faceless agent are grey, never a color a creature wears.
   const colorFor = (agent: string) => { const k = agent === "other" ? undefined : live.agents.find((a) => a.name === agent)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
   // One bar, in words: what the legend line shows on hover, and what a keyboard or a screen reader gets from the bar itself.
-  const barLabel = (r: CostRow) => `${dayWord(r.day)} · ${r.agent} · ${usd(r.costUsd)} · ${r.runs === 1 ? t("1 run") : t("{n} runs", { n: r.runs })}`;
+  const barLabel = (r: CostRow) => `${dayWord(r.day)} · ${displayName(r.agent)} · ${usd(r.costUsd)} · ${r.runs === 1 ? t("1 run") : t("{n} runs", { n: r.runs })}`;
   // One row per agent: its spend and runs over the window, and a small bar per day, scaled to that agent's busiest day.
   const perAgent = $derived(agentOrder.map((agent) => {
     const mine = (rows ?? []).filter((r) => r.agent === agent);
@@ -149,7 +150,7 @@
         <div class="flex items-center gap-3 px-4 py-2.5">
           <Mark name={p.agent} size={26} />
           <div class="w-20 min-w-0 flex-none sm:w-28">
-            <div class="truncate text-[13.5px] font-medium">{p.agent}</div>
+            <div class="truncate text-[13.5px] font-medium">{displayName(p.agent)}</div>
             <div class="text-[12px] text-mute">{p.runs === 1 ? t("1 run") : t("{n} runs", { n: p.runs })}</div>
           </div>
           <div class="flex h-8 min-w-0 flex-1 items-end gap-px sm:gap-[3px]" role="group" aria-label={t("Daily spend by agent")}>
@@ -171,7 +172,7 @@
           {#each rows.slice().reverse() as r (r.day + r.agent)}
             <tr class="border-b hairline last:border-0">
               <td class="px-4 py-2 text-fg-2">{dayWord(r.day)}</td>
-              <td class="px-3 py-2"><span class="flex items-center gap-2"><Mark name={r.agent} size={18} />{r.agent}</span></td>
+              <td class="px-3 py-2"><span class="flex items-center gap-2"><Mark name={r.agent} size={18} />{displayName(r.agent)}</span></td>
               <td class="px-3 py-2 text-right tabular-nums">{r.runs}</td>
               <td class="px-3 py-2 text-right tabular-nums">{usd(r.costUsd)}</td>
             </tr>

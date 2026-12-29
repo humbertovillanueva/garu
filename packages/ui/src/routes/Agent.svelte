@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { displayName } from "../lib/text";
   import { api, live, agentByName, loader, refreshCore, errorText } from "../lib/api.svelte";
   import { announce, scrollBehavior } from "../lib/a11y.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
@@ -360,7 +361,7 @@
       <Mark name={a.name} size={112} status={a.status} />
       <div class="min-w-0 flex-1 basis-[320px]">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 class="text-[40px] font-extrabold leading-none tracking-tight" style="color: {a.persona?.kind ? KIND_COLOR[a.persona.kind] : 'var(--color-fg)'}">{a.name}</h1>
+          <h1 class="text-[40px] font-extrabold leading-none tracking-tight" style="color: {a.persona?.kind ? KIND_COLOR[a.persona.kind] : 'var(--color-fg)'}">{displayName(a.name)}</h1>
           <Status status={a.status === "scheduled" ? "sleeping" : a.status} />
         </div>
         {#if a.persona?.tagline}<p class="mt-2 text-[17px] italic text-fg-2">“{a.persona.tagline}”</p>{/if}
