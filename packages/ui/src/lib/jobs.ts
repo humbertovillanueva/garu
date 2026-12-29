@@ -1,0 +1,47 @@
+/**
+ * An agent's job in the owner's words, for the places Home names what will happen or what was missed: "Inbox check",
+ * "Meeting prep", "Market close summary". From the same facts roleOf reads (the tools, the description), never from a
+ * person's name. Words come through `t`, so this runs in plain node.
+ */
+import type { T } from "./asks";
+import { roleOf } from "./route";
+
+export interface JobAgent { name: string; description?: string; tools?: string[]; policy?: { list: { tool: string }[] } | null }
+
+/** The service a tool server stands for, with its own capitals: gmail → Gmail, calendar → Google Calendar. */
+export function serviceName(server: string): string {
+  const s = server.toLowerCase();
+  if (s === "gmail") return "Gmail";
+  if (s === "calendar") return "Google Calendar";
+  if (s === "github") return "GitHub";
+  if (s === "linear") return "Linear";
+  if (s === "slack") return "Slack";
+  return server;
+}
+
+/** What the agent does when it runs, as a title ("Market close summary") and as the noun in a sentence ("market close summary"). */
+export function jobOf(a: JobAgent, t: T): { title: string; noun: string } {
+  const role = roleOf(a);
+  const d = (a.description ?? "").toLowerCase();
+  let title: string;
+  if (role === "Email") title = /draft|repl/.test(d) ? t("Inbox check and draft replies") : t("Inbox check");
+  else if (role === "Calendar") title = /prep|meeting/.test(d) ? t("Meeting prep") : t("Calendar check");
+  else if (role === "Markets") title = t("Market close summary");
+  else if (role === "GitHub") title = /commit|streak/.test(d) ? t("GitHub commit reminder") : /star|issue/.test(d) ? t("Repo check") : t("GitHub check");
+  else if (role === "Linear") title = t("Backlog check");
+  else if (role === "Notes") title = t("Notes summary");
+  else if (role === "Heartbeat") title = t("Status check");
+  else if (role === "Files") title = t("Files check");
+  else if (role === "Web") title = t("Web check");
+  else title = t("Scheduled run");
+  return { title, noun: title.charAt(0).toLowerCase() + title.slice(1) };
+}
+
+/** "this morning's", "this afternoon's", "this evening's", "last night's", from the hour a run started, for a sentence about it. */
+export function partOfDay(startedAt: string, t: T): string {
+  const h = new Date(startedAt).getHours();
+  if (h < 5) return t("last night's");
+  if (h < 12) return t("this morning's");
+  if (h < 18) return t("this afternoon's");
+  return t("this evening's");
+}

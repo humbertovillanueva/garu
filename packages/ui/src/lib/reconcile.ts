@@ -1,0 +1,83 @@
+/**
+ * What is true now, from today's runs and the agents as they stand. A run that failed at 7 AM because a sign-in had
+ * ended is history once the sign-in is back and a later run of the same agent finished; it stays in Runs and leaves
+ * Home. A failure with no later success is a missed job: if what stopped it is fixed (the sign-in is live again),
+ * Home says so and offers Run now; if not, the fix is the one action and the missed job is said beside it. Current
+ * availability (a sign-in gone, a key missing, a pause) always comes from the agent, never from an old run's words.
+ * Words come through `t`, so this runs in plain node.
+ */
+import type { T } from "./asks";
+import { jobOf, partOfDay, serviceName, type JobAgent } from "./jobs";
+
+export interface ReconRun { agent: string; runId: string; startedAt: string; status: string; offline?: boolean; summary?: string; href: string }
+export interface ReconAgent extends JobAgent { availability?: { canRun: boolean; reasons: { kind: string; server?: string; text: string }[] } | null }
+
+/** A sign-in that stopped a run, from the recorder's sentence; the server's name or nothing. */
+export function signInServerOf(text: string): string | null {
+  const m = /tool server "([^"]+)".*?needs you to sign in/i.exec(text);
+  return m ? m[1]! : null;
+}
+
+export interface Missed {
+  kind: "missed";
+  agent: string;
+  runId: string;
+  href: string;
+  /** The sign-in that stopped it, when that was the cause and it is live again. */
+  restored: string | null;
+  /** One sentence: "Gmail is connected again. Bea missed this morning's inbox check." */
+  text: string;
+  /** Run now is offered: the agent can run. */
+  canRun: boolean;
+}
+export interface Hold {
+  kind: "signin" | "env" | "paused" | "other";
+  agent: string;
+  server: string | null;
+  text: string;
+  /** The job this hold already cost today, if a run failed for it: "and missed this morning's inbox check". */
+  missed: string | null;
+}
+
+export interface Reconciled {
+  /** Failed runs a later successful run of the same agent made history: off Home, still in Runs. */
+  historical: Set<string>;
+  /** Agents whose last run today failed and that can run now: one action, Run now. */
+  missed: Missed[];
+  /** Agents that cannot run now, from availability, with what that cost today. */
+  holds: Hold[];
+}
+
+const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+const failed = (r: ReconRun) => r.status !== "ok" && r.status !== "running" && r.status !== "parked" && !r.offline;
+
+export function reconcile(input: { runs: ReconRun[]; agents: ReconAgent[]; t: T }): Reconciled {
+  const { runs, agents, t } = input;
+  const historical = new Set<string>();
+  const missed: Missed[] = [];
+  const holds: Hold[] = [];
+  const byAgent = new Map<string, ReconRun[]>();
+  for (const r of runs) { const l = byAgent.get(r.agent) ?? []; l.push(r); byAgent.set(r.agent, l); }
+  for (const a of agents) {
+    const mine = (byAgent.get(a.name) ?? []).slice().sort((x, y) => x.startedAt.localeCompare(y.startedAt));
+    const lastOk = mine.filter((r) => r.status === "ok" && !r.offline).at(-1);
+    const fails = mine.filter(failed);
+    for (const f of fails) if (lastOk && lastOk.startedAt > f.startedAt) historical.add(f.runId);
+    const open = fails.filter((f) => !historical.has(f.runId));
+    const last = open.at(-1);
+    const job = jobOf(a, t);
+    const missedWords = last ? t("{when} {job}", { when: partOfDay(last.startedAt, t), job: job.noun }) : null;
+    const reasons = a.availability && !a.availability.canRun ? a.availability.reasons : [];
+    if (reasons.length) {
+      for (const r of reasons) holds.push({ kind: r.kind === "signin" || r.kind === "env" || r.kind === "paused" ? r.kind : "other", agent: a.name, server: r.server ?? null, text: r.text, missed: missedWords });
+      continue;
+    }
+    if (!last) continue;
+    const server = signInServerOf(last.summary ?? "");
+    const text = server
+      ? t("{service} is connected again. {agent} missed {what}.", { service: serviceName(server), agent: cap(a.name), what: missedWords! })
+      : t("{agent} missed {what}.", { agent: cap(a.name), what: missedWords! });
+    missed.push({ kind: "missed", agent: a.name, runId: last.runId, href: last.href, restored: server, text, canRun: true });
+  }
+  return { historical, missed, holds };
+}
