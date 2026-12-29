@@ -1,6 +1,9 @@
 <script lang="ts">
   import { api, live, agentByName, loader, HttpError, errorText } from "../lib/api.svelte";
   import { announce } from "../lib/a11y.svelte";
+  import { signInServerOf } from "../lib/reconcile";
+  import { serviceName } from "../lib/jobs";
+  import { displayName } from "../lib/text";
   import LoadError from "../lib/components/LoadError.svelte";
   import { href, route } from "../lib/router.svelte";
   import { usd, span, humanTime, clock, cronLabel, triggerLabel, plainTimes, until, statusLabel, actionWord, wouldWord } from "../lib/format";
@@ -78,8 +81,16 @@
     if (s === "budget") return t("It stopped at its budget cap.");
     if (s === "max_turns") return t("It stopped at its turn limit.");
     if (s === "blocked") return t("It stopped: the policy blocked what it needed.");
+    // A sign-in that had ended: the cause then, the state now, and the one step; the server's sentence waits under Technical details.
+    const server = signInServerOf(s);
+    if (server) {
+      const still = a?.availability?.reasons.some((r) => r.kind === "signin" && r.server === server);
+      return still ? t("It stopped because the {service} sign-in had ended, and it still has: sign in again on {agent}'s page.", { service: serviceName(server), agent: displayName(agent) }) : t("It stopped because the {service} sign-in had ended at the time. {service} is connected again.", { service: serviceName(server) });
+    }
     return t("It stopped with an error: {message}", { message: s.replace(/^error: /, "") });
   });
+  /** The raw sentence the server gave, for a stop the page already said in words. */
+  const stoppedRaw = $derived(why?.stopped && signInServerOf(why.stopped) ? why.stopped.replace(/^error: /, "") : "");
   // A catch-up, or a fire the computer slept through: the schedule meant it for earlier.
   const due = $derived(start?.event["dueAt"] as string | undefined);
   const lateMs = $derived(due && start ? new Date(start.ts).getTime() - new Date(due).getTime() : 0);
@@ -227,7 +238,7 @@
           {#each why.asked as a (a.tool)}<li>{a.n === 1 ? t("{tool} asked you once: {outcome}", { tool: a.tool, outcome: askedOutcome(a) }) : t("{tool} asked you {n} times: {outcome}", { tool: a.tool, n: a.n, outcome: askedOutcome(a) })}</li>{/each}
           {#if nBlocked}<li>{nBlocked === 1 ? t("1 call was blocked by the policy: {list}", { list: blockedList }) : t("{n} calls were blocked by the policy: {list}", { n: nBlocked, list: blockedList })}</li>{/if}
           {#if why.hidden.length}<li>{why.hidden.length === 1 ? t("1 tool was never offered, since no rule could allow it: {list}", { list: why.hidden.join(", ") }) : t("{n} tools were never offered, since no rule could allow them: {list}", { n: why.hidden.length, list: why.hidden.join(", ") })}</li>{/if}
-          {#if why.stopped}<li style="color: var(--color-bad)">{stoppedText}</li>{/if}
+          {#if why.stopped}<li style="color: var(--color-bad)">{stoppedText}{#if a && stoppedRaw && a.availability?.reasons.some((r) => r.kind === "signin")} <a href={href("agent", agent)} class="underline">{t("Open {name}", { name: displayName(agent) })}</a>{/if}{#if stoppedRaw}<details class="mt-1 text-[12.5px] text-mute"><summary class="cursor-pointer">{t("Technical details")}</summary><code class="mono block whitespace-pre-wrap pt-1 [overflow-wrap:anywhere]">{stoppedRaw}</code></details>{/if}</li>{/if}
         </ul>
       </div>
     {/if}
