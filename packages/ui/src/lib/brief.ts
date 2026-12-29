@@ -9,10 +9,10 @@ import type { T } from "./asks";
 
 export interface BriefAsk { agent: string; phrase: string; href: string }
 export interface BriefAgent { name: string; availability?: { canRun: boolean; reasons: { kind: string; server?: string; text: string }[] } | null }
-export interface BriefRun { agent: string; runId: string; status: string; offline?: boolean; outcome?: { summary: string; metrics: [string, string][]; attention: string[]; blockedCalls: number; reported: boolean }; href: string }
+export interface BriefRun { agent: string; runId: string; status: string; offline?: boolean; outcome?: { summary: string; metrics: [string, string][]; attention: string[]; blockedCalls: number; reported: boolean }; /** Why it stopped, in the reader's words, for a run that did not finish. */ why?: string; href: string }
 export interface BriefNext { agent: string; when: string }
 export type Part = { text: string; strong?: boolean; href?: string };
-export interface Sentence { kind: "decision" | "hold" | "info" | "blocked" | "quiet" | "next"; parts: Part[] }
+export interface Sentence { kind: "decision" | "hold" | "failed" | "info" | "blocked" | "quiet" | "next"; parts: Part[] }
 
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 /** Numbers set in bold: "22 emails sorted" → ["22" strong] ["emails sorted"]. */
@@ -50,6 +50,15 @@ export function briefOf(input: { asks: BriefAsk[]; agents: BriefAgent[]; runs: B
     out.push({ kind: "hold", parts: [{ text: names.length === 1 ? t("{agents} is on hold until you reconnect {servers}.", { agents: listWords(names, t("and")), servers: listWords(servers, t("and")) }) : t("{agents} are on hold until you reconnect {servers}.", { agents: listWords(names, t("and")), servers: listWords(servers, t("and")) }) }] });
   }
   for (const a of held) for (const r of a.availability!.reasons) if (r.kind !== "signin") out.push({ kind: "hold", parts: [{ text: `${cap(r.text)}.` }] });
+  // 2b. Runs that did not finish today, one sentence per agent, with why; a run the network cut is not a failure.
+  const failedAgents = new Set<string>();
+  for (const r of runs) {
+    if (r.status === "ok" || r.status === "running" || r.status === "parked" || r.offline || failedAgents.has(r.agent)) continue;
+    failedAgents.add(r.agent);
+    if (failedAgents.size > 2) break;
+    const why = r.why ?? r.outcome?.attention[0] ?? r.outcome?.summary ?? "";
+    out.push({ kind: "failed", parts: [{ text: cap(r.agent), href: r.href }, { text: why ? ` ${t("couldn't finish: {why}.", { why })}` : ` ${t("couldn't finish.")}` }] });
+  }
   // 3. Worth knowing, from today's outcomes: an agent's note for the owner first, then reported results with numbers,
   //    then the rest, newest first; one sentence per agent; a repeated quiet result counts once.
   const seen = new Set<string>();
