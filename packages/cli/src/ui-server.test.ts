@@ -226,10 +226,10 @@ describe("who gets in", () => {
 
 describe("availability", () => {
   it("an agent whose sign-in Google ended, or that never had one, is refused at every door, and the page says why", async () => {
-    // Sign-ins are keyed by the OAuth client and scopes, not by agent, so each case gets its own client id.
-    const tool = (name: string, clientId: string) => `tools:\n  - name: ${name}\n    command: node\n    args: ["-e", "0"]\n    auth: oauth\n    oauth:\n      issuer: https://accounts.google.com\n      clientId: ${clientId}\n      clientSecret: secret\n      scopes: [https://www.googleapis.com/auth/${name}.readonly]\n`;
+    // Sign-ins are keyed by the issuer and the scopes, not by agent (two agents may share one), so each case asks for a scope of its own.
+    const tool = (name: string, scope: string) => `tools:\n  - name: ${name}\n    command: node\n    args: ["-e", "0"]\n    auth: oauth\n    oauth:\n      issuer: https://accounts.google.com\n      clientId: id\n      clientSecret: secret\n      scopes: [https://www.googleapis.com/auth/${scope}]\n`;
     mkdirSync(join(root, "agents", "gone"), { recursive: true });
-    const GONE = `name: gone\nmodel: fake/any\nprompt: p\n${tool("gmail", "gone-client")}policy:\n  - tool: "*"\n    action: ask\n`;
+    const GONE = `name: gone\nmodel: fake/any\nprompt: p\n${tool("gmail", "gmail.labels")}policy:\n  - tool: "*"\n    action: ask\n`;
     writeFileSync(join(root, "agents", "gone", "Garufile.yaml"), GONE);
     const authRoot = join(root, ".garu", "auth");
     const p = signInFor(parseGarufile(GONE).tools[0]!, authRoot);
@@ -240,7 +240,7 @@ describe("availability", () => {
       if (st.signedInAt && Date.now() - Date.parse(st.signedInAt) < 86_400_000) { st.signedInAt = new Date(Date.now() - 8 * 86_400_000).toISOString(); writeFileSync(path, JSON.stringify(st)); }
     }
     mkdirSync(join(root, "agents", "nosign"), { recursive: true });
-    writeFileSync(join(root, "agents", "nosign", "Garufile.yaml"), `name: nosign\nmodel: fake/any\nprompt: p\n${tool("calendar", "nosign-client")}policy:\n  - tool: "*"\n    action: ask\n`);
+    writeFileSync(join(root, "agents", "nosign", "Garufile.yaml"), `name: nosign\nmodel: fake/any\nprompt: p\n${tool("calendar", "tasks.readonly")}policy:\n  - tool: "*"\n    action: ask\n`);
     const agents = ((await (await get("/api/agents")).json()) as { agents: { name: string; availability: { canRun: boolean; reasons: { kind: string; server?: string; text: string }[] } }[] }).agents;
     expect(agents.find((a) => a.name === "gone")!.availability).toEqual({ canRun: false, reasons: [{ kind: "signin", server: "gmail", text: "gone's gmail sign-in ended; sign in again first" }] });
     expect(agents.find((a) => a.name === "nosign")!.availability).toEqual({ canRun: false, reasons: [{ kind: "signin", server: "calendar", text: "nosign needs a sign-in to calendar first" }] });
