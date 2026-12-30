@@ -3,7 +3,7 @@
   import { api, live, agentByName, loader, refreshCore, errorText } from "../lib/api.svelte";
   import { announce, scrollBehavior } from "../lib/a11y.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
-  import { href, route } from "../lib/router.svelte";
+  import { href, route, noteAddress } from "../lib/router.svelte";
   import { nextFires } from "../lib/cron";
   import { roleOf } from "../lib/route";
   import { roleWords, serviceName } from "../lib/jobs";
@@ -35,20 +35,51 @@
   const viewOf = (q: string | undefined): View => ((VIEWS as string[]).includes(q ?? "") ? (q as View) : "talk");
   let view = $state<View>(viewOf(route.query["view"]));
   // A link or Back that changes only the address's view (the page is not remade for that) switches here too.
-  $effect(() => { const v = viewOf(route.query["view"]); if (v !== untrack(() => view)) { view = v; void tick().then(() => scrollTo(0, 0)); } });
-  // Leaving the conversation keeps its place; coming back finds it. The address carries the view so Back and a link do too.
+  $effect(() => { const v = viewOf(route.query["view"]); if (v !== untrack(() => view)) untrack(() => applyView(v)); });
+  // Leaving the conversation keeps its place (the page's scroll and the pane's); coming back finds both. A view you
+  // chose is a step in the history, so Back returns to it; the address carries it so a link does too.
   let talkScroll = 0;
+  let paneKept: { top: number; atEnd: boolean } | null = null;
+  let seg = $state<HTMLDivElement | null>(null);
+  function applyView(v: View) {
+    if (view === "talk" && pane) { talkScroll = scrollY; paneKept = { top: pane.scrollTop, atEnd: !farUp }; }
+    view = v;
+    void tick().then(() => {
+      scrollTo(0, v === "talk" ? talkScroll : 0);
+      // The strip scrolls just enough to show the chosen view, on a phone where it does not all fit.
+      const b = seg?.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (seg && b) { const l = b.offsetLeft - 8, r = b.offsetLeft + b.offsetWidth + 8; if (l < seg.scrollLeft) seg.scrollLeft = l; else if (r > seg.scrollLeft + seg.clientWidth) seg.scrollLeft = r - seg.clientWidth; }
+    });
+  }
   function show(v: View) {
     if (v === view) return;
-    if (view === "talk") talkScroll = scrollY;
-    view = v;
-    // The address follows, without a hashchange: the router's copy is updated by hand so the two agree.
-    history.replaceState(null, "", href("agent", name) + (v === "talk" ? "" : `?view=${v}`));
+    applyView(v);
+    const hash = href("agent", name) + (v === "talk" ? "" : `?view=${v}`);
+    history.pushState(null, "", hash);
+    noteAddress(hash, true);
     route.query = v === "talk" ? Object.fromEntries(Object.entries(route.query).filter(([k]) => k !== "view")) : { ...route.query, view: v };
-    void tick().then(() => scrollTo(0, v === "talk" ? talkScroll : 0));
+  }
+  function onSegKey(e: KeyboardEvent) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    const i = VIEWS.indexOf(view);
+    const v = e.key === "Home" ? VIEWS[0]! : e.key === "End" ? VIEWS[VIEWS.length - 1]! : VIEWS[(i + (e.key === "ArrowRight" ? 1 : VIEWS.length - 1)) % VIEWS.length]!;
+    show(v);
+    void tick().then(() => seg?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
+  }
+  /** A shortcut that opens an editor lands on it: the heading at the top of the screen, the keyboard in its first field. */
+  function landOn(id: string) {
+    void tick().then(() => tick().then(() => {
+      const el = document.getElementById(id); if (!el) return;
+      el.scrollIntoView({ block: "start", behavior: scrollBehavior() });
+      (el.querySelector<HTMLElement>("input, textarea, select, button") ?? el).focus({ preventScroll: true });
+    }));
   }
   let menuOpen = $state(false);
   let menuButton = $state<HTMLButtonElement | null>(null);
+  // The menu is drawn in a layer of its own (position: fixed, above the pane and the cards), placed under its button.
+  let menuAt = $state({ top: 0, right: 0 });
+  function openMenu() { const r = menuButton?.getBoundingClientRect(); if (r) menuAt = { top: Math.round(r.bottom + 6), right: Math.round(innerWidth - r.right) }; menuOpen = true; }
   function closeMenu(back = true) { if (!menuOpen) return; menuOpen = false; if (back) menuButton?.focus(); }
   const role = $derived(a ? roleWords(roleOf(a), t) : "");
   const tz = typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "";
@@ -117,11 +148,14 @@
     p.style.maxHeight = `${Math.max(150, Math.round(innerHeight - p.getBoundingClientRect().top - below - tab))}px`;
   }
   $effect(() => { view; pending.length; messages; a?.status; if (view !== "talk") return; void tick().then(fitPane); });
+  $effect(() => { const c = composer; if (!c || typeof ResizeObserver === "undefined") return; const ro = new ResizeObserver(() => fitPane()); ro.observe(c); return () => ro.disconnect(); });
   function toLatest(smooth = true) { const p = pane; if (p) p.scrollTo({ top: p.scrollHeight, behavior: smooth ? scrollBehavior() : "instant" }); }
   // Opening the page lands on the newest messages: once when they arrive, and once more after the pane has its size.
   let landed = false;
   $effect(() => { if (view !== "talk" || landed || !pane || messages === null) return; landed = true; void tick().then(() => { fitPane(); toLatest(false); requestAnimationFrame(() => { fitPane(); toLatest(false); }); setTimeout(() => toLatest(false), 350); }); });
   // Whatever the timing of the thread's rendering, the pane stays at its end until the reader scrolls up on purpose.
+  // A pane made again after another view takes the place it had.
+  $effect(() => { const p = pane; if (!p || !paneKept) return; const k = paneKept; paneKept = null; void tick().then(() => { fitPane(); if (k.atEnd) toLatest(false); else { p.scrollTop = k.top; onPaneScroll(); } }); });
   $effect(() => {
     visible; liveEvents; pending.length; // the pane's children change with these: watch the new ones too
     const p = pane; if (!p || typeof ResizeObserver === "undefined") return;
@@ -181,7 +215,8 @@
   });
   // The message box grows with its text and shrinks back when it's cleared after a send.
   let box = $state<HTMLTextAreaElement | null>(null);
-  $effect(() => { note; if (!box) return; box.style.height = "auto"; box.style.height = note ? `${Math.min(box.scrollHeight, 160)}px` : ""; });
+  // The box grows with its text to a cap, then scrolls inside, so Send never leaves the screen.
+  $effect(() => { note; if (!box) return; box.style.height = "auto"; box.style.height = note ? `${Math.min(box.scrollHeight, 120)}px` : ""; });
 
   let loadError = $state<string | null>(null);
   const loadRuns = loader(), loadChat = loader();
@@ -212,10 +247,23 @@
     { id: "manual", cron: "", words: () => t("Only when I ask") },
   ];
   const presetOf = (cron: string) => PRESETS.find((p) => p.cron === cron.trim())?.id ?? "custom";
+  /** Every cron trigger in the file (Nudge has two); the picker edits the first. */
+  const crons = $derived(a?.crons ?? (a?.cron ? [a.cron] : []));
+  const scheduleWords = $derived(crons.length ? crons.map((c) => cronLabel(c)).join(` ${t("and")} `) : "");
   let cronAdvanced = $state(false);
   function startSchedule() { startEdit(); schedOpen = true; cronAdvanced = presetOf(form.cron) === "custom" && Boolean(form.cron.trim()); }
   const previewFires = $derived(form.cron.trim() && !cronProblem(form.cron.trim()) ? nextFires(form.cron.trim(), 2) : []);
-  const currentFires = $derived(a?.cron && !cronProblem(a.cron) ? nextFires(a.cron, 2) : []);
+  const currentFires = $derived(crons.filter((c) => !cronProblem(c)).flatMap((c) => nextFires(c, 2)).sort((x, y) => x.getTime() - y.getTime()).slice(0, 2));
+  // The header's one line: what it is doing, or when it runs next; the chip says the state.
+  const headLine = $derived.by(() => {
+    if (!a) return "";
+    if (a.status === "needs-setup") return isApp ? t("Needs setup on your computer") : statusLine(a);
+    if (a.status === "working" || a.status === "waiting" || a.capped) return statusLine(a);
+    if (a.paused) return t("Paused");
+    if (a.nextRun && live.up) return t("Next run {when}", { when: humanTime(a.nextRun) });
+    if (crons.length) return live.up ? scheduleWords : t("{schedule}; schedules are off", { schedule: scheduleWords });
+    return t("Runs when asked");
+  });
   function startEdit() {
     form = { cron: a?.cron ?? "", runs: a?.budget?.maxRunsPerDay ? String(a.budget.maxRunsPerDay) : "", cap: a?.budget?.maxCostUsd ? String(a.budget.maxCostUsd) : "", memory: Boolean(a?.memory) };
     saveError = null; editing = true;
@@ -383,7 +431,8 @@
       const grew = (messages?.length ?? 0) !== m.length;
       messages = m;
       // A new message scrolls into view; opening the page does not, so the page lands on the agent's name.
-      if (grew && !first) { await tick(); toLatest(); }
+      // A new message pulls the pane down only for a reader who was at the bottom.
+      if (grew && !first) { await tick(); if (!farUp) toLatest(); }
     }, (m) => (loadError = m));
   });
 
@@ -454,17 +503,17 @@
           {#if role}<span class="text-[13px] font-medium text-mute max-sm:hidden">{role}</span>{/if}
           <Status status={a.status === "scheduled" ? "sleeping" : a.status} />
           <div class="relative ml-auto flex items-center gap-2">
-            {#if canRun}<button class="btn !py-1.5 !text-[13px] max-sm:grid max-sm:h-9 max-sm:w-9 max-sm:place-items-center max-sm:!p-0" disabled={starting || busyNow || a.capped} onclick={run} aria-label={t("Run now")} title={t("Run the agent's standing job now; a message below goes along as a note")}><span class="inline-flex items-center gap-1"><Icon name="play" size={13} /><span class="max-sm:hidden"> {t("Run now")}</span></span></button>{/if}
+            {#if canRun}<button class="btn !py-1.5 !text-[13px] max-sm:grid max-sm:h-11 max-sm:w-11 max-sm:place-items-center max-sm:!p-0" disabled={starting || busyNow || a.capped} onclick={run} aria-label={t("Run now")} title={t("Run the agent's standing job now; a message below goes along as a note")}><span class="inline-flex items-center gap-1"><Icon name="play" size={13} /><span class="max-sm:hidden"> {t("Run now")}</span></span></button>{/if}
             {#if a.configured && !live.demo}
-              <button bind:this={menuButton} class="btn grid h-9 w-9 place-items-center !p-0 text-[18px] leading-none" aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("More actions for {name}", { name: displayName(a.name) })} onclick={() => (menuOpen = !menuOpen)}>…</button>
+              <button bind:this={menuButton} class="btn grid h-9 w-9 place-items-center !p-0 text-[18px] leading-none max-lg:h-11 max-lg:w-11" aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("More actions for {name}", { name: displayName(a.name) })} onclick={() => (menuOpen ? closeMenu() : openMenu())}>…</button>
               {#if menuOpen}
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <div class="fixed inset-0 z-10" onclick={() => closeMenu(false)} onkeydown={() => {}}></div>
-                <div class="menu" role="menu">
-                  <button role="menuitem" onclick={() => { closeMenu(false); show("settings"); startJob(); }}>{t("Change what it does")}</button>
-                  <button role="menuitem" onclick={() => { closeMenu(false); show("schedule"); startSchedule(); }}>{t("Change the schedule")}</button>
-                  <button role="menuitem" onclick={() => { closeMenu(false); show("settings"); startRules(); }}>{t("Change the rules")}</button>
-                  <button role="menuitem" onclick={() => { closeMenu(false); show("settings"); tryOpen = true; }}>{t("Try a call")}</button>
+                <div class="fixed inset-0 z-50" onclick={() => closeMenu(false)} onkeydown={() => {}}></div>
+                <div class="menu" role="menu" style="top: {menuAt.top}px; right: {menuAt.right}px; max-height: calc(100vh - {menuAt.top + 12}px); overflow-y: auto">
+                  <button role="menuitem" onclick={() => { closeMenu(false); show("settings"); startJob(); landOn("job-editor"); }}>{t("Change what it does")}</button>
+                  <button role="menuitem" onclick={() => { closeMenu(false); show("schedule"); startSchedule(); landOn("schedule-editor"); }}>{t("Change the schedule")}</button>
+                  <button role="menuitem" onclick={() => { closeMenu(false); show("settings"); startRules(); landOn("rules-editor"); }}>{t("Change the rules")}</button>
+                  <button role="menuitem" onclick={() => { closeMenu(false); show("settings"); tryOpen = true; landOn("try-call"); }}>{t("Try a call")}</button>
                   {#if a.cron}<button role="menuitem" disabled={pausing} onclick={() => { closeMenu(false); void togglePause(); }}>{a.paused ? t("Resume the schedule") : t("Pause the schedule")}</button>{/if}
                   {#if !isApp}<hr /><button role="menuitem" class="danger" disabled={retiring} onclick={() => { closeMenu(false); void retire(); }}>{retiring ? t("Retiring…") : t("Retire…")}</button>{/if}
                 </div>
@@ -473,7 +522,7 @@
           </div>
         </div>
         {#if a.description}<p class="short-hide mt-1 text-[14px] leading-snug text-fg-2 max-sm:line-clamp-1">{a.description}</p>{/if}
-        <p class="mt-1 text-[13px] text-mute">{a.status === "needs-setup" ? (isApp ? t("Needs setup on your computer") : statusLine(a)) : statusLine(a)}</p>
+        <p class="mt-1 text-[13px] text-mute">{#if role}<span class="sm:hidden">{role} · </span>{/if}<span class="whitespace-nowrap">{headLine}</span></p>
         {#each a.signInExpiring ?? [] as s (s.server)}
           <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] [overflow-wrap:anywhere]" style="color: var(--color-ask)"><span>{s.ended ? t("Its {server} sign-in ended {when}; Google ends one at 7 days.", { server: serviceName(s.server), when: humanTime(s.endsAt) }) : s.endsAt ? t("Its {server} sign-in ends {when}; Google ends one at 7 days.", { server: serviceName(s.server), when: until(s.endsAt) }) : t("Its {server} sign-in is {days} days old; Google ends it at 7.", { server: serviceName(s.server), days: s.days })}{#if isApp} {t("Sign in again on your computer.")}{/if}</span>{#if !isApp}<button type="button" class="btn py-0.5 text-[12.5px]" disabled={signingIn === s.server} aria-label={signingIn === s.server ? undefined : t("Sign in again to {server}", { server: serviceName(s.server) })} onclick={() => signIn(s.server)}>{signingIn === s.server ? t("Waiting for the other tab…") : t("Sign in again")}</button>{/if}</p>
         {/each}
@@ -484,7 +533,7 @@
         {#if a.configured}
           <details class="short-hide mt-1.5 text-[12.5px] text-mute">
             <summary class="tap inline-flex cursor-pointer items-center hover:text-fg">{t("Technical details")}</summary>
-            <p class="mt-1 [overflow-wrap:anywhere]"><span class="mono">{a.model ?? ""}</span>{#if a.tools.length} · {t("tools: {list}", { list: a.tools.join(", ") })}{/if} · {t("{allow} allow · {ask} ask · {block} block", { allow: a.policy?.allow ?? 0, ask: a.policy?.ask ?? 0, block: a.policy?.block ?? 0 })}{#if a.cron} · <span class="mono">{a.cron}</span>{/if}</p>
+            <p class="mt-1 [overflow-wrap:anywhere]"><span class="mono">{a.model ?? ""}</span>{#if a.tools.length} · {t("tools: {list}", { list: a.tools.join(", ") })}{/if} · {t("{allow} allow · {ask} ask · {block} block", { allow: a.policy?.allow ?? 0, ask: a.policy?.ask ?? 0, block: a.policy?.block ?? 0 })}{#each crons as c (c)} · <span class="mono">{c}</span>{/each}</p>
           </details>
         {/if}
       </div>
@@ -492,12 +541,14 @@
 
     <!-- The views -->
     {#if a.configured}
-      <div class="seg" role="tablist" aria-label={t("Views of {name}", { name: displayName(a.name) })}>
-        <button role="tab" aria-selected={view === "talk"} onclick={() => show("talk")}>{t("Conversation")}{#if pending.length}<span class="n ask">{pending.length}</span>{/if}</button>
-        <button role="tab" aria-selected={view === "activity"} onclick={() => show("activity")}>{t("Activity")}{#if a.runs}<span class="n">{a.runs}</span>{/if}</button>
-        <button role="tab" aria-selected={view === "memory"} onclick={() => show("memory")}>{t("Memory")}{#if a.memory && memory?.length}<span class="n">{memory.length}</span>{/if}</button>
-        <button role="tab" aria-selected={view === "schedule"} onclick={() => show("schedule")}>{t("Schedule")}</button>
-        <button role="tab" aria-selected={view === "settings"} onclick={() => show("settings")}>{t("Settings")}{#if a.policy?.lint.length}<span class="n ask">{a.policy.lint.length}</span>{/if}</button>
+      <!-- The strip itself is not a stop: the keyboard lands on the chosen view's tab, and the arrows move between them. -->
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div bind:this={seg} class="seg" role="tablist" tabindex="-1" aria-label={t("Views of {name}", { name: displayName(a.name) })} onkeydown={onSegKey}>
+        <button role="tab" aria-selected={view === "talk"} tabindex={view === "talk" ? 0 : -1} onclick={() => show("talk")}>{t("Conversation")}{#if pending.length}<span class="n ask">{pending.length}</span>{/if}</button>
+        <button role="tab" aria-selected={view === "activity"} tabindex={view === "activity" ? 0 : -1} onclick={() => show("activity")}>{t("Activity")}{#if a.runs}<span class="n">{a.runs}</span>{/if}</button>
+        <button role="tab" aria-selected={view === "memory"} tabindex={view === "memory" ? 0 : -1} onclick={() => show("memory")}>{t("Memory")}{#if a.memory && memory?.length}<span class="n">{memory.length}</span>{/if}</button>
+        <button role="tab" aria-selected={view === "schedule"} tabindex={view === "schedule" ? 0 : -1} onclick={() => show("schedule")}>{t("Schedule")}</button>
+        <button role="tab" aria-selected={view === "settings"} tabindex={view === "settings" ? 0 : -1} onclick={() => show("settings")}>{t("Settings")}{#if a.policy?.lint.length}<span class="n ask">{a.policy.lint.length}</span>{/if}</button>
       </div>
     {/if}
 
@@ -555,7 +606,7 @@
               <div class="chips mb-2 flex flex-wrap gap-1.5">{#each chips as c (c)}<button class="tap rounded-full border hairline px-3 py-1 text-[12.5px] text-fg-2 hover:text-fg" onclick={() => { note = c; box?.focus(); }}>{c}</button>{/each}</div>
             {/if}
             <div class="flex items-end gap-2">
-              <textarea bind:this={box} class="field min-h-[42px] flex-1 resize-none" rows="1" placeholder={busyNow ? (a.status === "working" ? t("{name} is working…", { name: displayName(a.name) }) : t("Waiting for your decision above")) : hasKeyboard ? t("Message {name}  ({key}↵)", { name: displayName(a.name), key: modKey }) : t("Message {name}", { name: displayName(a.name) })} aria-label={t("Message {name}", { name: displayName(a.name) })} bind:value={note} onkeydown={onKey} disabled={live.demo}></textarea>
+              <textarea bind:this={box} class="field max-h-[120px] min-h-[42px] flex-1 resize-none overflow-y-auto" rows="1" placeholder={busyNow ? (a.status === "working" ? t("{name} is working…", { name: displayName(a.name) }) : t("Waiting for your decision above")) : hasKeyboard ? t("Message {name}  ({key}↵)", { name: displayName(a.name), key: modKey }) : t("Message {name}", { name: displayName(a.name) })} aria-label={t("Message {name}", { name: displayName(a.name) })} bind:value={note} onkeydown={onKey} disabled={live.demo}></textarea>
               <button class="btn btn-primary grid h-11 w-11 flex-none place-items-center rounded-full p-0" disabled={starting || !note.trim() || busyNow || a.capped} onclick={send} aria-label={t("Send")}><Icon name="send" size={18} /></button>
             </div>
             {#if error}<p class="mt-1.5 px-1 text-[12.5px]" role="alert" style="color: var(--color-bad)">{error}</p>{/if}
@@ -569,7 +620,7 @@
       <div role="tabpanel">
         <div class="mb-2 flex items-center justify-between">
           <h2 class="label">{t("Runs")}</h2>
-          {#if a.runs > ACTIVITY}<a href="{href('runs')}?agent={encodeURIComponent(a.name)}" class="tap text-[12.5px] text-mute hover:text-fg">{t("Show the {n} older runs", { n: a.runs - ACTIVITY })} ›</a>{/if}
+          {#if a.runs > ACTIVITY}<a href="{href('runs')}?agent={encodeURIComponent(a.name)}" class="tap text-[12.5px] text-mute hover:text-fg">{t("View all {n} runs", { n: a.runs })} ›</a>{/if}
         </div>
         {#if (moreRuns ?? runs) === null}
           {#if loadError}<LoadError message={loadError} />{:else}<Skeleton rows={3} h={48} />{/if}
@@ -613,7 +664,7 @@
                 <div class="group flex items-start gap-3 px-3 py-2.5 text-[13.5px]">
                   <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{n.text}</span>
                   {#if n.at}<span class="flex-none pt-px text-[12px] text-mute">{dayLabel(n.at + "T12:00:00")}</span>{/if}
-                  {#if !live.demo}<button class="tap -my-1 flex-none px-1.5 text-mute hover:text-fg sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" onclick={() => forget(n.text)} aria-label={t("Forget this note")} title={t("Forget this note")}>×</button>{/if}
+                  {#if !live.demo}<button class="tap -my-1 flex-none px-3 text-mute hover:text-fg sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" onclick={() => forget(n.text)} aria-label={t("Forget this note: {note}", { note: n.text })} title={t("Forget this note: {note}", { note: n.text })}>×</button>{/if}
                 </div>
               {/each}
               {#if !live.demo}
@@ -644,12 +695,12 @@
     <!-- Schedule: in words, with the next two times; cron under Advanced; routines beside it. -->
     {#if view === "schedule" && a.configured}
       <div class="space-y-4" role="tabpanel">
-        <div class="panel rise p-4">
+        <div class="panel rise p-4" id="schedule-editor">
           <h3 class="label mb-2">{t("Schedule")}</h3>
           {#if !schedOpen}
-            <p class="text-[15px] text-fg">{a.cron ? cronLabel(a.cron) : t("Only when asked")}{#if a.paused} · <span style="color: var(--color-ask)">{t("paused")}</span>{/if}</p>
-            {#if a.cron && currentFires.length && live.up && !a.paused}<p class="mt-1 text-[13px] text-mute">{t("Next: {first}, then {second} ({tz}).", { first: humanTime(currentFires[0]!.toISOString()), second: humanTime(currentFires[1]?.toISOString() ?? currentFires[0]!.toISOString()), tz })}</p>{/if}
-            {#if a.cron && !live.up}<p class="mt-1 text-[13px]" style="color: var(--color-ask)">{t("Schedules are off right now, so this one waits.")}</p>{/if}
+            <p class="text-[15px] text-fg">{crons.length ? scheduleWords : t("Only when asked")}{#if a.paused} · <span style="color: var(--color-ask)">{t("paused")}</span>{/if}</p>
+            {#if crons.length && currentFires.length && live.up && !a.paused}<p class="mt-1 text-[13px] text-mute">{t("Next: {first}, then {second} ({tz}).", { first: humanTime(currentFires[0]!.toISOString()), second: humanTime(currentFires[1]?.toISOString() ?? currentFires[0]!.toISOString()), tz })}</p>{/if}
+            {#if crons.length && !live.up}<p class="mt-1 text-[13px]" style="color: var(--color-ask)">{t("Schedules are off right now, so this one waits.")}</p>{/if}
             {#if !live.demo}
               <div class="mt-3 flex flex-wrap gap-2">
                 <button class="btn !py-1.5 !text-[13px]" onclick={startSchedule}>{t("Change the schedule")}</button>
@@ -678,10 +729,11 @@
               <label class="mt-2 block"><span class="text-mute">{t("Cron (minute hour day month weekday); empty = only when asked")}</span><input class="field mono mt-1 w-full" bind:value={form.cron} placeholder="0 8 * * 1-5" spellcheck="false" aria-invalid={Boolean(form.cron.trim() && cronProblem(form.cron.trim()))} />{#if form.cron.trim() && cronProblem(form.cron.trim())}<span class="mt-1 block text-[12px]" style="color: var(--color-bad)">{cronProblem(form.cron.trim())}</span>{/if}</label>
               <p class="mt-1 text-[12px] text-mute">{t("Times follow this computer's clock ({tz}).", { tz })}</p>
             </details>
+            {#if crons.length > 1}<p class="mt-3 text-[13px]" style="color: var(--color-ask)">{t("This file has {n} schedules: {list}. The picker changes the first; the others stay as written.", { n: crons.length, list: crons.map((c) => cronLabel(c)).join(", ") })}</p>{/if}
             <p class="mt-3 text-[13px] text-fg-2">{#if !form.cron.trim()}{t("The schedule stops; {name} runs only when you ask. Routines keep their own times.", { name: displayName(a.name) })}{:else if form.cron.trim() === (a.cron ?? "")}{t("Nothing changes.")}{:else if previewFires.length}{t("From now on {name} runs {words}; the next run is {next}. Routines keep their own times.", { name: displayName(a.name), words: cronLabel(form.cron.trim()).toLowerCase(), next: humanTime(previewFires[0]!.toISOString()) })}{/if}</p>
             {#if saveError}<p class="mt-2 text-[12.5px]" style="color: var(--color-bad)">{saveError}</p>{/if}
             <div class="mt-3 flex gap-2">
-              <button class="btn btn-primary" disabled={saving || !formOk} onclick={async () => { await save(); if (!saveError) schedOpen = false; }}>{t("Save to the Garufile")}</button>
+              <button class="btn btn-primary" disabled={saving || !formOk} onclick={async () => { await save(); if (!saveError) schedOpen = false; }}>{t("Save schedule")}</button>
               <button class="btn" disabled={saving} onclick={() => (schedOpen = false)}>{t("Cancel")}</button>
             </div>
           {/if}
@@ -775,7 +827,7 @@
         </div>
 
         <!-- What it does -->
-        <div class="panel rise p-4">
+        <div class="panel rise p-4" id="job-editor">
           <h3 class="label mb-2">{t("What {name} does", { name: displayName(a.name) })}</h3>
           {#if editingJob}
             <label class="block text-[13px]"><span class="text-mute">{t("In one line")}</span><input class="field mt-1 w-full" bind:value={job.description} /></label>
@@ -796,7 +848,7 @@
 
         <!-- Limits -->
         {#if !live.demo}
-          <div class="panel rise p-4">
+          <div class="panel rise p-4" id="limits-editor">
             <h3 class="label mb-2">{t("Limits")}</h3>
             {#if editing && !schedOpen}
               <div class="grid gap-3 sm:grid-cols-2">
@@ -806,7 +858,7 @@
               </div>
               {#if saveError}<p class="mt-2 text-[12.5px]" style="color: var(--color-bad)">{saveError}</p>{/if}
               <div class="mt-3 flex gap-2">
-                <button class="btn btn-primary" disabled={saving || !formOk} onclick={save}>{t("Save to the Garufile")}</button>
+                <button class="btn btn-primary" disabled={saving || !formOk} onclick={save}>{t("Save limits")}</button>
                 <button class="btn" disabled={saving} onclick={() => (editing = false)}>{t("Cancel")}</button>
               </div>
               <p class="mt-2 text-[12px] text-mute">{t("The file keeps your comments. A notebook needs its garu.remember and garu.forget rules in the policy to be used.")}</p>
@@ -818,7 +870,7 @@
         {/if}
 
         <!-- Rules -->
-        <div class="panel rise p-4">
+        <div class="panel rise p-4" id="rules-editor">
           <h3 class="label mb-2">{t("{name}'s rules", { name: displayName(a.name) })}</h3>
           {#if words}<p class="text-[13px] leading-relaxed text-fg-2 [overflow-wrap:anywhere]">{#each words as w, i (i)}{#if i}<span class="text-mute"> · </span>{/if}{w}{/each}</p>{/if}
           {#if !editingRules && !live.demo}
@@ -877,7 +929,7 @@
             </div>
           {/if}
           {#if tryOpen}
-            <div class="mt-4 border-t hairline pt-3">
+            <div class="mt-4 border-t hairline pt-3" id="try-call">
               <h4 class="mb-1 text-[13px] font-semibold">{t("Try a call")}</h4>
               <p class="mb-3 text-[12.5px] text-mute">{t("What {name}'s rules would do with a call, without running it. The rules in the file now; an edit above counts once it is saved.", { name: displayName(a.name) })}</p>
               <div class="flex flex-wrap gap-2">
