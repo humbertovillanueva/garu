@@ -10,7 +10,8 @@
   import { api, live, loader, errorText, agentByName } from "../lib/api.svelte";
   import { KIND_COLOR, NO_FACE_COLOR } from "../lib/colors";
   import LoadError from "../lib/components/LoadError.svelte";
-  import { href, route, remembered, remember } from "../lib/router.svelte";
+  import { href, route, remembered, remember, noteAddress } from "../lib/router.svelte";
+  import { runState, stateOf, STATE_FILTERS, type StateFilter } from "../lib/runfilter";
   import { usd, clock, dayLabel, duration, statusLabel, runStatus, triggerLabel, plainTimes, localDay } from "../lib/format";
   import Status from "../lib/components/Status.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
@@ -33,7 +34,10 @@
   let typed = $state(route.query["q"] ?? "");
   let debounce: ReturnType<typeof setTimeout> | undefined;
   function onSearch(v: string) { typed = v; clearTimeout(debounce); debounce = setTimeout(() => { q = v.trim(); shown = PAGE; syncAddress(); }, 250); }
-  $effect(() => { const v = route.query["q"] ?? ""; if (v && v !== untrack(() => q)) { typed = v; q = v; shown = PAGE; } });
+  // The address is the truth both ways: a word added or taken away there (Back, Clear all, a shared link) lands here too.
+  $effect(() => { const v = route.query["q"] ?? ""; if (v !== untrack(() => q)) { clearTimeout(debounce); typed = v; q = v; shown = PAGE; } });
+  /** Everything off at once, as a fresh visit: the word (typed or applied), the agent, the state, the day, the page size. */
+  function clearAll() { clearTimeout(debounce); typed = ""; q = ""; agentFilter = ""; statusFilter = ""; shown = PAGE; history.replaceState(null, "", "#/runs"); route.query = {}; noteAddress("#/runs", false); }
   /** The address says what the page shows (word, day, agent), so a reload or a shared link lands on the same list. No history entry per keystroke. */
   function syncAddress() {
     const p = new URLSearchParams();
@@ -42,8 +46,11 @@
     if (agentFilter) p.set("agent", agentFilter);
     if (statusFilter) p.set("status", statusFilter);
     const s = p.toString();
-    history.replaceState(null, "", `#/runs${s ? `?${s}` : ""}`);
+    const hash = `#/runs${s ? `?${s}` : ""}`;
+    history.replaceState(null, "", hash);
     route.query = Object.fromEntries(p);
+    // The router keeps the address it knows this page by: told here, Back from a run finds the same list, its scroll and its link.
+    noteAddress(hash, false);
   }
   // "/" puts the cursor in the search, as on GitHub, unless something else is being typed into.
   let search = $state<HTMLInputElement | null>(null);
@@ -57,17 +64,17 @@
   }
   // What state a run is in: done, something that needs you (stopped, blocked, an unconfirmed delivery), or waiting on
   // you now. Filtered here, over the runs the page holds; the address carries it (#/runs?status=attention).
-  type StatusFilter = "" | "ok" | "attention" | "waiting";
-  const STATUS_FILTERS: StatusFilter[] = ["ok", "attention", "waiting"];
-  const statusOf = (v: string | undefined): StatusFilter => ((STATUS_FILTERS as string[]).includes(v ?? "") ? (v as StatusFilter) : "");
-  let statusFilter = $state<StatusFilter>(statusOf(route.query["status"]));
+  const STATUS_FILTERS = STATE_FILTERS;
+  const statusOf = stateOf;
+  let statusFilter = $state<StateFilter>(statusOf(route.query["status"]));
   $effect(() => { const v = statusOf(route.query["status"]); if (v !== untrack(() => statusFilter)) statusFilter = v; });
-  const statusWords = (f: StatusFilter) => (f === "ok" ? t("Done") : f === "attention" ? t("Needs attention") : f === "waiting" ? t("Waiting on you") : t("Any state"));
-  const needsAttention = (r: RunSummary) => (r.status !== "ok" && r.status !== "running" && r.status !== "parked" && !r.offline) || Boolean(r.unconfirmed?.length) || r.toolCalls.block > 0;
-  const passesStatus = (r: RunSummary) => statusFilter === "" || (statusFilter === "ok" ? r.status === "ok" && !needsAttention(r) : statusFilter === "attention" ? needsAttention(r) : r.status === "parked" || r.status === "running");
+  const statusWords = (f: StateFilter) => (f === "ok" ? t("Done") : f === "attention" ? t("Needs attention") : f === "waiting" ? t("Waiting on you") : f === "unavailable" ? t("Couldn't run") : t("Any state"));
+  /** The runs with a decision of yours outstanding right now. */
+  const pendingRuns = $derived(new Set(live.pending.map((p) => p.runId)));
+  const passesStatus = (r: RunSummary) => statusFilter === "" || runState(r, pendingRuns) === statusFilter;
   // One agent, or all of them: a picker beside the search; the server filters. The address can name one (#/runs?agent=tick).
   let agentFilter = $state(/^[A-Za-z0-9._-]+$/.test(route.query["agent"] ?? "") ? route.query["agent"]! : "");
-  $effect(() => { const v = route.query["agent"] ?? ""; if (/^[A-Za-z0-9._-]+$/.test(v) && v !== untrack(() => agentFilter)) { agentFilter = v; shown = PAGE; } });
+  $effect(() => { const v = route.query["agent"] ?? ""; if (/^[A-Za-z0-9._-]*$/.test(v) && v !== untrack(() => agentFilter)) { agentFilter = v; shown = PAGE; } });
   /** Every filter that is on, as a chip with its own ×; the day comes from the address alone. */
   const activeFilters = $derived([
     ...(q ? [{ key: "q", label: t("“{q}”", { q }), clear: () => { typed = ""; q = ""; shown = PAGE; syncAddress(); } }] : []),
@@ -149,14 +156,13 @@
     <div class="flex flex-wrap items-center gap-2 text-[13px]">
       {#if dayFilter}
         {@const rest = new URLSearchParams([...(q ? [["q", q]] : []), ...(agentFilter ? [["agent", agentFilter]] : []), ...(statusFilter ? [["status", statusFilter]] : [])]).toString()}
-        <span class="chip chip-tap !cursor-default">{dayLabel(dayFilter + "T12:00:00")}<a href="{href('runs')}{rest ? `?${rest}` : ''}" class="tap -my-2 -mr-2 grid h-9 w-9 place-items-center text-mute hover:text-fg" aria-label={t("Every day")}>×</a></span>
+        <span class="chip chip-tap !cursor-default !pr-0">{dayLabel(dayFilter + "T12:00:00")}<a href="{href('runs')}{rest ? `?${rest}` : ''}" class="tap -my-2 grid h-11 w-11 place-items-center text-mute hover:text-fg" aria-label={t("Every day")}>×</a></span>
       {/if}
       {#each activeFilters as f (f.key)}
-        <span class="chip chip-tap !cursor-default">{f.label}<button type="button" class="tap -my-2 -mr-2 grid h-9 w-9 place-items-center text-mute hover:text-fg" aria-label={t("Remove the {filter} filter", { filter: f.label })} onclick={f.clear}>×</button></span>
+        <span class="chip chip-tap max-w-full !cursor-default !pr-0"><span class="min-w-0 max-w-[55vw] truncate sm:max-w-[320px]" title={f.label}>{f.label}</span><button type="button" class="tap -my-2 grid h-11 w-11 flex-none place-items-center text-mute hover:text-fg" aria-label={t("Remove the {filter} filter", { filter: f.label })} onclick={f.clear}>×</button></span>
       {/each}
-      {#if activeFilters.length + (dayFilter ? 1 : 0) > 1}<a href={href("runs")} class="tap text-mute hover:text-fg">{t("Clear all")}</a>{/if}
-      {#if runs && !inView.length && (dayFilter || statusFilter)}<span class="text-mute">{t("No runs match.")}</span>{/if}
-      {#if inView.length && q}<span class="ml-auto text-mute">{inView.length === 1 ? t("1 run mentions “{q}”", { q }) : t("{n} runs mention “{q}”", { n: inView.length, q })}</span>
+      {#if activeFilters.length + (dayFilter ? 1 : 0) > 1}<button type="button" class="tap text-mute hover:text-fg" onclick={clearAll}>{t("Clear all")}</button>{/if}
+      {#if inView.length && q}<span class="ml-auto min-w-0 truncate text-mute">{inView.length === 1 ? t("1 run mentions “{q}”", { q }) : t("{n} runs mention “{q}”", { n: inView.length, q })}</span>
       {:else if inView.length}<a href={href("cost")} class="tap ml-auto whitespace-nowrap text-mute hover:text-fg">{dayFilter ? t("{total} that day · View cost report", { total: usd(total) }) : inView.length === 1 ? t("{total} for the 1 run shown · View cost report", { total: usd(total) }) : t("{total} for the {n} runs shown · View cost report", { total: usd(total), n: inView.length })}</a>{/if}
     </div>
   {/if}
@@ -167,9 +173,10 @@
     <Empty title={t("No run matches “{q}”", { q })} hint={t("It looks in summaries, in what the asks said (a recipient, a subject, a file name) and in the last 30 days of what the agents read and wrote.")} />
   {:else if runs.length === 0}
     <Empty title={t("No runs yet")} hint={t("Open an agent and press Run now.")} />
-  {:else if !inView.length && statusFilter}
-    <Empty title={statusFilter === "attention" ? t("Nothing needs attention among these runs.") : statusFilter === "waiting" ? t("Nothing is waiting on you.") : t("No finished runs among these.")} />
   {:else}
+    {#if !inView.length}
+      <Empty title={statusFilter === "attention" ? t("Nothing needs attention among these runs.") : statusFilter === "waiting" ? t("Nothing is waiting on you.") : statusFilter === "unavailable" ? t("Every one of these got to run.") : statusFilter === "ok" ? t("No finished runs among these.") : t("No runs that day.")} hint={maybeMore ? t("Older runs may: Show older runs looks further back.") : undefined} />
+    {/if}
     {#each days as d (d.day)}
       <div class="space-y-3">
         <div class="flex items-baseline justify-between">
@@ -224,15 +231,15 @@
       </div>
     {/each}
     <div class="flex flex-wrap items-center gap-3 text-[12.5px] text-mute">
-      {#if maybeMore}
-        <!-- With a day picked, the page may still hold more of that day further back: the button stays, the words say what is counted. -->
-        <span>{dayFilter ? t("{n} that day among the newest {m} runs.", { n: inView.length, m: runs.length }) : t("Showing the newest {n} runs.", { n: runs.length })}</span>
-        <button class="btn" disabled={older} onclick={showOlder}>{older ? t("Loading…") : t("Show older runs")}</button>
-      {:else if dayFilter}
-        <span>{inView.length === 1 ? t("That's the only run that day.") : t("{n} runs that day.", { n: inView.length })}</span>
+      {#if statusFilter || dayFilter}
+        {@const n = inView.length}{@const m = runs.length}
+        <span>{maybeMore ? (n === 1 ? t("1 match in the newest {m} runs.", { m }) : t("{n} matches in the newest {m} runs.", { n, m })) : (n === 1 ? t("1 match among all {m} runs.", { m }) : t("{n} matches among all {m} runs.", { n, m }))}</span>
+      {:else if maybeMore}
+        <span>{t("Showing the newest {n} runs.", { n: runs.length })}</span>
       {:else}
         <span>{runs.length === 1 ? t("That's the only run.") : t("All {n} runs are shown.", { n: runs.length })}</span>
       {/if}
+      {#if maybeMore}<button class="btn" disabled={older} onclick={showOlder}>{older ? t("Loading…") : t("Show older runs")}</button>{/if}
       {#if error}<span role="alert" style="color: var(--color-bad)">{error}</span>{/if}
     </div>
   {/if}
