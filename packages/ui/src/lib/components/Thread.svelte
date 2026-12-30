@@ -11,6 +11,8 @@
   import { t } from "../i18n.svelte";
   import type { ChatMessage } from "../types";
   import { plainWords } from "../text";
+  import { failureWords } from "../runwords";
+  import { signInServerOf } from "../reconcile";
 
   let { agent, messages }: { agent: string; messages: ChatMessage[] } = $props();
 
@@ -91,7 +93,7 @@
           <div class="min-w-0 max-w-[85%]">
             <div class="rounded-2xl rounded-tl-md px-4 py-2.5 text-[14px] leading-relaxed" class:panel={m.kind !== "error"}
                  style={m.kind === "error" ? "background: color-mix(in oklab, var(--color-bad) 10%, var(--color-panel)); border: 1px solid color-mix(in oklab, var(--color-bad) 35%, var(--color-line))" : ""}>
-              {#if m.quota}{@const q = m.quota}<p>{t("Gemini's daily limit for {model} is used up; it resets {when}. Add billing to the key, or switch the model.", { model: q.model, when: until(q.retryAt) })}</p>{:else}<div class="md space-y-2">{@html renderMarkdown(plainTimes(m.text))}</div>{/if}
+              {#if m.quota}{@const q = m.quota}<p>{t("Gemini's daily limit for {model} is used up; it resets {when}. Add billing to the key, or switch the model.", { model: q.model, when: until(q.retryAt) })}</p>{:else if m.kind === "error" && signInServerOf(m.text)}<p>{t("Couldn't finish: {why}.", { why: failureWords(m.text) })}</p>{:else}<div class="md space-y-2">{@html renderMarkdown(plainTimes(m.text))}</div>{/if}
             </div>
             <div class="mt-1 text-[11px] text-mute">{clock(m.ts)}{#if m.runId}<span class="mx-1">·</span><a class="tap hover:text-fg" href={href("run", agent, m.runId)}>{t("see the run")}</a>{/if}</div>
           </div>
