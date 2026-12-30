@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { elsewhere, exactClock, needsSeconds, zoneWords } from "./zone";
+import { elsewhere, needsSeconds, secondsClock, zoneWords } from "./zone";
 
 describe("zoneWords", () => {
   it("names the city", () => {
@@ -24,13 +24,15 @@ describe("needsSeconds", () => {
     expect(needsSeconds(["0 8 * * *", "0 23 * * *"])).toBe(false);
     expect(needsSeconds(["0 8 * * *", "15 */5 * * * *"])).toBe(true);
     expect(needsSeconds([""])).toBe(false);
+    // Six words that are not a schedule do not count.
+    expect(needsSeconds(["30 * * * * x"])).toBe(false);
   });
 });
 
-describe("exactClock", () => {
+describe("secondsClock", () => {
   it("tells two runs in the same minute apart", () => {
     const a = new Date("2026-12-30T04:30:30Z"), b = new Date("2026-12-30T04:31:30Z"), c = new Date("2026-12-30T04:30:00Z");
-    const [la, lb, lc] = [a, b, c].map((d) => exactClock(d, "en-US"));
+    const [la, lb, lc] = [a, b, c].map((d) => secondsClock(d, "en-US"));
     expect(la).not.toBe(lb);
     expect(la).not.toBe(lc);
     expect(la).toMatch(/:30:30/);

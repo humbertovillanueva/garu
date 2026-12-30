@@ -1,4 +1,5 @@
 import { isApp } from "./server.svelte";
+import { secondsClock } from "./zone";
 import { t, dateLocale } from "./i18n.svelte";
 import { ticker } from "./clock.svelte";
 import { checkCron, cronRange } from "./cron";
@@ -29,15 +30,15 @@ const daysBetween = (a: Date, b: Date) => Math.round((new Date(b.toDateString())
 export function clock(iso: string | Date): string {
   return new Date(iso).toLocaleTimeString(dateLocale(), { hour: "numeric", minute: "2-digit" });
 }
-/** "3:42:07 PM": only the run timeline needs seconds, where steps are seconds apart. */
+/** "3:42:07 PM": the run timeline, where steps are seconds apart, and a schedule that fires off the minute. */
 export function clockExact(iso: string | Date): string {
-  return new Date(iso).toLocaleTimeString(dateLocale(), { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  return secondsClock(new Date(iso), dateLocale());
 }
-/** Day + time, as short as the distance allows. */
-export function humanTime(iso: string | null | undefined, now = new Date(ticker.now)): string {
+/** Day + time, as short as the distance allows; with `exact`, the time carries seconds. */
+export function humanTime(iso: string | null | undefined, now = new Date(ticker.now), exact = false): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  const time = clock(d);
+  const time = exact ? clockExact(d) : clock(d);
   const days = daysBetween(d, now);
   if (days === 0) return time;
   if (days === 1) return t("Yesterday {time}", { time });
