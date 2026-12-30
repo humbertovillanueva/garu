@@ -36,17 +36,31 @@ describe("storyOf", () => {
   it("approved, then the call failed: the agent's claim is set aside, the headline says what the record shows", () => {
     const d: DecisionFact = { callId: "c3", tool: "web.post_message", phrase: "post a message", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "failed", error: "the webhook answered 500" };
     const s = storyOf({ ...base, agent: "Pip", job: "notes summary", outcome: "Posted the note.", decisions: [d] }, t, when);
-    expect(s.did).toBe("Pip tried to post a message. The call returned an error.");
+    expect(s.did).toBe("Pip tried to post a message. The service returned an error. Delivery is unconfirmed.");
     expect(s.detail).toBeNull();
     expect(s.claimWithheld).toBe(true);
-    expect(s.lines[0]).toMatchObject({ tone: "bad", sub: "You approved it. The call returned an error, so it wasn't confirmed." });
+    expect(s.lines[0]).toMatchObject({ tone: "bad", sub: "You approved it. The service returned an error, so delivery is unconfirmed." });
   });
   it("approved without any recorded result: not confirmed either", () => {
     const d: DecisionFact = { callId: "c3b", tool: "web.post_message", phrase: "post a message", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: null };
     const s = storyOf({ ...base, agent: "Pip", job: "notes summary", outcome: "Posted the note.", decisions: [d] }, t, when);
-    expect(s.did).toBe("Pip tried to post a message. No result was recorded.");
+    expect(s.did).toBe("Pip tried to post a message. No result was recorded. Delivery is unconfirmed.");
     expect(s.claimWithheld).toBe(true);
-    expect(s.lines[0]).toMatchObject({ tone: "mute", sub: "You approved it; no result was recorded." });
+    expect(s.lines[0]).toMatchObject({ tone: "mute", sub: "You approved it. No result was recorded, so delivery is unconfirmed." });
+  });
+  it("a first attempt cut off, the retry went through: a success, with both facts", () => {
+    const d: DecisionFact = { callId: "c3d", tool: "fs.write_file", phrase: "write digest.md", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "ok", retried: true };
+    const s = storyOf({ ...base, agent: "Pip", job: "notes summary", outcome: "Wrote digest.md.", decisions: [d] }, t, when);
+    expect(s.did).toBe("Pip completed the notes summary.");
+    expect(s.claimWithheld).toBe(false);
+    expect(s.lines[0]).toMatchObject({ tone: "ok", sub: "You approved it. A first attempt was cut off; the retry went through." });
+  });
+  it("a call still under way in a running run is not a missing result", () => {
+    const d: DecisionFact = { callId: "c3e", tool: "web.post_message", phrase: "post a message", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "pending" };
+    const s = storyOf({ ...base, status: "running", decisions: [d] }, t, when);
+    expect(s.did).toBe("Bull is working on the market close summary.");
+    expect(s.claimWithheld).toBe(false);
+    expect(s.lines[0]).toMatchObject({ tone: "ask", sub: "You approved it; the call is under way." });
   });
   it("confirmed success: approved, and the call went through", () => {
     const d: DecisionFact = { callId: "c3c", tool: "fs.write_file", phrase: "write summary.md", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "ok" };
@@ -67,7 +81,8 @@ describe("storyOf", () => {
     const d: DecisionFact = { callId: "c8", tool: "web.post_message", phrase: "post a message", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "blocked" };
     const s = storyOf({ ...base, decisions: [d] }, t, when);
     expect(s.lines).toHaveLength(1);
-    expect(s.lines[0]).toMatchObject({ tone: "warn", sub: "You approved it with your edits, but the rules blocked the edited call." });
+    expect(s.did).toBe("Bull tried to post a message. The rules stopped the edited action before it ran.");
+    expect(s.lines[0]).toMatchObject({ tone: "warn", sub: "You approved it with your edits. The rules stopped the edited action before it ran." });
   });
   it("approved and it went through; declined with a note", () => {
     const ok: DecisionFact = { callId: "a", tool: "x", phrase: "write notes.md", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "ok" };

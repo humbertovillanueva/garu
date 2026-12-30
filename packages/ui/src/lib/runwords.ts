@@ -2,6 +2,7 @@
  * Words for a run's lists, apart from lib/runs.ts so that file stays free of the i18n layer and testable in plain node.
  */
 import { t } from "./i18n.svelte";
+import { actWords } from "./asks";
 import { serviceName } from "./jobs";
 
 /** "1 call blocked": the qualifier beside a run's status, never the status itself. A done run with a blocked call is done. */
@@ -32,14 +33,23 @@ export function failureWords(text: string): string {
   return first.length > 140 ? `${first.slice(0, 139)}…` : first;
 }
 
+/** The same fact everywhere: an approved call the record does not confirm, in one sentence (Home, Activity, Runs, the brief). */
+export function unconfirmedLine(u: { tool: string; kind: "error" | "blocked" | "missing" }): string {
+  const act = actWords(u.tool, t);
+  if (u.kind === "error") return t("Tried to {act}. The service returned an error. Delivery is unconfirmed.", { act });
+  if (u.kind === "missing") return t("Tried to {act}. No result was recorded. Delivery is unconfirmed.", { act });
+  return t("Tried to {act}. The rules stopped the edited action before it ran.", { act });
+}
+
 /**
  * One line for a run in a list, the same on Home, Activity and Runs: the outcome the agent reported, or for a run that
  * stopped, why, in words ("Couldn't finish: the Gmail sign-in had ended."). The log keeps the server's sentence as it was.
  */
-export function runLine(r: { status: string; offline?: boolean; summary?: string | null; outcome?: { summary: string }; approvedFailed?: number }): string {
+export function runLine(r: { status: string; offline?: boolean; summary?: string | null; outcome?: { summary: string }; unconfirmed?: { tool: string; kind: "error" | "blocked" | "missing" }[] }): string {
   const stopped = r.status !== "ok" && r.status !== "running" && r.status !== "parked" && !r.offline;
   if (stopped && r.summary) return t("Couldn't finish: {why}.", { why: failureWords(r.summary) });
-  // The agent's own words can claim what the record does not show: an approved call that failed is said instead.
-  if (r.approvedFailed) return r.approvedFailed === 1 ? t("An approved action didn't go through; what you approved wasn't confirmed.") : t("{n} approved actions didn't go through; what you approved wasn't confirmed.", { n: r.approvedFailed });
+  // The agent's own words can claim what the record does not show: what you approved and the record does not confirm is said instead.
+  const u = r.unconfirmed?.[0];
+  if (u) return unconfirmedLine(u);
   return r.outcome?.summary || (r.summary ?? "").replace(/\s+/g, " ").trim();
 }

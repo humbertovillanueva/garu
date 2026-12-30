@@ -343,3 +343,42 @@ describe("searching what the agents read and wrote", () => {
     expect(cut.length).toBeLessThan(130);
   });
 });
+
+describe("summarizeRun · what the owner approved that the record does not confirm", () => {
+  const at = (i: number) => new Date(Date.UTC(2026, 11, 30, 5, 0, i)).toISOString();
+  const env = (seq: number, event: Record<string, unknown>) => ({ seq, ts: at(seq), runId: "r1", agent: "pip", event }) as unknown as Parameters<typeof summarizeRun>[1][number];
+  const asked = (callId: string, tool = "post_message") => [
+    { type: "tool.request", callId, request: { server: "web", tool, args: {} } },
+    { type: "policy.decision", callId, decision: { action: "ask", ruleIndex: 0, matched: `web.${tool}`, reason: "asks" } },
+    { type: "approval.requested", callId },
+    { type: "approval.resolved", callId, approved: true, by: "Humberto (ui)" },
+  ];
+  const run = (middle: Record<string, unknown>[], end: Record<string, unknown> | null = { type: "run.end", status: "ok", summary: "Posted." }) => {
+    const events = [{ type: "run.start", agent: "pip", model: "m", trigger: "cron:0 9 * * *" }, ...middle, ...(end ? [end] : [])].map((e, i) => env(i + 1, e));
+    // "Now" is a few seconds after the last event: a run with no end is still going, not silent for hours.
+    return summarizeRun("/tmp/pip/r1.jsonl", events, Date.parse(at(events.length + 3)))!;
+  };
+  it("the service answered with an error: unconfirmed, as an error", () => {
+    expect(run([...asked("c1"), { type: "tool.result", callId: "c1", ok: false, durationMs: 5, error: "500" }]).unconfirmed).toEqual([{ tool: "web.post_message", kind: "error" }]);
+  });
+  it("the run ended with no result for the approved call: unconfirmed, as missing", () => {
+    expect(run([...asked("c1")]).unconfirmed).toEqual([{ tool: "web.post_message", kind: "missing" }]);
+  });
+  it("the rules blocked the edited call after the approval: unconfirmed, as blocked", () => {
+    expect(run([...asked("c1"), { type: "policy.decision", callId: "c1", decision: { action: "block", ruleIndex: 3, matched: "web.post_message", reason: "never" } }]).unconfirmed).toEqual([{ tool: "web.post_message", kind: "blocked" }]);
+  });
+  it("a first attempt cut off and a retry that went through: confirmed, nothing listed", () => {
+    expect(run([...asked("c1"), { type: "tool.retry", callId: "c1", reason: "cut off" }, { type: "tool.result", callId: "c1", ok: true, durationMs: 9 }]).unconfirmed).toBeUndefined();
+  });
+  it("the last result decides when there are several", () => {
+    expect(run([...asked("c1"), { type: "tool.result", callId: "c1", ok: false, durationMs: 5, error: "x" }, { type: "tool.result", callId: "c1", ok: true, durationMs: 9 }]).unconfirmed).toBeUndefined();
+  });
+  it("a run still going keeps an approved call as under way, not missing", () => {
+    const s = run([...asked("c1")], null);
+    expect(s.status).toBe("running");
+    expect(s.unconfirmed).toBeUndefined();
+  });
+  it("a confirmed success beside an unconfirmed one: only the latter is listed, by call", () => {
+    expect(run([...asked("c1", "write_file"), { type: "tool.result", callId: "c1", ok: true, durationMs: 2 }, ...asked("c2"), { type: "tool.result", callId: "c2", ok: false, durationMs: 2, error: "500" }]).unconfirmed).toEqual([{ tool: "web.post_message", kind: "error" }]);
+  });
+});

@@ -11,11 +11,11 @@ import { serviceName } from "./jobs";
 import type { Hold, Missed } from "./reconcile";
 
 export interface BriefAsk { agent: string; phrase: string; href: string }
-export interface BriefRun { agent: string; runId: string; status: string; offline?: boolean; outcome?: { summary: string; metrics: [string, string][]; attention: string[]; blockedCalls: number; reported: boolean }; href: string }
+export interface BriefRun { agent: string; runId: string; status: string; offline?: boolean; outcome?: { summary: string; metrics: [string, string][]; attention: string[]; blockedCalls: number; reported: boolean }; href: string; /** An approved call the record does not confirm, already in words ("Tried to post a message. The service returned an error. Delivery is unconfirmed."). */ unconfirmed?: string }
 /** What comes next, as a job: "the market close summary", "in 3 h 58 min". */
 export interface BriefNext { what: string; when: string; href?: string }
 export type Part = { text: string; strong?: boolean; /** An agent's name: the page gives it the link's look. */ name?: boolean; href?: string };
-export interface Sentence { kind: "decision" | "hold" | "missed" | "info" | "blocked" | "quiet" | "next"; parts: Part[] }
+export interface Sentence { kind: "decision" | "hold" | "missed" | "info" | "blocked" | "quiet" | "next" | "unconfirmed"; parts: Part[] }
 
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 /** Numbers set in bold: "22 emails sorted" → ["22" strong] ["emails sorted"]. */
@@ -65,7 +65,9 @@ export function briefOf(input: { asks: BriefAsk[]; holds: Hold[]; missed: Missed
   // 4. Worth knowing, from today's outcomes: one sentence, the best (an agent's note for the owner first, then a
   //    reported result with numbers, then the rest, newest first); the highlights carry the others.
   const seen = new Set<string>();
-  const done = runs.filter((r) => r.status === "ok" && !r.offline && r.outcome?.summary && !QUIET.test(r.outcome.summary.trim()));
+  // An approved call the record does not confirm comes before any news, and that run's own words are not news.
+  for (const r of runs.filter((x) => x.unconfirmed).slice(0, 1)) { out.push({ kind: "unconfirmed", parts: [{ text: cap(r.agent), name: true, href: r.href }, { text: `: ${r.unconfirmed!.charAt(0).toLowerCase()}${r.unconfirmed!.slice(1)}` }] }); seen.add(r.agent); }
+  const done = runs.filter((r) => r.status === "ok" && !r.offline && !r.unconfirmed && r.outcome?.summary && !QUIET.test(r.outcome.summary.trim()));
   const rank = (r: BriefRun) => (r.outcome!.attention.length ? 0 : r.outcome!.reported && r.outcome!.metrics.length ? 1 : r.outcome!.reported ? 2 : 3);
   const infos: Sentence[] = [];
   for (const r of [...done].sort((x, y) => rank(x) - rank(y))) {

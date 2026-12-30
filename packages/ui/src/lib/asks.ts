@@ -39,6 +39,19 @@ export function askShape(toolId: string, a: Record<string, unknown>): AskShape {
   return "generic";
 }
 
+/** What a tool does, from its id alone ("post a message", "send an email", "write a file"), for a line that has no arguments at hand. */
+export function actWords(toolId: string, t: T): string {
+  const tool = toolId.split(".").slice(1).join(".") || toolId;
+  if (toolId === "garu.ask") return t("ask another agent");
+  if (toolId === "garu.remember" || toolId === "garu.forget") return t("change its notebook");
+  if (/draft/i.test(tool)) return t("create a draft");
+  if (/send|mail|reply/i.test(tool)) return t("send an email");
+  if (/post|publish|message|notify|announce|say|chat/i.test(tool)) return t("post a message");
+  if (/write|edit|create|append|save/i.test(tool)) return t("write a file");
+  if (/exec|shell|command|run|bash|terminal/i.test(tool)) return t("run a command");
+  return t("call {tool}", { tool: toolId });
+}
+
 export function describeAsk(req: { tool: string; args: Record<string, unknown> }, t: T): AskWords {
   const a = req.args;
   const tool = req.tool.split(".").slice(1).join(".") || req.tool;

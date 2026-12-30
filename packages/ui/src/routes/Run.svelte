@@ -108,7 +108,8 @@
   async function copyAsText() {
     const lines: string[] = [`${displayName(agent)} · ${statusLabel(status)}`, headerLine, ""];
     if (story) { lines.push(story.did); if (story.detail) lines.push(story.detail); for (const l of story.lines) lines.push(`- ${l.text}${l.sub ? ` ${l.sub}` : ""}${l.when ? ` (${l.when})` : ""}`); lines.push(""); }
-    if (reply && (saysMore || story?.claimWithheld)) lines.push(story?.claimWithheld ? t("Original agent reply") : t("What it said"), plainTimes(reply), "");
+    if (reply && story?.claimWithheld) lines.push(t("The agent's own words, not confirmed by the record:"), `“${plainTimes(reply).trim()}”`, "");
+    else if (reply && saysMore) lines.push(t("What it said"), plainTimes(reply), "");
     if (why && (why.allowed.length || why.hidden.length)) {
       lines.push(t("Why it did that"));
       const nA = why.allowed.reduce((n, x) => n + x.n, 0);
@@ -134,15 +135,18 @@
       const words = describeAsk({ tool: toolId, args: req.args ?? {} }, t);
       const resolved = kids.find((e) => e.event.type === "approval.resolved");
       const fromInbox = asks.find((x) => x.callId === callId)?.decision;
-      const result = kids.find((e) => e.event.type === "tool.result");
+      // The last result decides (a first attempt may have been cut off and tried again).
+      const results = kids.filter((e) => e.event.type === "tool.result");
+      const result = results[results.length - 1];
+      const retried = kids.some((e) => e.event.type === "tool.retry") || results.slice(0, -1).some((e) => !(e.event["ok"] as boolean));
       let outcome: DecisionOutcome; let decidedAt: string | undefined; let note: string | undefined;
       if (resolved) { outcome = resolved.event["approved"] ? "approved" : expired(resolved.event["by"] as string) ? "expired" : "declined"; decidedAt = resolved.ts; note = resolved.event["note"] as string | undefined; }
       else if (fromInbox) { outcome = fromInbox.approved ? "approved" : expired(fromInbox.by) ? "expired" : "declined"; decidedAt = fromInbox.at; note = fromInbox.note; }
       else outcome = end ? "unanswered" : "waiting";
       const blockedAfter = resolved ? kids.some((e) => e.event.type === "policy.decision" && e.seq > resolved.seq && (e.event["decision"] as { action: string }).action === "block") : false;
-      const executed = outcome === "approved" ? (result ? ((result.event["ok"] as boolean) ? "ok" : "failed") : blockedAfter ? "blocked" : null) : null;
+      const executed = outcome === "approved" ? (result ? ((result.event["ok"] as boolean) ? "ok" : "failed") : blockedAfter ? "blocked" : end ? null : "pending") : null;
       const error = result?.event["error"] as string | undefined;
-      out.push({ callId, tool: toolId, phrase: words.phrase, askedAt: askedEv.ts, ...(decidedAt ? { decidedAt } : {}), outcome, executed, ...(error && executed !== "ok" ? { error } : {}), ...(note ? { note } : {}) });
+      out.push({ callId, tool: toolId, phrase: words.phrase, askedAt: askedEv.ts, ...(decidedAt ? { decidedAt } : {}), outcome, executed, ...(retried ? { retried } : {}), ...(error && executed !== "ok" ? { error } : {}), ...(note ? { note } : {}) });
     }
     return out;
   });
@@ -259,6 +263,7 @@
           {/each}
         </ul>
       {/if}
+      <div class="mt-3 flex justify-end"><button type="button" class="tap text-[12px] text-mute hover:text-fg" onclick={copyAsText}>{copied ? t("Copied") : t("Copy as text")}</button></div>
       {#if story.next}
         <div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
           {#if story.next.kind === "start"}
@@ -286,7 +291,7 @@
       </details>
     {:else if saysMore}
       <div class="panel rise p-4">
-        <div class="mb-2 flex items-baseline justify-between gap-3"><span class="text-[11px] uppercase tracking-wider text-mute">{t("What it said")}</span><button class="tap text-[11.5px] text-mute hover:text-fg" onclick={copyAsText}>{copied ? t("Copied") : t("Copy as text")}</button></div>
+        <div class="mb-2 text-[11px] uppercase tracking-wider text-mute">{t("What it said")}</div>
         <div class="md space-y-2 text-[14px] text-fg-2">{@html renderMarkdown(plainTimes(reply))}</div>
       </div>
     {/if}
@@ -327,7 +332,6 @@
         {#if stoppedRaw}<p class="text-mute">{t("The server's words:")} <code class="mono [overflow-wrap:anywhere]">{stoppedRaw}</code></p>{/if}
         {#each decisions.filter((d) => d.error) as d (d.callId)}<p class="text-mute"><span class="mono">{d.tool}</span>: <code class="mono [overflow-wrap:anywhere]">{d.error}</code></p>{/each}
         <p class="mono text-[12px] text-mute">{t("run {id}", { id: runId })}</p>
-        {#if !saysMore}<button class="tap text-[12.5px] text-mute hover:text-fg" onclick={copyAsText}>{copied ? t("Copied") : t("Copy as text")}</button>{/if}
       </div>
     </details>
     <details class="panel" bind:open={steps}>

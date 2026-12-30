@@ -15,8 +15,10 @@ export interface DecisionFact {
   askedAt: string;
   decidedAt?: string;
   outcome: DecisionOutcome;
-  /** What the call itself did after a yes: went through, failed, was blocked by the rules (an edited approval), or nothing was recorded. */
-  executed: "ok" | "failed" | "blocked" | null;
+  /** What the call itself did after a yes: went through, failed, was blocked by the rules (an edited approval), is still under way, or nothing was recorded. */
+  executed: "ok" | "failed" | "blocked" | "pending" | null;
+  /** A first attempt was cut off and the call was tried again; with `executed: "ok"` the retry went through. */
+  retried?: boolean;
   error?: string;
   note?: string;
 }
@@ -66,15 +68,15 @@ export function storyOf(i: StoryInput, t: T, when: (iso: string) => string): Sto
   let did: string;
   let detail: string | null = null;
   // An approved call that did not go through outranks the agent's claim: an ok run only proves it ended normally.
-  const notThrough = i.decisions.filter((d) => d.outcome === "approved" && d.executed !== "ok");
+  const notThrough = i.decisions.filter((d) => d.outcome === "approved" && d.executed !== "ok" && d.executed !== "pending");
   const claimWithheld = i.status === "ok" && notThrough.length > 0;
   switch (i.status) {
     case "ok": {
       const first = notThrough[0];
       if (first) {
-        did = first.executed === "failed" ? t("{agent} tried to {phrase}. The call returned an error.", { agent: i.agent, phrase: first.phrase })
-          : first.executed === "blocked" ? t("{agent} tried to {phrase}. The rules blocked the edited call.", { agent: i.agent, phrase: first.phrase })
-          : t("{agent} tried to {phrase}. No result was recorded.", { agent: i.agent, phrase: first.phrase });
+        did = first.executed === "failed" ? t("{agent} tried to {phrase}. The service returned an error. Delivery is unconfirmed.", { agent: i.agent, phrase: first.phrase })
+          : first.executed === "blocked" ? t("{agent} tried to {phrase}. The rules stopped the edited action before it ran.", { agent: i.agent, phrase: first.phrase })
+          : t("{agent} tried to {phrase}. No result was recorded. Delivery is unconfirmed.", { agent: i.agent, phrase: first.phrase });
         detail = null;
       } else if (i.trigger === "chat") { did = t("{agent} replied to your message.", v); detail = i.outcome?.trim() || null; }
       else if (i.trigger.startsWith("ask:")) { did = t("{agent} answered {asker}.", { agent: i.agent, asker: cap(i.trigger.slice(4)) }); detail = i.outcome?.trim() || null; }
@@ -120,10 +122,11 @@ export function storyOf(i: StoryInput, t: T, when: (iso: string) => string): Sto
     const text = t("{agent} asked to {phrase}.", { agent: i.agent, phrase: d.phrase });
     let sub: string, tone: StoryLine["tone"];
     if (d.outcome === "approved") {
-      if (d.executed === "ok") { sub = t("You approved it, and it went through."); tone = "ok"; }
-      else if (d.executed === "failed") { sub = t("You approved it. The call returned an error, so it wasn't confirmed."); tone = "bad"; }
-      else if (d.executed === "blocked") { sub = t("You approved it with your edits, but the rules blocked the edited call."); tone = "warn"; }
-      else { sub = t("You approved it; no result was recorded."); tone = "mute"; }
+      if (d.executed === "ok") { sub = d.retried ? t("You approved it. A first attempt was cut off; the retry went through.") : t("You approved it, and it went through."); tone = "ok"; }
+      else if (d.executed === "failed") { sub = t("You approved it. The service returned an error, so delivery is unconfirmed."); tone = "bad"; }
+      else if (d.executed === "blocked") { sub = t("You approved it with your edits. The rules stopped the edited action before it ran."); tone = "warn"; }
+      else if (d.executed === "pending") { sub = t("You approved it; the call is under way."); tone = "ask"; }
+      else { sub = t("You approved it. No result was recorded, so delivery is unconfirmed."); tone = "mute"; }
     } else if (d.outcome === "declined") { sub = d.note ? t("You declined it: “{note}”.", { note: d.note }) : t("You declined it."); tone = "mute"; }
     else if (d.outcome === "expired") { sub = t("The request expired without a response."); tone = "bad"; }
     else if (d.outcome === "waiting") { sub = t("It's waiting for your decision."); tone = "ask"; }

@@ -27,7 +27,7 @@
   import { reconcile } from "../lib/reconcile";
   import { jobOf, serviceName, roleWords } from "../lib/jobs";
   import { foldRuns, quietRun } from "../lib/runs";
-  import { blockedQualifier, runLine } from "../lib/runwords";
+  import { blockedQualifier, runLine, unconfirmedLine } from "../lib/runwords";
   import { headline } from "../lib/text";
 
   // ---- today's runs, newest first, with the outcome on each
@@ -65,7 +65,7 @@
     asks: live.pending.map((p) => ({ agent: p.agent, phrase: describeAsk({ tool: p.tool, args: p.args }, t).phrase, href: href("inbox") })),
     holds: now.holds,
     missed: now.missed,
-    runs: runsOf.filter((r) => !now.historical.has(r.runId)).map((r) => ({ agent: r.agent, runId: r.runId, status: r.status, offline: r.offline, outcome: r.outcome, href: href("run", r.agent, r.runId) })),
+    runs: runsOf.filter((r) => !now.historical.has(r.runId)).map((r) => ({ agent: r.agent, runId: r.runId, status: r.status, offline: r.offline, outcome: r.outcome, href: href("run", r.agent, r.runId), ...(r.unconfirmed?.[0] ? { unconfirmed: unconfirmedLine(r.unconfirmed[0]) } : {}) })),
     next: upcoming[0] && !schedulesOff ? { what: upcoming[0].noun, when: until(upcoming[0].at), href: upcoming[0].href } : null,
     t,
   }));
@@ -151,7 +151,7 @@
   const routine = $derived(groups.filter((g) => g.length > 1 || (quietRun(g[0]!) && QUIET.test((g[0]!.outcome?.summary ?? g[0]!.summary ?? "").trim()))));
   const notable = $derived(groups.filter((g) => !routine.includes(g)));
   let showRoutine = $state(false);
-  const summaryOf = (r: RunSummary) => (r.status === "ok" && !r.outcome?.summary && r.summary ? headline(r.summary) : runLine(r));
+  const summaryOf = (r: RunSummary) => (r.status === "ok" && !r.unconfirmed?.length && !r.outcome?.summary && r.summary ? headline(r.summary) : runLine(r));
   // The starters for a Garu with no agents: the use in the owner's words, the agent that does it.
   const starters = $derived<{ use: string; name: string; kind: "bee" | "fox" | "bear" | "owl" }[]>([
     { use: t("Organize my email"), name: "bea", kind: "bee" },

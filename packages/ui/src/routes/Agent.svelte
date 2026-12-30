@@ -10,7 +10,7 @@
   import { roleOf } from "../lib/route";
   import { roleWords, serviceName } from "../lib/jobs";
   import { signInServerOf } from "../lib/reconcile";
-  import { failureWords } from "../lib/runwords";
+  import { runLine } from "../lib/runwords";
   import { usd, humanTime, statusLine, runStatus, until, duration, cronLabel, cronProblem, triggerLabel, plainTimes, dayLabel, actionWord, wouldWord } from "../lib/format";
   import Mark from "../lib/components/Mark.svelte";
   import { KIND_COLOR } from "../lib/colors";
@@ -697,7 +697,7 @@
                 <Status status={runStatus(r)} blocked={r.status === "running" ? 0 : r.toolCalls.block} />
                 <span class="text-[12.5px] text-fg-2">{humanTime(r.startedAt)}</span>
                 <span class="text-[12px] text-mute">{triggerLabel(r.trigger)}</span>
-                <span class="min-w-0 flex-1 truncate text-[13px] text-fg-2">{r.status !== "ok" && r.status !== "running" && r.summary && signInServerOf(r.summary) ? t("Couldn't finish: {why}.", { why: failureWords(r.summary) }) : r.outcome?.summary || plainTimes(r.summary ?? "")}</span>
+                <span class="min-w-0 flex-1 truncate text-[13px] text-fg-2">{plainTimes(runLine(r))}</span>
                 <span class="hidden text-[12px] text-mute sm:inline">{usd(r.costUsd, r.priced)}{r.endedAt ? ` · ${duration(r.startedAt, r.endedAt, r.parkedMs)}` : ""}</span>
                 {#if r.toolCalls.ask || r.blocked?.length}
                   <span class="basis-full text-[12px] text-mute">{[r.toolCalls.ask ? (r.toolCalls.ask === 1 ? t("asked you once") : t("asked you {n} times", { n: r.toolCalls.ask })) : "", r.blocked?.length ? t("blocked: {list}", { list: r.blocked.join(", ") }) : ""].filter(Boolean).join(" · ")}</span>
