@@ -7,7 +7,8 @@
   import Icon from "../lib/components/Icon.svelte";
   import { announce } from "../lib/a11y.svelte";
   import { href, remembered, remember } from "../lib/router.svelte";
-  import { when, until, decidedBy, expired } from "../lib/format";
+  import { when, until, expired, clock } from "../lib/format";
+  import { describeAsk, actWords } from "../lib/asks";
   import ReviewCard from "../lib/components/ReviewCard.svelte";
   import SuggestionCard from "../lib/components/SuggestionCard.svelte";
   import Mark from "../lib/components/Mark.svelte";
@@ -48,6 +49,8 @@
       void refreshCore().catch(() => {});
     } catch (e) { notice = errorText(e); } finally { busy = false; }
   }
+  /** When a permission ends: the wait and the clock time while it is close ("in 25 min, at 3:42 PM"), the day and time when it is further out. */
+  const endsWords = (iso: string) => { const u = until(iso); return /\d:\d\d/.test(u) ? u : t("{until}, at {time}", { until: u, time: clock(iso) }); };
   let revoking = $state<string | null>(null);
   async function revoke(id: string) {
     if (revoking) return;
@@ -107,7 +110,7 @@
         {#if !live.loaded}
           <Skeleton rows={2} h={160} />
         {:else if live.pending.length === 0}
-          <Empty title={t("No approvals waiting")} hint={nextUp} />
+          <div class="panel flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-[13.5px]" role="status"><span class="dot flex-none" style="background: var(--color-ok)"></span><span class="font-medium text-fg">{t("No approvals waiting")}</span><span class="text-mute">{nextUp}</span></div>
         {:else}
           {#if live.pending.length > 1}
             <div class="flex flex-wrap items-center gap-2 text-[13px]">
@@ -119,9 +122,9 @@
               {#each crowded as c (c.agent)}
                 {#if c.count < live.pending.length}
                   <div class="flex flex-wrap items-center gap-2 text-[13px]">
-                    <span class="text-fg-2">{t("{n} from {agent}.", { n: c.count, agent: c.agent })}</span>
-                    <button class="btn btn-ok py-1 text-[12.5px]" disabled={busy} onclick={() => batch(true, c.agent)}>{t("Approve all from {agent}", { agent: c.agent })}</button>
-                    <button class="btn btn-bad py-1 text-[12.5px]" disabled={busy} onclick={() => batch(false, c.agent)}>{t("Decline all from {agent}", { agent: c.agent })}</button>
+                    <span class="text-fg-2">{t("{n} from {agent}.", { n: c.count, agent: displayName(c.agent) })}</span>
+                    <button class="btn btn-ok !py-1.5 !text-[12.5px]" disabled={busy} onclick={() => batch(true, c.agent)}>{t("Approve all from {agent}", { agent: displayName(c.agent) })}</button>
+                    <button class="btn btn-bad !py-1.5 !text-[12.5px]" disabled={busy} onclick={() => batch(false, c.agent)}>{t("Decline all from {agent}", { agent: displayName(c.agent) })}</button>
                   </div>
                 {/if}
               {/each}
@@ -142,23 +145,23 @@
         </div>
       {/if}
 
-      <!-- What is allowed right now outranks what was decided before: the 24-hour grants sit above the history. -->
+      <!-- What is allowed right now outranks what was decided before: the 24-hour grants sit above the history. With none, one quiet line. -->
       <div class="space-y-3">
         <h2 class="label">{t("Temporary permissions")}</h2>
-        <div class="panel rise p-4">
         {#if live.grants.length}
+          <div class="panel rise p-4">
           <div class="space-y-3">
             {#each live.grants as g (g.id)}
               <div class="text-[13.5px]">
-                <div class="flex items-start gap-2"><Mark name={g.agent} size={22} /><span class="min-w-0 [overflow-wrap:anywhere] leading-snug"><span class="font-bold" style="color: {colorOf(g.agent)}">{g.agent}</span> <span class="mono text-[12.5px] text-fg-2">{g.label.startsWith(g.agent + " ") ? g.label.slice(g.agent.length + 1) : g.label}</span></span></div>
-                <div class="mt-1 flex items-center gap-3 pl-[30px] text-[12.5px] text-mute"><span>{t("ends {until} · used {n}×", { until: until(g.expiresAt), n: g.uses })}</span><button class="tap hover:text-fg" style="color: var(--color-accent)" disabled={revoking === g.id} onclick={() => revoke(g.id)}>{revoking === g.id ? t("Revoking…") : t("Revoke")}</button></div>
+                <div class="flex items-start gap-2"><Mark name={g.agent} size={22} /><span class="min-w-0 [overflow-wrap:anywhere] leading-snug"><span class="font-bold" style="color: {colorOf(g.agent)}">{displayName(g.agent)}</span> {t("may {act} without asking", { act: actWords(g.tool, t) })}{#if g.scope}{" "}<span class="text-fg-2">{t("only when {key} is {value}", { key: g.scope.key, value: String(g.scope.value) })}</span>{/if} <span class="mono text-[11px] text-mute">{g.tool}</span></span></div>
+                <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-[30px] text-[12.5px] text-mute"><span>{t("ends {when} · used {n}×", { when: endsWords(g.expiresAt), n: g.uses })}</span><button class="tap hover:text-fg" style="color: var(--color-accent)" disabled={revoking === g.id} onclick={() => revoke(g.id)}>{revoking === g.id ? t("Revoking…") : t("Revoke")}</button></div>
               </div>
             {/each}
           </div>
+          </div>
         {:else}
-          <p class="text-[13.5px] text-mute">{t("None. \"Approve for 24h\" on a card makes one.")}</p>
+          <p class="text-[13px] text-mute">{t("None. \"Approve for 24h\" on a card makes one.")}</p>
         {/if}
-      </div>
       </div>
 
       {#if recent.length}
@@ -167,15 +170,16 @@
           <div class="panel rise divide-y divide-line overflow-hidden">
             {#each shownRecent as r (r.id)}
               <!-- The link lands on this ask's step in the run, opened and in view. -->
+              {@const phrase = describeAsk({ tool: r.tool, args: r.args ?? {} }, t).phrase}
               <a href="{href('run', r.agent, r.runId)}?call={encodeURIComponent(r.callId)}" class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 text-[13.5px]">
-                <span class="min-w-0 flex-1 truncate font-bold sm:w-[88px] sm:flex-none" style="color: {colorOf(r.agent)}">{r.agent}</span>
-                <span class="mono order-last min-w-0 basis-full truncate text-[12.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1 sm:text-[13.5px]" title={r.tool}>{r.tool}</span>
+                <span class="min-w-0 flex-1 truncate font-bold sm:w-[88px] sm:flex-none" style="color: {colorOf(r.agent)}">{displayName(r.agent)}</span>
+                <span class="order-last min-w-0 basis-full text-[13px] text-fg-2 [overflow-wrap:anywhere] sm:order-none sm:basis-0 sm:flex-1 sm:text-[13.5px]">{t("asked to {phrase}", { phrase })} <span class="mono text-[11px] text-mute">{r.tool}</span></span>
                 {#if expired(r.decision?.by)}
                   <span class="tag tag-bad">{t("expired")}</span>
                 {:else}
                   <span class="tag" class:tag-ok={r.decision?.approved} class:tag-bad={!r.decision?.approved}>{r.decision?.approved ? t("approved") : t("declined")}</span>
                 {/if}
-                <span class="flex-none whitespace-nowrap text-right text-[13px] tabular-nums text-mute">{when(r.decision?.at)}</span>
+                <span class="flex-none whitespace-nowrap text-right text-[13px] tabular-nums text-mute" title={expired(r.decision?.by) ? t("No one answered; the ask expired {when}.", { when: when(r.decision?.at) }) : undefined}>{when(r.decision?.at)}</span>
                 {#if r.decision?.note}<span class="order-last basis-full text-[12.5px] italic text-mute sm:pl-[102px]">“{r.decision.note}”</span>{/if}
               </a>
             {/each}
