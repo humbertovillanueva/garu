@@ -204,17 +204,14 @@ export function summarizeRun(path: string, events: Envelope[], now = Date.now())
     if (last && now - Date.parse(last) > (waiting ? WAITING_INTERRUPTED_AFTER_MS : INTERRUPTED_AFTER_MS)) s.status = "interrupted";
   }
   // Once the run is over (ended, or found dead), an approved call still without a result is unconfirmed too; while it
-  // runs, it is under way. A miss is superseded when a later approved call of the same tool went through: the model
-  // asked again and that one was delivered.
+  // runs, it is under way. Each approved call stands on its own: only a result under the same call id resolves it. A
+  // later call of the same tool that went through is another action (another channel, other words), never proof that
+  // this one was delivered.
   const over = s.status !== "running" && s.status !== "parked";
-  const calls = [...approved.entries()];
-  calls.forEach(([callId, state], i) => {
+  for (const [callId, state] of approved) {
     const kind = state === "error" ? "error" : state === "blocked" ? "blocked" : state === "pending" && over ? "missing" : null;
-    if (!kind) return;
-    const tool = toolOf.get(callId) ?? callId;
-    if (calls.slice(i + 1).some(([id, st]) => st === "ok" && (toolOf.get(id) ?? id) === tool)) return;
-    (s.unconfirmed ??= []).push({ tool, kind });
-  });
+    if (kind) (s.unconfirmed ??= []).push({ tool: toolOf.get(callId) ?? callId, kind });
+  }
   // The blocked count is the kernel's, never the agent's claim; a failed run that reported still says what stopped it.
   s.outcome = reported
     ? { ...reported, blockedCalls: s.toolCalls.block, reported: true, attention: s.status !== "ok" && s.status !== "running" && s.status !== "parked" && !s.offline && s.summary ? [...reported.attention, firstSentence(s.summary, 160)] : reported.attention }

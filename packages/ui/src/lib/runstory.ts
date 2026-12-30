@@ -17,10 +17,8 @@ export interface DecisionFact {
   outcome: DecisionOutcome;
   /** What the call itself did after a yes: went through, failed, was blocked by the rules (an edited approval), is still under way, or nothing was recorded. */
   executed: "ok" | "failed" | "blocked" | "pending" | null;
-  /** A first attempt was cut off and the call was tried again; with `executed: "ok"` the retry went through. */
+  /** A first attempt was cut off and the call was tried again under the same id; with `executed: "ok"` the retry went through. */
   retried?: boolean;
-  /** This call did not go through, but a later approved call of the same tool did: both facts stand, the delivery is confirmed. */
-  superseded?: boolean;
   error?: string;
   note?: string;
 }
@@ -70,7 +68,7 @@ export function storyOf(i: StoryInput, t: T, when: (iso: string) => string): Sto
   let did: string;
   let detail: string | null = null;
   // An approved call that did not go through outranks the agent's claim: an ok run only proves it ended normally.
-  const notThrough = i.decisions.filter((d) => d.outcome === "approved" && d.executed !== "ok" && d.executed !== "pending" && !d.superseded);
+  const notThrough = i.decisions.filter((d) => d.outcome === "approved" && d.executed !== "ok" && d.executed !== "pending");
   const claimWithheld = i.status === "ok" && notThrough.length > 0;
   switch (i.status) {
     case "ok": {
@@ -125,7 +123,6 @@ export function storyOf(i: StoryInput, t: T, when: (iso: string) => string): Sto
     let sub: string, tone: StoryLine["tone"];
     if (d.outcome === "approved") {
       if (d.executed === "ok") { sub = d.retried ? t("You approved it. A first attempt was cut off; the retry went through.") : t("You approved it, and it went through."); tone = "ok"; }
-      else if (d.superseded) { sub = d.executed === "failed" ? t("You approved it. The service returned an error; a later attempt went through.") : t("You approved it. No result was recorded; a later attempt went through."); tone = "mute"; }
       else if (d.executed === "failed") { sub = t("You approved it. The service returned an error, so delivery is unconfirmed."); tone = "bad"; }
       else if (d.executed === "blocked") { sub = t("You approved it with your edits. The rules stopped the edited action before it ran."); tone = "warn"; }
       else if (d.executed === "pending") { sub = t("You approved it; the call is under way."); tone = "ask"; }

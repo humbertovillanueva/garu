@@ -88,8 +88,8 @@
       d.cost += r.costUsd; d.count++;
       const last = d.rows.at(-1);
       const status = runStatus(r);
-      // A run with a refused call never folds into "all done" beside clean ones.
-      if (last && last.agent === r.agent && last.status === status && Boolean(last.runs[0]!.toolCalls.block) === Boolean(r.toolCalls.block)) last.runs.push(r);
+      // A run with a refused call, or an approved delivery the record does not confirm, never folds into "all done" beside clean ones.
+      if (last && last.agent === r.agent && last.status === status && Boolean(last.runs[0]!.toolCalls.block) === Boolean(r.toolCalls.block) && Boolean(last.runs[0]!.unconfirmed?.length) === Boolean(r.unconfirmed?.length)) last.runs.push(r);
       else d.rows.push({ agent: r.agent, status, runs: [r] });
     }
     return out;
@@ -166,10 +166,11 @@
             {:else}
               {@const k = key(row)}
               {@const last = row.runs.at(-1)!}
+              {@const unconfirmed = row.runs.reduce((acc, r) => acc + (r.unconfirmed?.length ?? 0), 0)}
               <div>
                 <button class="row flex w-full flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 text-left sm:flex-nowrap" onclick={() => (open[k] = !open[k])} aria-expanded={Boolean(open[k])}>
                   <span class="min-w-0 flex-1 truncate font-bold sm:w-[88px] sm:flex-none" style="color: {colorOf(first.agent)}">{first.agent}</span>
-                  <span class="order-last min-w-0 basis-full truncate text-[14.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1">{t("{n} runs, all {status}", { n, status: statusLabel(row.status) })}{first.toolCalls.block ? ` · ${blockedQualifier(first.toolCalls.block)}` : ""}{summary(first) ? ` · ${t("latest: {summary}", { summary: summary(first) })}` : ""}</span>
+                  <span class="order-last min-w-0 basis-full truncate text-[14.5px] text-fg-2 sm:order-none sm:basis-0 sm:flex-1">{unconfirmed ? (unconfirmed === 1 ? t("{n} runs · 1 delivery unconfirmed", { n }) : t("{n} runs · {k} deliveries unconfirmed", { n, k: unconfirmed })) : t("{n} runs, all {status}", { n, status: statusLabel(row.status) })}{first.toolCalls.block ? ` · ${blockedQualifier(first.toolCalls.block)}` : ""}{summary(first) ? ` · ${t("latest: {summary}", { summary: summary(first) })}` : ""}</span>
                   <span class="flex-none whitespace-nowrap text-[13px] tabular-nums text-mute">{clock(last.startedAt)} – {clock(first.startedAt)}</span>
                   <span class="flex-none text-mute transition-transform" style="transform: rotate({open[k] ? 90 : 0}deg)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>
                 </button>

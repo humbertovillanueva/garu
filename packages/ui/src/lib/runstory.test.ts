@@ -62,13 +62,13 @@ describe("storyOf", () => {
     expect(s.claimWithheld).toBe(false);
     expect(s.lines[0]).toMatchObject({ tone: "ask", sub: "You approved it; the call is under way." });
   });
-  it("the model asked again and the second call went through: both facts, the success kept", () => {
-    const first: DecisionFact = { callId: "d1", tool: "web.post_message", phrase: "post a message", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "failed", error: "500", superseded: true };
-    const second: DecisionFact = { callId: "d2", tool: "web.post_message", phrase: "post a message", askedAt: "2026-12-29T20:02:00Z", decidedAt: "2026-12-29T20:03:00Z", outcome: "approved", executed: "ok" };
-    const s = storyOf({ ...base, agent: "Pip", job: "notes summary", outcome: "Posted the notes summary.", decisions: [first, second] }, t, when);
-    expect(s.did).toBe("Pip completed the notes summary.");
-    expect(s.claimWithheld).toBe(false);
-    expect(s.lines.map((l) => l.sub)).toEqual(["You approved it. The service returned an error; a later attempt went through.", "You approved it, and it went through."]);
+  it("two posts, the first failed and the second went through: two actions, each with its own fact", () => {
+    const first: DecisionFact = { callId: "d1", tool: "web.post_message", phrase: "post a message to design", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "failed", error: "500" };
+    const second: DecisionFact = { callId: "d2", tool: "web.post_message", phrase: "post a message to engineering", askedAt: "2026-12-29T20:02:00Z", decidedAt: "2026-12-29T20:03:00Z", outcome: "approved", executed: "ok" };
+    const s = storyOf({ ...base, agent: "Pip", job: "notes summary", outcome: "Posted both.", decisions: [first, second] }, t, when);
+    expect(s.did).toBe("Pip tried to post a message to design. The service returned an error. Delivery is unconfirmed.");
+    expect(s.claimWithheld).toBe(true);
+    expect(s.lines.map((l) => [l.tone, l.sub])).toEqual([["bad", "You approved it. The service returned an error, so delivery is unconfirmed."], ["ok", "You approved it, and it went through."]]);
   });
   it("confirmed success: approved, and the call went through", () => {
     const d: DecisionFact = { callId: "c3c", tool: "fs.write_file", phrase: "write summary.md", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "ok" };

@@ -384,10 +384,16 @@ describe("summarizeRun · what the owner approved that the record does not confi
     expect(s.status).toBe("interrupted");
     expect(s.unconfirmed).toEqual([{ tool: "web.post_message", kind: "missing" }]);
   });
-  it("the model asked again and the second call went through: the first error is superseded, nothing listed", () => {
-    expect(run([...asked("c1"), { type: "tool.result", callId: "c1", ok: false, durationMs: 5, error: "500" }, ...asked("c2"), { type: "tool.result", callId: "c2", ok: true, durationMs: 9 }]).unconfirmed).toBeUndefined();
-    // Another tool going through does not stand in for it.
-    expect(run([...asked("c1"), { type: "tool.result", callId: "c1", ok: false, durationMs: 5, error: "500" }, ...asked("c2", "write_file"), { type: "tool.result", callId: "c2", ok: true, durationMs: 9 }]).unconfirmed).toEqual([{ tool: "web.post_message", kind: "error" }]);
+  // Two approvals of the same tool are two actions: a post to one channel that failed and a post to another that went
+  // through. The second never stands in for the first; only a result under the first call's own id could.
+  const post = (id: string, channel: string, message: string) => asked(id).map((e) => (e.type === "tool.request" ? { ...e, request: { server: "web", tool: "post_message", args: { channel, message } } } : e));
+  it("keeps the first post unconfirmed when a different post succeeds", () => {
+    const s = run([...post("a", "design", "Review the mockup"), { type: "tool.result", callId: "a", ok: false, durationMs: 5, error: "500" }, ...post("b", "engineering", "Build passed"), { type: "tool.result", callId: "b", ok: true, durationMs: 9 }]);
+    expect(s.unconfirmed).toEqual([{ tool: "web.post_message", kind: "error" }]);
+  });
+  it("keeps the first post missing, and a blocked edit blocked, when a different post succeeds", () => {
+    expect(run([...post("a", "design", "Review the mockup"), ...post("b", "engineering", "Build passed"), { type: "tool.result", callId: "b", ok: true, durationMs: 9 }]).unconfirmed).toEqual([{ tool: "web.post_message", kind: "missing" }]);
+    expect(run([...post("a", "design", "Review the mockup"), { type: "policy.decision", callId: "a", decision: { action: "block", ruleIndex: 3, matched: "web.post_message", reason: "never" } }, ...post("b", "engineering", "Build passed"), { type: "tool.result", callId: "b", ok: true, durationMs: 9 }]).unconfirmed).toEqual([{ tool: "web.post_message", kind: "blocked" }]);
   });
   it("a confirmed success beside an unconfirmed one: only the latter is listed, by call", () => {
     expect(run([...asked("c1", "write_file"), { type: "tool.result", callId: "c1", ok: true, durationMs: 2 }, ...asked("c2"), { type: "tool.result", callId: "c2", ok: false, durationMs: 2, error: "500" }]).unconfirmed).toEqual([{ tool: "web.post_message", kind: "error" }]);

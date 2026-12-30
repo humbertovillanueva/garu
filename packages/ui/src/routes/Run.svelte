@@ -148,8 +148,8 @@
       const error = result?.event["error"] as string | undefined;
       out.push({ callId, tool: toolId, phrase: words.phrase, askedAt: askedEv.ts, ...(decidedAt ? { decidedAt } : {}), outcome, executed, ...(retried ? { retried } : {}), ...(error && executed !== "ok" ? { error } : {}), ...(note ? { note } : {}) });
     }
-    // The model asked again and a later approved call of the same tool went through: the earlier miss is superseded.
-    out.forEach((d, i) => { if (d.outcome === "approved" && d.executed !== "ok" && d.executed !== "pending" && out.slice(i + 1).some((x) => x.tool === d.tool && x.outcome === "approved" && x.executed === "ok")) d.superseded = true; });
+    // Each approved call stands on its own: a later call of the same tool that went through is another action, never
+    // proof that this one was delivered. Only a result under the same call id resolves it.
     return out;
   });
   /** The calls the rules refused outright; an edited approval they refused belongs to its decision's line instead. */
