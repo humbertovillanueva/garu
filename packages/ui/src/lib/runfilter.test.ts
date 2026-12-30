@@ -27,6 +27,15 @@ describe("runState", () => {
     expect(runState(run("ok", { offline: true }), none)).toBe("unavailable");
     expect(runState(run("interrupted"), none)).toBe("unavailable");
   });
+  it("an approved call cut off before its result is attention, not couldn't run: the summary the store gives such a run", () => {
+    // What summarizeRun returns for run.start → ask → approval.resolved → nothing more, read hours later (store.test.ts).
+    const interruptedAfterApproval = { runId: "r", status: "interrupted", toolCalls: { block: 0 }, unconfirmed: [{ tool: "web.post_message", kind: "missing" }] };
+    expect(runState(interruptedAfterApproval, none)).toBe("attention");
+    // The same with the network gone: still a delivery to account for.
+    expect(runState(run("error", { offline: true, unconfirmed: [{ tool: "web.post_message", kind: "error" }] }), none)).toBe("attention");
+    // A decision still open wins over both.
+    expect(runState(interruptedAfterApproval, new Set(["r"]))).toBe("waiting");
+  });
   it("the address names a state or nothing", () => {
     expect(stateOf("attention")).toBe("attention");
     expect(stateOf("unavailable")).toBe("unavailable");

@@ -12,6 +12,8 @@
   import LoadError from "../lib/components/LoadError.svelte";
   import { href, route, remembered, remember, noteAddress } from "../lib/router.svelte";
   import { runState, stateOf, STATE_FILTERS, type StateFilter } from "../lib/runfilter";
+  import { debounced } from "../lib/debounce";
+  import { onDestroy } from "svelte";
   import { usd, clock, dayLabel, duration, statusLabel, runStatus, triggerLabel, plainTimes, localDay } from "../lib/format";
   import Status from "../lib/components/Status.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
@@ -32,12 +34,15 @@
   // narrows the list; the server does the looking. ⌘K lands here with the word in the address (#/runs?q=…).
   let q = $state(route.query["q"] ?? "");
   let typed = $state(route.query["q"] ?? "");
-  let debounce: ReturnType<typeof setTimeout> | undefined;
-  function onSearch(v: string) { typed = v; clearTimeout(debounce); debounce = setTimeout(() => { q = v.trim(); shown = PAGE; syncAddress(); }, 250); }
+  // The search waits for the typing to stop. The wait is dropped by a removal, by Clear all, by the address changing under
+  // it, and when this page goes away: a word still waiting must never write an address over another page's.
+  const search$ = debounced<string>(250, (v) => { if (route.name !== "runs") return; q = v.trim(); shown = PAGE; syncAddress(); });
+  onDestroy(() => search$.cancel());
+  function onSearch(v: string) { typed = v; search$.call(v); }
   // The address is the truth both ways: a word added or taken away there (Back, Clear all, a shared link) lands here too.
-  $effect(() => { const v = route.query["q"] ?? ""; if (v !== untrack(() => q)) { clearTimeout(debounce); typed = v; q = v; shown = PAGE; } });
+  $effect(() => { const v = route.query["q"] ?? ""; if (v !== untrack(() => q)) { search$.cancel(); typed = v; q = v; shown = PAGE; } });
   /** Everything off at once, as a fresh visit: the word (typed or applied), the agent, the state, the day, the page size. */
-  function clearAll() { clearTimeout(debounce); typed = ""; q = ""; agentFilter = ""; statusFilter = ""; shown = PAGE; history.replaceState(null, "", "#/runs"); route.query = {}; noteAddress("#/runs", false); }
+  function clearAll() { search$.cancel(); typed = ""; q = ""; agentFilter = ""; statusFilter = ""; shown = PAGE; history.replaceState(null, "", "#/runs"); route.query = {}; noteAddress("#/runs", false); }
   /** The address says what the page shows (word, day, agent), so a reload or a shared link lands on the same list. No history entry per keystroke. */
   function syncAddress() {
     const p = new URLSearchParams();
@@ -77,7 +82,7 @@
   $effect(() => { const v = route.query["agent"] ?? ""; if (/^[A-Za-z0-9._-]*$/.test(v) && v !== untrack(() => agentFilter)) { agentFilter = v; shown = PAGE; } });
   /** Every filter that is on, as a chip with its own ×; the day comes from the address alone. */
   const activeFilters = $derived([
-    ...(q ? [{ key: "q", label: t("“{q}”", { q }), clear: () => { typed = ""; q = ""; shown = PAGE; syncAddress(); } }] : []),
+    ...(q ? [{ key: "q", label: t("“{q}”", { q }), clear: () => { search$.cancel(); typed = ""; q = ""; shown = PAGE; syncAddress(); } }] : []),
     ...(agentFilter ? [{ key: "agent", label: displayName(agentFilter), clear: () => { agentFilter = ""; shown = PAGE; syncAddress(); } }] : []),
     ...(statusFilter ? [{ key: "status", label: statusWords(statusFilter), clear: () => { statusFilter = ""; syncAddress(); } }] : []),
   ]);
