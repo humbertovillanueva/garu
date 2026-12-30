@@ -8,6 +8,10 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - runs: one execution fact on every page, and one Copy as text
 - runs: a run found dead counts as over, a second delivery supersedes a first miss, and the small places that still read the claim
 - runs: every approved call stands on its own, and a folded group says what is outstanding
+- changelog: the sidebar's five agents and the run page's three facts
+- runs page: the search and two pickers in one row, filters as chips, two rows on the smallest phone
+- runs page: Clear all clears, counts tell matches from loaded, Back keeps the place, honest states, a long word contained
+- runs page: an unconfirmed delivery is attention even on a run cut off, and a waiting search dies with its page
 
 ## 2026-12-29
 
