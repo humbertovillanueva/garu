@@ -599,13 +599,18 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
     const todays = runs.filter((r) => localDay(r.startedAt) === today);
     const pending = inbox.pending().filter((p) => p.agent === name);
     const inFlight = live.get(name);
-    const cron = g?.triggers.find((t) => t.cron)?.cron ?? null;
+    // Every cron trigger the file has (Nudge has two: 21:00 and 23:00); `cron` stays the first for the callers that know one.
+    const crons = (g?.triggers ?? []).map((t) => t.cron).filter((c): c is string => typeof c === "string" && c.length > 0);
+    const cron = crons[0] ?? null;
     let nextRun: string | null = null;
-    if (cron && (opts.up || opts.demo) && !g?.paused) {
-      try {
-        nextRun = new Cron(cron, { paused: true }).nextRun()?.toISOString() ?? null;
-      } catch {
-        /* invalid cron already reported by validate */
+    if (crons.length && (opts.up || opts.demo) && !g?.paused) {
+      for (const c of crons) {
+        try {
+          const n = new Cron(c, { paused: true }).nextRun()?.toISOString() ?? null;
+          if (n && (!nextRun || n < nextRun)) nextRun = n;
+        } catch {
+          /* invalid cron already reported by validate */
+        }
       }
     }
     // The demo has no keys or sign-ins and never will; it shows its agents as ready, not as waiting for setup.
@@ -635,6 +640,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
       inFlight: inFlight ?? null,
       pending: pending.length,
       cron,
+      crons,
       nextRun,
       tools: g?.tools.map((t) => t.name) ?? [],
       policy: g ? { rules: g.policy.length, allow: g.policy.filter((r) => r.action === "allow").length, ask: g.policy.filter((r) => r.action === "ask").length, block: g.policy.filter((r) => r.action === "block").length, list: g.policy, lint: lintPolicy(g.policy, g.tools.map((tl) => tl.name)) } : null,

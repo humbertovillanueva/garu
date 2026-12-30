@@ -69,6 +69,8 @@ export interface Agent {
   inFlight: { runId: string | null; startedAt: string; turn: number; trigger: string } | null;
   pending: number;
   cron: string | null;
+  /** Every cron trigger in the file, first one first; `cron` is the first. Absent on an older server. */
+  crons?: string[];
   nextRun: string | null;
   tools: string[];
   /** lint: rules that never win (by: the earlier rule that matches first) or name a server the Garufile doesn't have. */
