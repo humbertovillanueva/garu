@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askShape, describeAsk, personName } from "./asks";
+import { askShape, describeAsk, personName, actWords, grantWords } from "./asks";
 
 const t = (k: string, vars: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(vars[n] ?? `{${n}}`));
 
@@ -24,5 +24,29 @@ describe("describeAsk", () => {
     expect(askShape("gmail.create_draft", {})).toBe("generic");
     expect(personName("Lena Ortiz <lena@example.com>")).toBe("Lena Ortiz");
     expect(personName("lena@example.com")).toBe("lena@example.com");
+  });
+});
+
+describe("actWords and grantWords", () => {
+  const t = (k: string, v: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(v[n] ?? `{${n}}`));
+  it("names the known tools by what they do, never by a guess", () => {
+    expect(actWords("fs.read_file", t)).toBe("read a file");
+    expect(actWords("fs.edit_file", t)).toBe("edit a file");
+    expect(actWords("fs.write_file", t)).toBe("write a file");
+    expect(actWords("gmail.create_draft", t)).toBe("create a draft");
+    expect(actWords("gmail.send", t)).toBe("send an email");
+    expect(actWords("chat.send_message", t)).toBe("send a message");
+    expect(actWords("web.post_message", t)).toBe("post a message");
+    expect(actWords("linear.save_issue", t)).toBe("save a Linear issue");
+    expect(actWords("calendar.create_event", t)).toBe("create a calendar event");
+    expect(actWords("garu.remember", t)).toBe("remember a note");
+  });
+  it("an unknown tool keeps its id, said neutrally", () => {
+    expect(actWords("acme.frobnicate", t)).toBe("use acme.frobnicate");
+    expect(actWords("linear.archive_project", t)).toBe("use linear.archive_project");
+  });
+  it("a permission reads the same before and after it is given, and says when it is unrestricted", () => {
+    expect(grantWords({ agent: "pip", tool: "fs.write_file", scope: { key: "path", value: "notes.md" } }, t)).toBe("Pip may write a file without asking, only when path is notes.md, for 24 hours.");
+    expect(grantWords({ agent: "bea", tool: "gmail.create_draft", scope: null }, t)).toBe("Bea may create a draft without asking, with any arguments, for 24 hours.");
   });
 });

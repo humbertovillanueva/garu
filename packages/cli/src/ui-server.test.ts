@@ -336,10 +336,36 @@ describe("approvals", () => {
   it("a batch decides many at once, and a malformed one decides nothing", async () => {
     const x = pending("fs.write_file", { path: "docs/x.md", content: "x" });
     const r = (await (await post("/api/inbox/batch", { ids: [x, "nope99"], approve: true })).json()) as { results: { id: string; ok: boolean }[] };
-    expect(r.results).toEqual([{ id: x, ok: true }, { id: "nope99", ok: false, error: expect.stringMatching(/no approval request/) }]);
+    expect(r.results).toEqual([{ id: x, ok: true }, { id: "nope99", ok: false, error: expect.stringMatching(/There is no request/) }]);
     const bad = await post("/api/inbox/batch", { ids: "x,y", approve: true });
     expect(bad.status).toBe(200);
     expect(await bad.json()).toEqual({ results: [] });
+  });
+
+  it("a batch passes each ask through the same gate as a single yes, and says why one was skipped", async () => {
+    // Other tools than the suggestion test counts, and an agent of this test's own whose calendar was never signed in.
+    mkdirSync(join(root, "agents", "unsigned"), { recursive: true });
+    writeFileSync(join(root, "agents", "unsigned", "Garufile.yaml"), `name: unsigned\nmodel: fake/any\nprompt: p\ntools:\n  - name: calendar\n    command: node\n    args: ["-e", "0"]\n    auth: oauth\n    oauth:\n      issuer: https://accounts.google.com\n      clientId: id\n      clientSecret: secret\n      scopes: [https://www.googleapis.com/auth/tasks.readonly]\npolicy:\n  - tool: "*"\n    action: ask\n`);
+    const good = pending("fs.read_file", { path: "docs/good.md" }, "vault");
+    const disconnected = pending("calendar.create_event", { title: "x" }, "unsigned");
+    const decided = pending("fs.read_file", { path: "docs/decided.md" }, "vault");
+    await post(`/api/inbox/${decided}/deny`, {});
+    const expired = pending("fs.read_file", { path: "docs/late.md" }, "vault");
+    const file = join(inboxRoot, `${expired}.json`);
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), expiresAt: new Date(Date.now() - 1000).toISOString() }));
+    const r = (await (await post("/api/inbox/batch", { ids: [good, disconnected, decided, expired], approve: true })).json()) as { results: { id: string; ok: boolean; error?: string }[] };
+    expect(r.results.map((x) => [x.id, x.ok])).toEqual([[good, true], [disconnected, false], [decided, false], [expired, false]]);
+    expect(r.results[1]!.error).toMatch(/calendar needs a sign-in/);
+    expect(r.results[2]!.error).toMatch(/already decided/);
+    expect(r.results[3]!.error).toMatch(/expired/);
+    // Nothing was decided behind the skips: the disconnected one is still open, the expired one still without a decision.
+    const inbox = (await (await get("/api/inbox")).json()) as { pending: { id: string }[] };
+    expect(inbox.pending.map((x) => x.id)).toContain(disconnected);
+    expect(JSON.parse(readFileSync(file, "utf8")).decision).toBeUndefined();
+    // A no is always allowed, disconnected service or not.
+    const no = (await (await post("/api/inbox/batch", { ids: [disconnected], approve: false })).json()) as { results: { id: string; ok: boolean }[] };
+    expect(no.results).toEqual([{ id: disconnected, ok: true }]);
+    rmSync(join(root, "agents", "unsigned"), { recursive: true, force: true });
   });
 
   it("approvals become a suggestion, and applying it writes the rule into the Garufile", async () => {

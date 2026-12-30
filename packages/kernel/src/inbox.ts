@@ -149,6 +149,8 @@ export class Inbox {
     const r = this.get(id);
     if (!r) throw new Error(`no approval request "${id}"`);
     if (r.decision) throw new Error(`request "${id}" was already ${r.decision.approved ? "approved" : "denied"} by ${r.decision.by}`);
+    // The inbox itself records an expiry as a decline ("inbox: expired"); a yes or no from anyone else after the hour is refused.
+    if (!/^inbox: expired/.test(by) && Date.parse(r.expiresAt) <= this.now().getTime()) throw new Error(`request "${id}" expired ${r.expiresAt}`);
     const n = note?.trim().slice(0, 500);
     // An edit only means something on an approval, and only when it changes something.
     const edited = approved && args && typeof args === "object" && !Array.isArray(args) && JSON.stringify(args) !== JSON.stringify(r.args) ? args : undefined;

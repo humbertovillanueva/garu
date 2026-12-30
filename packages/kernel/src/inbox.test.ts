@@ -138,3 +138,18 @@ describe("Inbox", () => {
     expect(formatRequest(r)).toMatch(/^[a-z0-9]{6}  mailer  gmail\.send  \{"to":"a@b\.c"\}  — sending mail$/);
   });
 });
+
+describe("a decision after the hour", () => {
+  it("is refused at decision time, before any sweeper has marked the ask expired", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    let now = new Date("2026-12-30T10:00:00Z");
+    const inbox = new Inbox({ root: mkdtempSync(join(tmpdir(), "garu-inbox-")), timeoutMs: 60_000, now: () => now });
+    const r = await inbox.create({ server: "web", tool: "post_message", args: { text: "hi" } }, { action: "ask", ruleIndex: 0, matched: "web.post_message", reason: "asks" }, { agent: "pip", runId: "r1", callId: "c1" });
+    now = new Date("2026-12-30T10:02:00Z");
+    expect(() => inbox.decide(r.id, true, "Humberto (ui)")).toThrow(/expired/);
+    expect(() => inbox.decide(r.id, false, "Humberto (ui)")).toThrow(/expired/);
+    expect(inbox.get(r.id)!.decision).toBeUndefined();
+  });
+});

@@ -8,7 +8,7 @@
   import { announce } from "../lib/a11y.svelte";
   import { href, remembered, remember } from "../lib/router.svelte";
   import { when, until, expired, clock } from "../lib/format";
-  import { describeAsk, actWords } from "../lib/asks";
+  import { describeAsk, actWords, grantWords } from "../lib/asks";
   import ReviewCard from "../lib/components/ReviewCard.svelte";
   import SuggestionCard from "../lib/components/SuggestionCard.svelte";
   import Mark from "../lib/components/Mark.svelte";
@@ -27,24 +27,47 @@
   const colorOf = (name: string) => { const k = agentByName(name)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
   // The week's decisions in three numbers: asked, approved, declined (expired counts as declined).
   // Today and the six days before it, from their first midnight: the same week Home's bars show.
+  // The server counts the week over every record (the history here holds the newest fifty); an older server leaves it to this list.
   const weekAgo = $derived.by(() => { const d = new Date(ticker.now); d.setDate(d.getDate() - 6); d.setHours(0, 0, 0, 0); return d.getTime(); });
-  const thisWeek = $derived(recent.filter((r) => r.decision && Date.parse(r.decision.at) >= weekAgo));
-  const approvedN = $derived(thisWeek.filter((r) => r.decision?.approved).length);
+  const week = $derived.by(() => {
+    if (live.week) return live.week;
+    const mine = recent.filter((r) => r.decision && Date.parse(r.decision.at) >= weekAgo);
+    const approved = mine.filter((r) => r.decision?.approved).length, expiredN = mine.filter((r) => !r.decision?.approved && expired(r.decision?.by)).length;
+    return { decided: mine.length, approved, expired: expiredN, declined: mine.length - approved - expiredN };
+  });
   let busy = $state(false);
   // What the last bulk action or revoke couldn't do, in a sentence.
   let notice = $state<string | null>(null);
   // Agents with more than one ask waiting: each gets its own "all".
   const crowded = $derived.by(() => { const n = new Map<string, number>(); for (const p of live.pending) n.set(p.agent, (n.get(p.agent) ?? 0) + 1); return [...n.entries()].filter(([, c]) => c > 1).map(([agent, count]) => ({ agent, count })); });
-  async function batch(approve: boolean, agent?: string) {
-    if (busy) return;
+  /** A bulk decision is planned first: the exact asks it would decide, and the ones it would skip and why; committed only on a second press. */
+  type Plan = { approve: boolean; agent?: string; go: { id: string; words: string }[]; skip: { id: string; words: string; why: string }[] };
+  let plan = $state<Plan | null>(null);
+  function planBatch(approve: boolean, agent?: string) {
+    notice = null;
+    const go: Plan["go"] = [], skip: Plan["skip"] = [];
+    live.pending.forEach((p, i) => {
+      if (agent && p.agent !== agent) return;
+      const words = `${displayName(p.agent)}: ${describeAsk({ tool: p.tool, args: p.args ?? {} }, t).phrase}`;
+      if (approve && cards[i]?.isEditing()) { skip.push({ id: p.id, words, why: t("being edited; approve it from its card") }); return; }
+      const down = approve ? agentByName(p.agent)?.availability?.reasons.find((r) => r.kind === "signin" && r.server === p.tool.split(".")[0]) : null;
+      if (down) { skip.push({ id: p.id, words, why: t("{server} needs a sign-in first", { server: down.server ?? "" }) }); return; }
+      go.push({ id: p.id, words });
+    });
+    plan = { approve, ...(agent ? { agent } : {}), go, skip };
+  }
+  async function batch() {
+    if (busy || !plan) return;
+    const p = plan; plan = null;
+    if (!p.go.length) return;
     busy = true; notice = null;
     try {
-      const { results } = await api.batch(live.pending.filter((p) => !agent || p.agent === agent).map((p) => p.id), approve);
+      const { results } = await api.batch(p.go.map((x) => x.id), p.approve);
       const done = new Set(results.filter((r) => r.ok).map((r) => r.id));
-      const failed = results.length - done.size;
-      if (failed) notice = approve ? t("{failed} of {total} couldn't be approved. They may have expired or been decided elsewhere.", { failed, total: results.length }) : t("{failed} of {total} couldn't be declined. They may have expired or been decided elsewhere.", { failed, total: results.length });
-      announce(approve ? t("{n} approved", { n: done.size }) : t("{n} declined", { n: done.size }));
-      live.pending = live.pending.filter((p) => !done.has(p.id));
+      const skipped = results.filter((r) => !r.ok).map((r) => `${p.go.find((x) => x.id === r.id)?.words ?? r.id} (${r.error ?? t("already decided")})`);
+      if (skipped.length) notice = (p.approve ? t("Not approved: {list}.", { list: skipped.join("; ") }) : t("Not declined: {list}.", { list: skipped.join("; ") }));
+      announce(p.approve ? t("{n} approved", { n: done.size }) : t("{n} declined", { n: done.size }));
+      live.pending = live.pending.filter((x) => !done.has(x.id));
       live.tick++;
       void refreshCore().catch(() => {});
     } catch (e) { notice = errorText(e); } finally { busy = false; }
@@ -61,24 +84,26 @@
   }
   // The keyboard, on a desktop: j and k move between the waiting cards, a approves the selected one, d declines it.
   // Nothing happens while typing in a field, and the hint only shows where a keyboard is likely.
-  let selected = $state(-1);
+  let selectedId = $state<string | null>(null);
+  const selected = $derived(selectedId ? live.pending.findIndex((p) => p.id === selectedId) : -1);
   let cards = $state<ReviewCard[]>([]);
   const hasKeyboard = typeof window !== "undefined" && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   function onKey(e: KeyboardEvent) {
     const tag = (e.target as HTMLElement | null)?.tagName;
-    if (e.metaKey || e.ctrlKey || e.altKey || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement | null)?.isContentEditable) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement | null)?.isContentEditable) return;
     const n = live.pending.length;
     if (!n) return;
     if (e.key === "j" || e.key === "k") {
       e.preventDefault();
-      selected = selected < 0 ? 0 : Math.min(n - 1, Math.max(0, selected + (e.key === "j" ? 1 : -1)));
-      document.querySelectorAll<HTMLElement>("[data-review-card]")[selected]?.scrollIntoView({ block: "nearest" });
+      const i = selected < 0 ? 0 : Math.min(n - 1, Math.max(0, selected + (e.key === "j" ? 1 : -1)));
+      selectedId = live.pending[i]!.id;
+      document.querySelectorAll<HTMLElement>("[data-review-card]")[i]?.scrollIntoView({ block: "nearest" });
     } else if ((e.key === "a" || e.key === "d") && selected >= 0 && selected < n) {
       e.preventDefault();
       const card = cards[selected];
       if (!card) return;
-      void (e.key === "a" ? card.approve() : card.decline());
-      selected = Math.min(selected, n - 2);
+      // The same path as the buttons: a consequential yes asks "Go ahead?" first, and a second a confirms it.
+      if (e.key === "a") card.approve(); else void card.decline();
     }
   }
   // The empty state is what you see most of the time, so it says what happens next.
@@ -95,7 +120,7 @@
     <div>
       <h1 class="title">{t("Inbox")}</h1>
       <p class="mt-2 text-[15px] text-mute">
-        {#if live.loaded}{live.pending.length === 1 ? t("1 waiting") : t("{n} waiting", { n: live.pending.length })} · {thisWeek.length === 1 ? t("1 decided this week") : t("{n} decided this week", { n: thisWeek.length })}{#if hasKeyboard && live.pending.length}<span class="hidden text-[13px] lg:inline">{" · "}<span class="mono">j</span> / <span class="mono">k</span> {t("to move")} · <span class="mono">a</span> {t("to approve")} · <span class="mono">d</span> {t("to decline")}</span>{/if}{/if}
+        {#if live.loaded}{live.pending.length === 1 ? t("1 waiting") : t("{n} waiting", { n: live.pending.length })} · {week.decided === 1 ? t("1 decided this week") : t("{n} decided this week", { n: week.decided })}{#if hasKeyboard && live.pending.length}<span class="hidden text-[13px] lg:inline">{" · "}<span class="mono">j</span> / <span class="mono">k</span> {t("to move")} · <span class="mono">a</span> {t("to approve")} · <span class="mono">d</span> {t("to decline")}</span>{/if}{/if}
       </p>
     </div>
     {#if !isApp}
@@ -114,17 +139,28 @@
         {:else}
           {#if live.pending.length > 1}
             <div class="flex flex-wrap items-center gap-2 text-[13px]">
-              <button class="btn btn-ok" disabled={busy} onclick={() => batch(true)}>{t("Approve all")}</button>
-              <button class="btn btn-bad" disabled={busy} onclick={() => batch(false)}>{t("Decline all")}</button>
+              <button class="btn btn-ok" disabled={busy || Boolean(plan)} onclick={() => planBatch(true)}>{t("Approve all")}</button>
+              <button class="btn btn-bad" disabled={busy || Boolean(plan)} onclick={() => planBatch(false)}>{t("Decline all")}</button>
               <span class="text-[12px] text-mute">{t("Read them first; \"all\" means all.")}</span>
             </div>
+            {#if plan}
+              <div class="panel-raised space-y-2 p-4 text-[13.5px]" role="dialog" aria-label={plan.approve ? t("Approve these?") : t("Decline these?")}>
+                <p class="font-medium">{plan.approve ? (plan.go.length === 1 ? t("Approve this 1?") : t("Approve these {n}?", { n: plan.go.length })) : (plan.go.length === 1 ? t("Decline this 1?") : t("Decline these {n}?", { n: plan.go.length }))}</p>
+                <ul class="list-disc space-y-0.5 pl-5 text-fg-2">{#each plan.go as x (x.id)}<li class="[overflow-wrap:anywhere]">{x.words}</li>{/each}</ul>
+                {#if plan.skip.length}<p class="text-mute">{t("Skipped:")}</p><ul class="list-disc space-y-0.5 pl-5 text-mute">{#each plan.skip as x (x.id)}<li class="[overflow-wrap:anywhere]">{x.words} · {x.why}</li>{/each}</ul>{/if}
+                <div class="flex flex-wrap gap-2 pt-1">
+                  {#if plan.go.length}<button class="btn {plan.approve ? 'btn-ok' : 'btn-bad'}" disabled={busy} onclick={batch}>{plan.approve ? t("Yes, approve {n}", { n: plan.go.length }) : t("Yes, decline {n}", { n: plan.go.length })}</button>{/if}
+                  <button class="btn" disabled={busy} onclick={() => (plan = null)}>{t("Not yet")}</button>
+                </div>
+              </div>
+            {/if}
             {#if crowded.length > 0 && crowded.length < new Set(live.pending.map((p) => p.agent)).size + 1}
               {#each crowded as c (c.agent)}
                 {#if c.count < live.pending.length}
                   <div class="flex flex-wrap items-center gap-2 text-[13px]">
                     <span class="text-fg-2">{t("{n} from {agent}.", { n: c.count, agent: displayName(c.agent) })}</span>
-                    <button class="btn btn-ok !py-1.5 !text-[12.5px]" disabled={busy} onclick={() => batch(true, c.agent)}>{t("Approve all from {agent}", { agent: displayName(c.agent) })}</button>
-                    <button class="btn btn-bad !py-1.5 !text-[12.5px]" disabled={busy} onclick={() => batch(false, c.agent)}>{t("Decline all from {agent}", { agent: displayName(c.agent) })}</button>
+                    <button class="btn btn-ok !py-1.5 !text-[12.5px]" disabled={busy || Boolean(plan)} onclick={() => planBatch(true, c.agent)}>{t("Approve all from {agent}", { agent: displayName(c.agent) })}</button>
+                    <button class="btn btn-bad !py-1.5 !text-[12.5px]" disabled={busy || Boolean(plan)} onclick={() => planBatch(false, c.agent)}>{t("Decline all from {agent}", { agent: displayName(c.agent) })}</button>
                   </div>
                 {/if}
               {/each}
@@ -153,14 +189,14 @@
           <div class="space-y-3">
             {#each live.grants as g (g.id)}
               <div class="text-[13.5px]">
-                <div class="flex items-start gap-2"><Mark name={g.agent} size={22} /><span class="min-w-0 [overflow-wrap:anywhere] leading-snug"><span class="font-bold" style="color: {colorOf(g.agent)}">{displayName(g.agent)}</span> {t("may {act} without asking", { act: actWords(g.tool, t) })}{#if g.scope}{" "}<span class="text-fg-2">{t("only when {key} is {value}", { key: g.scope.key, value: String(g.scope.value) })}</span>{/if} <span class="mono text-[11px] text-mute">{g.tool}</span></span></div>
-                <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-[30px] text-[12.5px] text-mute"><span>{t("ends {when} · used {n}×", { when: endsWords(g.expiresAt), n: g.uses })}</span><button class="tap hover:text-fg" style="color: var(--color-accent)" disabled={revoking === g.id} onclick={() => revoke(g.id)}>{revoking === g.id ? t("Revoking…") : t("Revoke")}</button></div>
+                <div class="flex items-start gap-2"><Mark name={g.agent} size={22} /><span class="min-w-0 [overflow-wrap:anywhere] leading-snug"><span class="font-bold" style="color: {colorOf(g.agent)}">{displayName(g.agent)}</span> {grantWords({ agent: g.agent, tool: g.tool, scope: g.scope ?? null }, t).replace(/^\S+\s/, "")} <span class="mono text-[11px] text-mute">{g.tool}</span></span></div>
+                <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-[30px] text-[12.5px] text-mute"><span>{t("ends {when} · used {n}×", { when: endsWords(g.expiresAt), n: g.uses })}</span><button class="tap min-w-11 justify-center px-2 hover:text-fg" style="color: var(--color-accent)" disabled={revoking === g.id} onclick={() => revoke(g.id)}>{revoking === g.id ? t("Revoking…") : t("Revoke")}</button></div>
               </div>
             {/each}
           </div>
           </div>
         {:else}
-          <p class="text-[13px] text-mute">{t("None. \"Approve for 24h\" on a card makes one.")}</p>
+          <p class="text-[13px] text-mute">{t("No temporary permissions. Open More on a request to allow it for 24 hours.")}</p>
         {/if}
       </div>
 
@@ -170,10 +206,11 @@
           <div class="panel rise divide-y divide-line overflow-hidden">
             {#each shownRecent as r (r.id)}
               <!-- The link lands on this ask's step in the run, opened and in view. -->
-              {@const phrase = describeAsk({ tool: r.tool, args: r.args ?? {} }, t).phrase}
+              {@const described = describeAsk({ tool: r.tool, args: r.args ?? {} }, t)}
+              {@const phrase = described.shape === "generic" ? actWords(r.tool, t) : described.phrase}
               <a href="{href('run', r.agent, r.runId)}?call={encodeURIComponent(r.callId)}" class="row flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 text-[13.5px]">
                 <span class="min-w-0 flex-1 truncate font-bold sm:w-[88px] sm:flex-none" style="color: {colorOf(r.agent)}">{displayName(r.agent)}</span>
-                <span class="order-last min-w-0 basis-full text-[13px] text-fg-2 [overflow-wrap:anywhere] sm:order-none sm:basis-0 sm:flex-1 sm:text-[13.5px]">{t("asked to {phrase}", { phrase })} <span class="mono text-[11px] text-mute">{r.tool}</span></span>
+                <span class="order-last min-w-0 basis-full text-[13px] text-fg-2 [overflow-wrap:anywhere] sm:order-none sm:basis-0 sm:flex-1 sm:text-[13.5px]">{t("asked to {phrase}", { phrase })}{#if !phrase.includes(r.tool)}{" "}<span class="mono text-[11px] text-mute">{r.tool}</span>{/if}</span>
                 {#if expired(r.decision?.by)}
                   <span class="tag tag-bad">{t("expired")}</span>
                 {:else}
@@ -192,12 +229,13 @@
     <aside class="min-w-0 space-y-4">
       <div class="panel lift rise p-4">
         <h2 class="label mb-2.5">{t("This week")}</h2>
-        <div class="flex gap-5">
-          <div><div class="text-[22px] font-extrabold tabular-nums">{thisWeek.length}</div><div class="text-[12px] text-mute">{t("asked")}</div></div>
-          <div><div class="text-[22px] font-extrabold tabular-nums" style="color: var(--color-ok)">{approvedN}</div><div class="text-[12px] text-mute">{t("approved")}</div></div>
-          <div><div class="text-[22px] font-extrabold tabular-nums" style="color: var(--color-bad)">{thisWeek.length - approvedN}</div><div class="text-[12px] text-mute">{t("declined")}</div></div>
+        <div class="flex flex-wrap gap-5">
+          <div><div class="text-[22px] font-extrabold tabular-nums">{week.decided}</div><div class="text-[12px] text-mute">{t("decided")}</div></div>
+          <div><div class="text-[22px] font-extrabold tabular-nums" style="color: var(--color-ok)">{week.approved}</div><div class="text-[12px] text-mute">{t("approved")}</div></div>
+          <div><div class="text-[22px] font-extrabold tabular-nums" style="color: var(--color-bad)">{week.declined}</div><div class="text-[12px] text-mute">{t("declined")}</div></div>
+          <div><div class="text-[22px] font-extrabold tabular-nums text-mute">{week.expired}</div><div class="text-[12px] text-mute">{t("expired")}</div></div>
         </div>
-        <p class="mt-2.5 text-[12.5px] text-mute">{t("Every ask waits a day, then counts as declined.")}</p>
+        <p class="mt-2.5 text-[12.5px] text-mute">{t("An ask nobody answers expires after a day; that is not a decline.")}</p>
       </div>
     </aside>
   </div>

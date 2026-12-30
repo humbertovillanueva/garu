@@ -39,17 +39,38 @@ export function askShape(toolId: string, a: Record<string, unknown>): AskShape {
   return "generic";
 }
 
-/** What a tool does, from its id alone ("post a message", "send an email", "write a file"), for a line that has no arguments at hand. */
+/**
+ * What a tool does, from its id alone ("post a message", "edit a file", "save a Linear issue"), for a line that has no
+ * arguments at hand: the known tools by name, and for anything else the id itself, so a guess never names the wrong act.
+ */
 export function actWords(toolId: string, t: T): string {
-  const tool = toolId.split(".").slice(1).join(".") || toolId;
+  const [server = "", ...rest] = toolId.split(".");
+  const tool = rest.join(".") || toolId;
   if (toolId === "garu.ask") return t("ask another agent");
-  if (toolId === "garu.remember" || toolId === "garu.forget") return t("change its notebook");
-  if (/draft/i.test(tool)) return t("create a draft");
-  if (/send|mail|reply/i.test(tool)) return t("send an email");
-  if (/post|publish|message|notify|announce|say|chat/i.test(tool)) return t("post a message");
-  if (/file|(^|_)(write|append)(_|$)/i.test(tool)) return t("write a file");
-  if (/exec|shell|command|run|bash|terminal/i.test(tool)) return t("run a command");
-  return t("call {tool}", { tool: toolId });
+  if (toolId === "garu.remember") return t("remember a note");
+  if (toolId === "garu.forget") return t("forget a note");
+  if (toolId === "garu.report") return t("report its outcome");
+  const KNOWN: Record<string, () => string> = {
+    read_file: () => t("read a file"), list_directory: () => t("list a folder"), list_allowed_directories: () => t("list its folders"),
+    write_file: () => t("write a file"), edit_file: () => t("edit a file"), append_file: () => t("add to a file"), delete_file: () => t("delete a file"),
+    create_draft: () => t("create a draft"), send: () => t("send an email"), send_email: () => t("send an email"),
+    search_threads: () => t("search the inbox"), get_thread: () => t("read an email"), list_labels: () => t("list the labels"), label_thread: () => t("label an email"),
+    list_events: () => t("read the calendar"), create_event: () => t("create a calendar event"),
+    post_message: () => t("post a message"), send_message: () => t("send a message"),
+    fetch_json: () => t("fetch a page"), fetch_text: () => t("fetch a page"),
+    save_issue: () => t("save a Linear issue"), create_issue: () => t("create a Linear issue"), save_comment: () => t("save a Linear comment"), list_issues: () => t("list Linear issues"),
+    exec: () => t("run a command"), shell: () => t("run a command"), run: () => t("run a command"),
+  };
+  if (server === "gmail" && tool === "send") return t("send an email");
+  const known = KNOWN[tool];
+  return known ? known() : t("use {tool}", { tool: toolId });
+}
+
+/** A permission in the same words before it is given and after: who may do what, how narrowly, for how long. */
+export function grantWords(g: { agent: string; tool: string; scope?: { key: string; value: unknown } | null }, t: T): string {
+  const agent = g.agent.charAt(0).toUpperCase() + g.agent.slice(1);
+  const act = actWords(g.tool, t);
+  return g.scope ? t("{agent} may {act} without asking, only when {key} is {value}, for 24 hours.", { agent, act, key: g.scope.key, value: String(g.scope.value) }) : t("{agent} may {act} without asking, with any arguments, for 24 hours.", { agent, act });
 }
 
 export function describeAsk(req: { tool: string; args: Record<string, unknown> }, t: T): AskWords {

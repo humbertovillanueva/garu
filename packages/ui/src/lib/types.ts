@@ -214,6 +214,8 @@ export interface Suggestion {
 export interface InboxResponse {
   pending: ApprovalRequest[];
   recent: ApprovalRequest[];
+  /** The last seven days' decisions, counted over every record by the day they were decided; absent from an older control room. */
+  week?: { decided: number; approved: number; declined: number; expired: number };
   grants: Grant[];
   suggestions: Suggestion[];
 }

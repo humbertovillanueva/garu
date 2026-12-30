@@ -93,7 +93,7 @@ export const api = {
   since: (at: string) => get<import("./types").SinceResponse>(`/api/since?at=${encodeURIComponent(at)}`),
   decide: (id: string, approve: boolean, forDuration?: string, note?: string, args?: Record<string, unknown>) => post<ApprovalRequest>(`/api/inbox/${id}/${approve ? "approve" : "deny"}`, { ...(forDuration ? { for: forDuration } : {}), ...(note ? { note } : {}), ...(args ? { args } : {}) }),
   diff: (id: string) => get<import("./types").WriteDiff>(`/api/inbox/${id}/diff`),
-  batch: (ids: string[], approve: boolean) => post<{ results: { id: string; ok: boolean }[] }>(`/api/inbox/batch`, { ids, approve }),
+  batch: (ids: string[], approve: boolean) => post<{ results: { id: string; ok: boolean; error?: string }[] }>(`/api/inbox/batch`, { ids, approve }),
   revokeGrant: (id: string) => post<unknown>(`/api/grants/${id}/revoke`),
   applySuggestion: (id: string) => post<{ applied: boolean; file: string }>(`/api/suggestions/${encodeURIComponent(id)}/apply`),
   dismissSuggestion: (id: string) => post<unknown>(`/api/suggestions/${encodeURIComponent(id)}/dismiss`),
@@ -151,6 +151,8 @@ export const live = $state({
   grants: [] as import("./types").Grant[],
   /** The asks already decided, newest first, as the inbox answers them: the Inbox page reads these instead of asking again. */
   recent: [] as ApprovalRequest[],
+  /** The week's decisions, counted by the server over every record. */
+  week: null as { decided: number; approved: number; declined: number; expired: number } | null,
   loaded: false,
   /** Why the first load failed, until one succeeds. Views show this instead of an endless skeleton. */
   loadError: null as string | null,
@@ -213,6 +215,7 @@ async function fetchCore(current: () => boolean): Promise<void> {
   live.suggestions = i.suggestions ?? [];
   live.grants = i.grants ?? [];
   live.recent = i.recent ?? [];
+  live.week = i.week ?? null;
   live.loaded = true;
   live.loadError = null;
 }

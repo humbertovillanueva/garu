@@ -1205,10 +1205,28 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         const events = store.run(decodeURIComponent(m[1]!), decodeURIComponent(m[2]!));
         return events ? json(res, events) : json(res, { error: t("no such run") }, 404);
       }
+      /** Why a yes cannot go for this request right now, in a sentence; null when it can. The one gate for single, bulk and 24-hour approvals. */
+      function approvalBlocker(id: string): string | null {
+        const r = inbox.get(id);
+        if (!r) return t("There is no request \"{id}\".", { id });
+        if (r.decision) return t("This request was already decided.");
+        if (Date.parse(r.expiresAt) <= Date.now()) return t("This request expired; nothing was done.");
+        const owner = discover().agents.find((x) => x.garufile.name === r.agent);
+        const tl = owner?.garufile.tools.find((x) => x.name === r.tool.split(".")[0]);
+        const st = tl ? signInState(tl) : "n/a";
+        if (st === "missing" || st === "ended") return t("{server} needs a sign-in before this can go; sign in again on {name}'s page first", { server: tl!.name, name: owner!.garufile.name });
+        return null;
+      }
       if (path === "/api/inbox") {
         const all = inbox.all();
+        // The week's decisions, counted over every record (the history below is capped at fifty), by the day they were decided.
+        const weekAgo = (() => { const d = new Date(); d.setDate(d.getDate() - 6); d.setHours(0, 0, 0, 0); return d.getTime(); })();
+        const decidedThisWeek = all.filter((r) => r.decision && Date.parse(r.decision.at) >= weekAgo);
+        const week = { decided: decidedThisWeek.length, approved: decidedThisWeek.filter((r) => r.decision!.approved).length, expired: decidedThisWeek.filter((r) => !r.decision!.approved && /expired/.test(r.decision!.by)).length, declined: 0 };
+        week.declined = week.decided - week.approved - week.expired;
         return json(res, {
           pending: inbox.pending(),
+          week,
           // The newest fifty decisions, newest decision first: an ask answered late (or expired a day later) sits where it was decided.
           recent: all.filter((r) => r.decision).sort((a, b) => b.decision!.at.localeCompare(a.decision!.at)).slice(0, 50),
           grants: grants.active().map((g) => ({ ...g, label: describeGrant(g) })),
@@ -1255,14 +1273,8 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         // The owner's edited arguments: an object, on an approve, never with a grant (the grant would cover the model's version, not theirs).
         const edited = d[2] === "approve" && body.args && typeof body.args === "object" && !Array.isArray(body.args) ? (body.args as Record<string, unknown>) : undefined;
         if (edited && body.for) return json(res, { error: t("An edited approval can't also be a 24h approval: the edit is yours, the grant would cover the model's version.") }, 400);
-        // A yes for a tool whose server has no sign-in, or one Google ended, would only fail at the call: say so first.
-        if (d[2] === "approve") {
-          const req0 = inbox.pending().find((p) => p.id === d[1]);
-          const owner = req0 && discover().agents.find((x) => x.garufile.name === req0.agent);
-          const tl = owner?.garufile.tools.find((x) => x.name === req0!.tool.split(".")[0]);
-          const st = tl ? signInState(tl) : "n/a";
-          if (st === "missing" || st === "ended") return json(res, { error: t("{server} needs a sign-in before this can go; sign in again on {name}'s page first", { server: tl!.name, name: owner!.garufile.name }) }, 409);
-        }
+        // The same gate as the batch: the ask must still be open, and a yes needs its server signed in.
+        if (d[2] === "approve") { const bad = approvalBlocker(d[1]!); if (bad) return json(res, { error: bad }, 409); }
         try {
           // The duration is checked before anything is decided: a bad one changes nothing.
           const durationMs = d[2] === "approve" && body.for ? parseDuration(body.for) : null;
@@ -1290,6 +1302,10 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         const body = (await readBody(req)) as { ids?: unknown; approve?: boolean };
         const results: { id: string; ok: boolean; error?: string }[] = [];
         for (const id of Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === "string") : []) {
+          // Each one passes the same gate as a single approval: still open, and for a yes, its server signed in. A decline
+          // is always allowed, so a disconnected service can still be told no.
+          const bad = body.approve ? approvalBlocker(id) : null;
+          if (bad) { results.push({ id, ok: false, error: bad }); continue; }
           try { inbox.decide(id, Boolean(body.approve), opts.decider); results.push({ id, ok: true }); }
           catch (e) { results.push({ id, ok: false, error: (e as Error).message }); }
         }
