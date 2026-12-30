@@ -2,6 +2,13 @@
 
 Every change to Garu, by day, newest first: each line is one commit's title, as the history has it. Written by `node scripts/changelog.mjs`.
 
+## 2026-12-30
+
+- run page: the headline follows the record, a named call is selected but not opened, the keyboard lands where it looks
+- runs: one execution fact on every page, and one Copy as text
+- runs: a run found dead counts as over, a second delivery supersedes a first miss, and the small places that still read the claim
+- runs: every approved call stands on its own, and a folded group says what is outstanding
+
 ## 2026-12-29
 
 - home: sign in from the first row
@@ -52,6 +59,10 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - agent page: the pane stays where you read inside an ask; the picker's sentence only promises what will fire
 - schedule: the scheduler's zone decides the instants, the viewer's zone shows them
 - schedule labels: the day stays when seconds are shown, and every wall-clock phrase names its zone
+- changelog: the agent profile, sideways, and the schedule's zone
+- sidebar: five agents by default, the same five folded or open, and a +N on the rail
+- run page: three facts first, the decision and the call's result apart, Start new run where it means something
+- run page and sidebar: five small things from review
 
 ## 2026-12-28
 
