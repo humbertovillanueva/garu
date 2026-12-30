@@ -50,27 +50,46 @@ export function actWords(toolId: string, t: T): string {
   if (toolId === "garu.remember") return t("remember a note");
   if (toolId === "garu.forget") return t("forget a note");
   if (toolId === "garu.report") return t("report its outcome");
-  const KNOWN: Record<string, () => string> = {
+  // Tools whose name says what they do whatever the server: files, messages, pages, commands.
+  const PLAIN: Record<string, () => string> = {
     read_file: () => t("read a file"), list_directory: () => t("list a folder"), list_allowed_directories: () => t("list its folders"),
     write_file: () => t("write a file"), edit_file: () => t("edit a file"), append_file: () => t("add to a file"), delete_file: () => t("delete a file"),
-    create_draft: () => t("create a draft"), send: () => t("send an email"), send_email: () => t("send an email"),
-    search_threads: () => t("search the inbox"), get_thread: () => t("read an email"), list_labels: () => t("list the labels"), label_thread: () => t("label an email"),
-    list_events: () => t("read the calendar"), create_event: () => t("create a calendar event"),
+    move_file: () => t("move a file"), create_directory: () => t("create a folder"), search_files: () => t("search files"),
     post_message: () => t("post a message"), send_message: () => t("send a message"),
     fetch_json: () => t("fetch a page"), fetch_text: () => t("fetch a page"),
-    save_issue: () => t("save a Linear issue"), create_issue: () => t("create a Linear issue"), save_comment: () => t("save a Linear comment"), list_issues: () => t("list Linear issues"),
     exec: () => t("run a command"), shell: () => t("run a command"), run: () => t("run a command"),
   };
-  if (server === "gmail" && tool === "send") return t("send an email");
-  const known = KNOWN[tool];
+  // Tools whose words belong to one service: "send an email" is Gmail's send, not any server's.
+  const BY_SERVER: Record<string, Record<string, () => string>> = {
+    gmail: {
+      send: () => t("send an email"), send_email: () => t("send an email"), create_draft: () => t("create a draft"),
+      search_threads: () => t("search the inbox"), get_thread: () => t("read an email"), list_labels: () => t("list the labels"), label_thread: () => t("label an email"),
+    },
+    calendar: { list_events: () => t("read the calendar"), get_event: () => t("read a calendar event"), create_event: () => t("create a calendar event") },
+    linear: {
+      save_issue: () => t("save a Linear issue"), create_issue: () => t("create a Linear issue"), get_issue: () => t("read a Linear issue"),
+      save_comment: () => t("save a Linear comment"), list_issues: () => t("list Linear issues"),
+    },
+    github: { create_issue: () => t("create a GitHub issue"), list_issues: () => t("list GitHub issues"), list_commits: () => t("list commits"), list_pull_requests: () => t("list pull requests") },
+  };
+  const known = PLAIN[tool] ?? BY_SERVER[server]?.[tool];
   return known ? known() : t("use {tool}", { tool: toolId });
 }
-
-/** A permission in the same words before it is given and after: who may do what, how narrowly, for how long. */
-export function grantWords(g: { agent: string; tool: string; scope?: { key: string; value: unknown } | null }, t: T): string {
+/** How long a permission lasts, from its length: "for 1 hour", "for 24 hours", "for 7 days". */
+export function spanWords(ms: number, t: T): string {
+  const hours = Math.round(ms / 3_600_000);
+  if (hours < 48) return hours === 1 ? t("for 1 hour") : t("for {n} hours", { n: hours });
+  const days = Math.round(ms / 86_400_000);
+  return days === 1 ? t("for 1 day") : t("for {n} days", { n: days });
+}
+/**
+ * A permission in one sentence: who may do what without asking, how narrowly, how long. The same words before it is
+ * given (the card's More, 24 hours) and after (the Inbox row, its recorded length: a `garu approve --for 7d` says 7 days).
+ */
+export function grantWords(g: { agent: string; tool: string; scope?: { key: string; value: unknown } | null; durationMs: number }, t: T): string {
   const agent = g.agent.charAt(0).toUpperCase() + g.agent.slice(1);
-  const act = actWords(g.tool, t);
-  return g.scope ? t("{agent} may {act} without asking, only when {key} is {value}, for 24 hours.", { agent, act, key: g.scope.key, value: String(g.scope.value) }) : t("{agent} may {act} without asking, with any arguments, for 24 hours.", { agent, act });
+  const act = actWords(g.tool, t), span = spanWords(g.durationMs, t);
+  return g.scope ? t("{agent} may {act} without asking, only when {key} is {value}, {span}.", { agent, act, key: g.scope.key, value: String(g.scope.value), span }) : t("{agent} may {act} without asking, with any arguments, {span}.", { agent, act, span });
 }
 
 export function describeAsk(req: { tool: string; args: Record<string, unknown> }, t: T): AskWords {

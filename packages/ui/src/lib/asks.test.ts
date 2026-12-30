@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askShape, describeAsk, personName, actWords, grantWords } from "./asks";
+import { askShape, describeAsk, personName, actWords, grantWords, spanWords } from "./asks";
 
 const t = (k: string, vars: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(vars[n] ?? `{${n}}`));
 
@@ -28,25 +28,36 @@ describe("describeAsk", () => {
 });
 
 describe("actWords and grantWords", () => {
-  const t = (k: string, v: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(v[n] ?? `{${n}}`));
-  it("names the known tools by what they do, never by a guess", () => {
+  it("names a known tool by what it does, qualified by its service, and an unknown one by its id", () => {
     expect(actWords("fs.read_file", t)).toBe("read a file");
     expect(actWords("fs.edit_file", t)).toBe("edit a file");
-    expect(actWords("fs.write_file", t)).toBe("write a file");
+    expect(actWords("any.write_file", t)).toBe("write a file");
     expect(actWords("gmail.create_draft", t)).toBe("create a draft");
     expect(actWords("gmail.send", t)).toBe("send an email");
-    expect(actWords("chat.send_message", t)).toBe("send a message");
-    expect(actWords("web.post_message", t)).toBe("post a message");
-    expect(actWords("linear.save_issue", t)).toBe("save a Linear issue");
     expect(actWords("calendar.create_event", t)).toBe("create a calendar event");
-    expect(actWords("garu.remember", t)).toBe("remember a note");
-  });
-  it("an unknown tool keeps its id, said neutrally", () => {
+    expect(actWords("linear.save_issue", t)).toBe("save a Linear issue");
+    expect(actWords("linear.create_issue", t)).toBe("create a Linear issue");
+    expect(actWords("github.create_issue", t)).toBe("create a GitHub issue");
+    expect(actWords("github.list_commits", t)).toBe("list commits");
+    expect(actWords("web.post_message", t)).toBe("post a message");
+    expect(actWords("phone.post_message", t)).toBe("post a message");
+    expect(actWords("web.fetch_json", t)).toBe("fetch a page");
+    expect(actWords("garu.ask", t)).toBe("ask another agent");
+    // a service's words never leak to another server, and a name alone is not a guess
+    expect(actWords("chat.send", t)).toBe("use chat.send");
+    expect(actWords("acme.create_issue", t)).toBe("use acme.create_issue");
+    expect(actWords("slack.send_email", t)).toBe("use slack.send_email");
     expect(actWords("acme.frobnicate", t)).toBe("use acme.frobnicate");
-    expect(actWords("linear.archive_project", t)).toBe("use linear.archive_project");
   });
-  it("a permission reads the same before and after it is given, and says when it is unrestricted", () => {
-    expect(grantWords({ agent: "pip", tool: "fs.write_file", scope: { key: "path", value: "notes.md" } }, t)).toBe("Pip may write a file without asking, only when path is notes.md, for 24 hours.");
-    expect(grantWords({ agent: "bea", tool: "gmail.create_draft", scope: null }, t)).toBe("Bea may create a draft without asking, with any arguments, for 24 hours.");
+
+  it("says a permission the same way before it is given and after, with its recorded length", () => {
+    const H = 3_600_000;
+    expect(grantWords({ agent: "vault", tool: "fs.write_file", scope: { key: "path", value: "notes.md" }, durationMs: 24 * H }, t)).toBe("Vault may write a file without asking, only when path is notes.md, for 24 hours.");
+    expect(grantWords({ agent: "pip", tool: "web.post_message", scope: null, durationMs: 24 * H }, t)).toBe("Pip may post a message without asking, with any arguments, for 24 hours.");
+    expect(grantWords({ agent: "pip", tool: "web.post_message", durationMs: 1 * H }, t)).toBe("Pip may post a message without asking, with any arguments, for 1 hour.");
+    expect(grantWords({ agent: "vault", tool: "fs.write_file", scope: { key: "path", value: "a.md" }, durationMs: 7 * 24 * H }, t)).toBe("Vault may write a file without asking, only when path is a.md, for 7 days.");
+    expect(spanWords(30 * 60_000, t)).toBe("for 1 hour");
+    expect(spanWords(36 * H, t)).toBe("for 36 hours");
+    expect(spanWords(48 * H, t)).toBe("for 2 days");
   });
 });

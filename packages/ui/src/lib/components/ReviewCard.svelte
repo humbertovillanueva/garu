@@ -14,6 +14,8 @@
   import { announce } from "../a11y.svelte";
   import { t } from "../i18n.svelte";
   import { describeAsk, grantWords } from "../asks";
+  import { coveredByGrant } from "../bulk";
+  import { editingAsks } from "../editing.svelte";
   import { displayName } from "../text";
   /** This card's element: where focus goes next is decided from its neighbours. */
   let cardEl = $state<HTMLElement | null>(null);
@@ -94,6 +96,9 @@
   }
   let draft = $state<Record<string, string>>({});
   function startEdit() { draft = Object.fromEntries(editable.map((k) => [k, a[k] as string])); editing = true; declining = false; }
+  // The page knows which asks are under edit: a bulk yes goes stale on one, a permission from another card waits for it.
+  $effect(() => { if (editing) editingAsks.add(req.id); else editingAsks.delete(req.id); });
+  $effect(() => () => editingAsks.delete(req.id));
   async function decide(approve: boolean, forDuration?: string) {
     if (busy) return; // a second tap, or Enter pressed twice in the note, decides nothing
     busy = true; error = null;
@@ -148,9 +153,12 @@
   const words = $derived(describeAsk({ tool: req.tool, args: a }, t));
   // The wider permission in the same words the Inbox will show once it is given: who may do what, how narrowly, how long.
   const grantScope = $derived(scopeKey ? { key: scopeKey, value: a[scopeKey] } : null);
-  const grantSentence = $derived(grantWords({ agent: req.agent, tool: req.tool, scope: grantScope }, t));
+  const grantSentence = $derived(grantWords({ agent: req.agent, tool: req.tool, scope: grantScope, durationMs: 24 * 3_600_000 }, t));
   /** The other asks already waiting that this permission would answer yes to at once (the server does that the moment it is given). */
-  const alsoCovered = $derived(live.pending.filter((p) => p.id !== req.id && p.agent === req.agent && p.tool === req.tool && (!scopeKey || JSON.stringify(p.args[scopeKey]) === JSON.stringify(a[scopeKey]))).length);
+  const covered = $derived(coveredByGrant({ id: req.id, agent: req.agent, tool: req.tool, args: a }, live.pending, scopeKey));
+  const alsoCovered = $derived(covered.length);
+  // One of those under edit on its own card: the permission would approve the model's original text, so it waits.
+  const coveredEditing = $derived(covered.filter((id) => editingAsks.has(id)).length);
   const askAgent = $derived(str("agent") ?? "");
   const object = $derived(words.object);
   const _objectUnused = $derived(shape === "file" ? fileName : shape === "email" ? (firstTo ? t("an email to {to}", { to: firstTo }) : t("an email")) : shape === "post" ? (postTo ? t("a message to {to}", { to: postTo }) : t("a message")) : shape === "command" ? t("a command") : shape === "ask" ? t("a question for {agent}", { agent: askAgent }) : shape === "note" ? t("a note") : req.tool);
@@ -318,14 +326,15 @@
     {:else if !confirming}
       {#if editable.length}<button class="tap min-w-11 justify-center px-2 text-[13.5px] hover:text-fg" style="color: var(--color-accent)" disabled={busy} onclick={startEdit}>{shape === "email" ? t("Edit the draft") : t("Edit")}</button>{/if}
       <!-- The wider permission sits behind More, with its scope spelled out, so it is never the quick tap. -->
-      {#if !downServer}
+      {#if !downServer && !editing}
         <!-- An inline disclosure, not a floating panel: the card grows, so every word and the button stay reachable on any screen. -->
         <details class="more basis-full" bind:open={moreOpen}>
           <summary class="tap -ml-2 inline-flex min-w-11 list-none items-center justify-center px-2 text-[13.5px] text-mute hover:text-fg [&::-webkit-details-marker]:hidden">{t("More")} <span aria-hidden="true">{moreOpen ? "▴" : "▾"}</span></summary>
           <div bind:this={moreEl} class="mt-2 rounded-xl border hairline bg-bg/40 p-3 text-[13px]">
             <p class="text-fg-2 [overflow-wrap:anywhere]">{grantSentence}</p>
             <p class="mt-1 text-[12.5px] text-mute [overflow-wrap:anywhere]">{grantScope ? t("Exactly: {key} = {value}.", { key: grantScope.key, value: String(grantScope.value) }) : t("Any arguments at all: the tool is not narrowed.")}{" "}{alsoCovered === 1 ? t("1 request already waiting would be approved with it, right away.") : alsoCovered > 1 ? t("{n} requests already waiting would be approved with it, right away.", { n: alsoCovered }) : t("Nothing else waiting matches it.")}{" "}{t("A permanent rule belongs in the Garufile.")}</p>
-            <button class="btn mt-3 !py-2.5 !text-[13.5px]" disabled={busy} onclick={() => decide(true, "24h")}>{t("Allow for 24 hours")}</button>
+            {#if coveredEditing}<p class="mt-1 text-[12.5px]" style="color: var(--color-ask)">{coveredEditing === 1 ? t("One of them is being edited; finish or cancel that edit first.") : t("{n} of them are being edited; finish or cancel those edits first.", { n: coveredEditing })}</p>{/if}
+            <button class="btn mt-3 !py-2.5 !text-[13.5px]" disabled={busy || coveredEditing > 0} onclick={() => decide(true, "24h")}>{t("Allow for 24 hours")}</button>
           </div>
         </details>
       {/if}

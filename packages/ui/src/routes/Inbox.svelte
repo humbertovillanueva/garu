@@ -9,6 +9,8 @@
   import { href, remembered, remember } from "../lib/router.svelte";
   import { when, until, expired, clock } from "../lib/format";
   import { describeAsk, actWords, grantWords } from "../lib/asks";
+  import { batchPayload, planBulk, stalePlan, type BulkPlan } from "../lib/bulk";
+  import { editingAsks } from "../lib/editing.svelte";
   import ReviewCard from "../lib/components/ReviewCard.svelte";
   import SuggestionCard from "../lib/components/SuggestionCard.svelte";
   import Mark from "../lib/components/Mark.svelte";
@@ -41,28 +43,33 @@
   // Agents with more than one ask waiting: each gets its own "all".
   const crowded = $derived.by(() => { const n = new Map<string, number>(); for (const p of live.pending) n.set(p.agent, (n.get(p.agent) ?? 0) + 1); return [...n.entries()].filter(([, c]) => c > 1).map(([agent, count]) => ({ agent, count })); });
   /** A bulk decision is planned first: the exact asks it would decide, and the ones it would skip and why; committed only on a second press. */
-  type Plan = { approve: boolean; agent?: string; go: { id: string; words: string }[]; skip: { id: string; words: string; why: string }[] };
-  let plan = $state<Plan | null>(null);
+  let plan = $state<BulkPlan | null>(null);
+  const bulkContext = {
+    isEditing: (id: string) => editingAsks.has(id),
+    signinMissing: (agent: string, server: string) => agentByName(agent)?.availability?.reasons.find((r) => r.kind === "signin" && r.server === server)?.server ?? null,
+    words: (p: { agent: string; tool: string; args?: Record<string, unknown> }) => `${displayName(p.agent)}: ${describeAsk({ tool: p.tool, args: p.args ?? {} }, t).phrase}`,
+  };
   function planBatch(approve: boolean, agent?: string) {
     notice = null;
-    const go: Plan["go"] = [], skip: Plan["skip"] = [];
-    live.pending.forEach((p, i) => {
-      if (agent && p.agent !== agent) return;
-      const words = `${displayName(p.agent)}: ${describeAsk({ tool: p.tool, args: p.args ?? {} }, t).phrase}`;
-      if (approve && cards[i]?.isEditing()) { skip.push({ id: p.id, words, why: t("being edited; approve it from its card") }); return; }
-      const down = approve ? agentByName(p.agent)?.availability?.reasons.find((r) => r.kind === "signin" && r.server === p.tool.split(".")[0]) : null;
-      if (down) { skip.push({ id: p.id, words, why: t("{server} needs a sign-in first", { server: down.server ?? "" }) }); return; }
-      go.push({ id: p.id, words });
-    });
-    plan = { approve, ...(agent ? { agent } : {}), go, skip };
+    plan = planBulk(live.pending, approve, agent, bulkContext, t);
   }
+  // The plan goes stale while it is read: an included card enters edit mode, or an ask goes. Then it is withdrawn and said so;
+  // the owner reads a fresh list before any yes. An ask that arrives meanwhile is simply not in it.
+  function staleWords(s: NonNullable<ReturnType<typeof stalePlan>>) {
+    return s.why === "editing" ? t("The list changed: {words} is being edited now. Press the button again to read it afresh.", { words: s.words }) : t("The list changed: {words} is no longer waiting. Press the button again to read it afresh.", { words: s.words });
+  }
+  $effect(() => { if (!plan) return; const s = stalePlan(plan, live.pending, (id) => editingAsks.has(id)); if (s) { plan = null; notice = staleWords(s); } });
   async function batch() {
     if (busy || !plan) return;
     const p = plan; plan = null;
+    // Checked again at the moment of the yes, against the page as it stands now.
+    const s = stalePlan(p, live.pending, (id) => editingAsks.has(id));
+    if (s) { notice = staleWords(s); return; }
     if (!p.go.length) return;
     busy = true; notice = null;
     try {
-      const { results } = await api.batch(p.go.map((x) => x.id), p.approve);
+      const { ids, approve } = batchPayload(p);
+      const { results } = await api.batch(ids, approve);
       const done = new Set(results.filter((r) => r.ok).map((r) => r.id));
       const skipped = results.filter((r) => !r.ok).map((r) => `${p.go.find((x) => x.id === r.id)?.words ?? r.id} (${r.error ?? t("already decided")})`);
       if (skipped.length) notice = (p.approve ? t("Not approved: {list}.", { list: skipped.join("; ") }) : t("Not declined: {list}.", { list: skipped.join("; ") }));
@@ -189,7 +196,7 @@
           <div class="space-y-3">
             {#each live.grants as g (g.id)}
               <div class="text-[13.5px]">
-                <div class="flex items-start gap-2"><Mark name={g.agent} size={22} /><span class="min-w-0 [overflow-wrap:anywhere] leading-snug"><span class="font-bold" style="color: {colorOf(g.agent)}">{displayName(g.agent)}</span> {grantWords({ agent: g.agent, tool: g.tool, scope: g.scope ?? null }, t).replace(/^\S+\s/, "")} <span class="mono text-[11px] text-mute">{g.tool}</span></span></div>
+                <div class="flex items-start gap-2"><Mark name={g.agent} size={22} /><span class="min-w-0 [overflow-wrap:anywhere] leading-snug"><span class="font-bold" style="color: {colorOf(g.agent)}">{displayName(g.agent)}</span> {grantWords({ agent: g.agent, tool: g.tool, scope: g.scope ?? null, durationMs: Date.parse(g.expiresAt) - Date.parse(g.createdAt) }, t).replace(/^\S+\s/, "")} <span class="mono text-[11px] text-mute">{g.tool}</span></span></div>
                 <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-[30px] text-[12.5px] text-mute"><span>{t("ends {when} · used {n}×", { when: endsWords(g.expiresAt), n: g.uses })}</span><button class="tap min-w-11 justify-center px-2 hover:text-fg" style="color: var(--color-accent)" disabled={revoking === g.id} onclick={() => revoke(g.id)}>{revoking === g.id ? t("Revoking…") : t("Revoke")}</button></div>
               </div>
             {/each}
