@@ -7,7 +7,7 @@
   import { href } from "../router.svelte";
   import { t } from "../i18n.svelte";
   import Mark from "./Mark.svelte";
-  import { palette } from "../palette.svelte";
+  import { palette, openPalette, closePalette } from "../palette.svelte";
   import { agentKeys, matchRank } from "../jump";
 
   type Item = { id: string; label: string; hint: string; keys: string; to: string; agent?: { name: string; status: string } };
@@ -48,11 +48,11 @@
   function onWindowKey(e: KeyboardEvent) {
     if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
-      palette.open = !palette.open;
+      if (palette.open) closePalette(); else openPalette();
       if (palette.open) { q = ""; cursor = 0; void tick().then(() => input?.focus()); }
     } else if (palette.open && e.key === "Escape") {
       e.preventDefault();
-      palette.open = false;
+      closePalette();
     }
   }
   function onInputKey(e: KeyboardEvent) {
@@ -65,7 +65,7 @@
 <svelte:window onkeydown={onWindowKey} />
 
 {#if palette.open}
-  <div class="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[12vh]" style="background: rgba(0,0,0,.45)" role="presentation" onclick={() => (palette.open = false)}>
+  <div class="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[12vh]" style="background: rgba(0,0,0,.45)" role="presentation" onclick={closePalette}>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
     <div class="panel-raised w-full max-w-[560px] overflow-hidden" role="dialog" aria-modal="true" aria-label={t("Jump to")} tabindex="-1" onclick={(e) => e.stopPropagation()}>
       <input bind:this={input} class="field !min-h-[52px] !rounded-none !border-0 !border-b hairline !text-[15px]" placeholder={t("An agent or a page; Esc closes")} aria-label={t("Jump to")} bind:value={q} oninput={() => (cursor = 0)} onkeydown={onInputKey} role="combobox" aria-expanded="true" aria-controls="jump-list" aria-activedescendant={active ? `jump-${active.id}` : undefined} aria-autocomplete="list" autocomplete="off" spellcheck="false" />

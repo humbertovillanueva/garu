@@ -6,7 +6,7 @@
   import { openPalette } from "../lib/palette.svelte";
   import Icon from "../lib/components/Icon.svelte";
   import { announce } from "../lib/a11y.svelte";
-  import { href } from "../lib/router.svelte";
+  import { href, remembered, remember } from "../lib/router.svelte";
   import { when, until, decidedBy, expired } from "../lib/format";
   import ReviewCard from "../lib/components/ReviewCard.svelte";
   import SuggestionCard from "../lib/components/SuggestionCard.svelte";
@@ -20,7 +20,8 @@
   const recent = $derived(live.recent.filter((x) => x.decision));
   // The newest five decisions, the rest a tap away: the history is the list most people never scroll.
   const SHOWN = 5;
-  let allRecent = $state(false);
+  let allRecent = $state(remembered("inbox.allRecent", false as boolean));
+  $effect(() => remember("inbox.allRecent", allRecent));
   const shownRecent = $derived(allRecent ? recent : recent.slice(0, SHOWN));
   const colorOf = (name: string) => { const k = agentByName(name)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
   // The week's decisions in three numbers: asked, approved, declined (expired counts as declined).

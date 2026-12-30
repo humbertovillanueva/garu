@@ -399,7 +399,7 @@
   /* The suggestions scroll sideways on a phone: the right edge fades to say so. */
   .scroll-cue { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
   /* On a phone the composer's buttons share the row and reach a thumb's height. */
-  @media (max-width: 639px) { .actions { width: 100%; } .actions > :global(.btn) { flex: 1 1 auto; min-height: 44px; } :global(.chip-tap) { min-height: 44px; } }
+  @media (max-width: 639px) { .actions { width: 100%; } .actions > :global(.btn), .item > :global(.btn) { flex: 1 1 auto; min-height: 44px; } :global(.chip-tap) { min-height: 44px; } }
   /* The parts of the brief that open something and are short enough to mark: a name, a number. */
   .brief a.strong, .brief a.name { text-decoration: underline dotted; text-decoration-color: color-mix(in oklab, var(--color-accent) 55%, transparent); text-underline-offset: 3px; }
   /* One thing that needs you: who, what it costs, the action. */

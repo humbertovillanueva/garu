@@ -214,7 +214,7 @@
     {:else if status === "parked"}
       <div class="panel px-4 py-3 text-[14px] text-fg-2" role="status">{t("Waiting for your answer in the inbox. The run picks up right where it stopped once you decide; nothing is held open meanwhile.")}</div>
     {:else if status === "error"}
-      <div class="panel px-4 py-3 text-[14px]" role="alert" style="border-color: color-mix(in oklab, var(--color-bad) 35%, var(--color-line))">{#if quota}{@const q = quota}{t("Gemini's daily limit for {model} is used up; it resets {when}. Add billing to the key, or switch the model.", { model: q.model, when: until(q.retryAt) })}{:else}{plainTimes(String(end?.event["summary"] ?? ""))}{/if}</div>
+      <div class="panel px-4 py-3 text-[14px]" role="alert" style="border-color: color-mix(in oklab, var(--color-bad) 35%, var(--color-line))">{#if quota}{@const q = quota}{t("Gemini's daily limit for {model} is used up; it resets {when}. Add billing to the key, or switch the model.", { model: q.model, when: until(q.retryAt) })}{:else if signInServerOf(String(end?.event["summary"] ?? ""))}{stoppedText}{:else}{plainTimes(String(end?.event["summary"] ?? ""))}{/if}</div>
     {/if}
     {#if doc}
       <article class="panel-raised rise p-5">

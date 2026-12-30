@@ -9,7 +9,7 @@
   import { api, live, loader, errorText, agentByName } from "../lib/api.svelte";
   import { KIND_COLOR, NO_FACE_COLOR } from "../lib/colors";
   import LoadError from "../lib/components/LoadError.svelte";
-  import { href, route } from "../lib/router.svelte";
+  import { href, route, remembered, remember } from "../lib/router.svelte";
   import { usd, clock, dayLabel, duration, statusLabel, runStatus, triggerLabel, plainTimes, localDay } from "../lib/format";
   import Status from "../lib/components/Status.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
@@ -22,7 +22,8 @@
   let runs = $state<RunSummary[] | null>(null);
   let error = $state<string | null>(null);
   // How many the page holds grows with "Show older runs"; a refresh reloads that many, so the view is kept.
-  let shown = $state(PAGE);
+  let shown = $state(remembered("runs.shown", PAGE as number));
+  $effect(() => remember("runs.shown", shown));
   let older = $state(false);
   const load = loader();
   // A word from a summary, from an ask's text (a draft's subject, a recipient) or from what an agent read or wrote

@@ -9,9 +9,42 @@ function parse(): void {
   route.query = Object.fromEntries(new URLSearchParams(search));
 }
 
+/**
+ * Back brings a page back as it was: the scroll position is kept per address, and a change that returns to the
+ * address before this one (Back) restores it once the page has grown enough; any other change starts at the top.
+ */
+const visited: string[] = [location.hash];
+const scrolls = new Map<string, number>();
+function restore(y: number, tries = 20): void {
+  if (document.documentElement.scrollHeight - innerHeight >= y || tries === 0) { scrollTo(0, y); return; }
+  setTimeout(() => restore(y, tries - 1), 50);
+}
+function onChange(): void {
+  const from = visited[visited.length - 1]!;
+  scrolls.set(from, scrollY);
+  parse();
+  const to = location.hash;
+  if (visited.length > 1 && visited[visited.length - 2] === to) {
+    visited.pop();
+    const y = scrolls.get(to) ?? 0;
+    requestAnimationFrame(() => restore(y));
+  } else {
+    visited.push(to);
+    scrollTo(0, 0);
+  }
+}
+
 export function startRouter(): void {
   parse();
-  addEventListener("hashchange", parse);
+  addEventListener("hashchange", onChange);
+}
+
+/** A page's small state (a list unfolded, how many rows) kept for this tab, so Back finds it as it was. */
+export function remembered<T extends string | number | boolean>(key: string, fallback: T): T {
+  try { const v = sessionStorage.getItem(`garu.page.${key}`); if (v === null) return fallback; return (typeof fallback === "number" ? Number(v) : typeof fallback === "boolean" ? v === "1" : v) as T; } catch { return fallback; }
+}
+export function remember(key: string, value: string | number | boolean): void {
+  try { sessionStorage.setItem(`garu.page.${key}`, typeof value === "boolean" ? (value ? "1" : "0") : String(value)); } catch { /* storage off: the page just starts fresh */ }
 }
 
 export function href(...segments: string[]): string {

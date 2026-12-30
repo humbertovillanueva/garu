@@ -87,7 +87,7 @@ export function reconcile(input: { runs: ReconRun[]; agents: ReconAgent[]; t: T 
     const text = server
       ? t("{service} is connected again. {agent} missed {what}.", { service: serviceName(server), agent: cap(a.name), what: missedWords! })
       : t("{agent} missed {what}.", { agent: cap(a.name), what: missedWords! });
-    missed.push({ kind: "missed", agent: a.name, runId: last.runId, href: last.href, restored: server, text, brief: t("{agent}'s {job} from {when} is ready to run again.", { agent: cap(a.name), job: job.noun, when: whenWords(last.startedAt, t) }), canRun: true });
+    missed.push({ kind: "missed", agent: a.name, runId: last.runId, href: last.href, restored: server, text, brief: t("{agent} missed {what}; it can run again now.", { agent: cap(a.name), what: missedWords! }), canRun: true });
   }
   return { historical, missed, holds };
 }
