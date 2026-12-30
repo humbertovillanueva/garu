@@ -1,4 +1,6 @@
+process.env["TZ"] = "America/Denver";
 import { describe, expect, it } from "vitest";
+import { Cron } from "croner";
 import { checkCron, cronRange, nextFires } from "./cron";
 
 describe("checkCron", () => {
@@ -31,6 +33,8 @@ describe("checkCron", () => {
 
 describe("nextFires", () => {
   const from = new Date(2026, 11, 29, 14, 10); // Tuesday
+  const stamp = (d: Date) => d.toString().slice(0, 24);
+  const byCroner = (cron: string, n: number, at: Date) => { const j = new Cron(cron, { paused: true }); try { return j.nextRuns(n, at).map(stamp); } finally { j.stop(); } };
   it("weekdays at eight: tomorrow and the day after", () => {
     expect(nextFires("0 8 * * 1-5", 2, from).map((d) => d.toString().slice(0, 21))).toEqual(["Wed Dec 30 2026 08:00", "Thu Dec 31 2026 08:00"]);
   });
@@ -42,5 +46,25 @@ describe("nextFires", () => {
   });
   it("gives nothing for a broken schedule", () => {
     expect(nextFires("99 99 * * *", 2, from)).toEqual([]);
+  });
+  // The scheduler's answers, at half past nine on a Tuesday night: a weekly, a monthly, one with seconds, and a mix.
+  const night = new Date(2026, 11, 29, 21, 30, 10);
+  it("a weekly schedule: two Mondays, never the same day twice", () => {
+    const got = nextFires("0 8 * * 1", 2, night).map(stamp);
+    expect(got).toEqual(["Mon Jan 04 2027 08:00:00", "Mon Jan 11 2027 08:00:00"]);
+    expect(got).toEqual(byCroner("0 8 * * 1", 2, night));
+  });
+  it("a monthly schedule: the 15th of January, then of February", () => {
+    const got = nextFires("0 8 15 * *", 2, night).map(stamp);
+    expect(got).toEqual(["Fri Jan 15 2027 08:00:00", "Mon Feb 15 2027 08:00:00"]);
+    expect(got).toEqual(byCroner("0 8 15 * *", 2, night));
+  });
+  it("six fields: the seconds count, as the scheduler counts them", () => {
+    const got = nextFires("30 * * * * *", 2, night).map(stamp);
+    expect(got).toEqual(["Tue Dec 29 2026 21:30:30", "Tue Dec 29 2026 21:31:30"]);
+    expect(got).toEqual(byCroner("30 * * * * *", 2, night));
+  });
+  it("a mix of frequencies agrees with the scheduler on every date", () => {
+    for (const cron of ["0 8 * * 1", "0 8 15 * *", "30 * * * * *", "0 21,23 * * *", "0 0 1 1 *", "@weekly", "*/15 9-17 * * 1-5"]) expect(nextFires(cron, 3, night).map(stamp), cron).toEqual(byCroner(cron, 3, night));
   });
 });

@@ -801,6 +801,7 @@ export const es: Record<string, string> = {
   "Every hour from 8 AM to 6 PM, weekdays": "Cada hora de 8 AM a 6 PM, entre semana",
   "Every evening at 9:00 PM": "Cada noche a las 9:00 PM",
   "Next: {first}, then {second} ({tz}).": "Próximas: {first}, luego {second} ({tz}).",
+  "Next: {first} ({tz}).": "Próxima: {first} ({tz}).",
   "Schedules are off right now, so this one waits.": "Los horarios están apagados ahora, así que este espera.",
   "When should {name} run?": "¿Cuándo debe correr {name}?",
   "{first}, then {second}": "{first}, luego {second}",

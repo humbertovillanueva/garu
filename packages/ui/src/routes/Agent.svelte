@@ -731,7 +731,7 @@
           <h3 class="label mb-2">{t("Schedule")}</h3>
           {#if !schedOpen}
             <p class="text-[15px] text-fg">{crons.length ? scheduleWords : t("Only when asked")}{#if a.paused} · <span style="color: var(--color-ask)">{t("paused")}</span>{/if}</p>
-            {#if crons.length && currentFires.length && live.up && !a.paused}<p class="mt-1 text-[13px] text-mute">{t("Next: {first}, then {second} ({tz}).", { first: humanTime(currentFires[0]!.toISOString()), second: humanTime(currentFires[1]?.toISOString() ?? currentFires[0]!.toISOString()), tz })}</p>{/if}
+            {#if crons.length && currentFires.length && live.up && !a.paused}<p class="mt-1 text-[13px] text-mute">{currentFires[1] ? t("Next: {first}, then {second} ({tz}).", { first: humanTime(currentFires[0]!.toISOString()), second: humanTime(currentFires[1].toISOString()), tz }) : t("Next: {first} ({tz}).", { first: humanTime(currentFires[0]!.toISOString()), tz })}</p>{/if}
             {#if crons.length && !live.up}<p class="mt-1 text-[13px]" style="color: var(--color-ask)">{t("Schedules are off right now, so this one waits.")}</p>{/if}
             {#if !live.demo}
               <div class="mt-3 flex flex-wrap gap-2">
@@ -746,13 +746,13 @@
                 {@const fires = p.cron ? nextFires(p.cron, 2) : []}
                 <label class="flex cursor-pointer items-start gap-3 rounded-lg border hairline px-3 py-2.5 text-[13.5px]" class:bg-panel-3={presetOf(form.cron) === p.id}>
                   <input type="radio" name="preset" class="mt-1" checked={presetOf(form.cron) === p.id} onchange={() => { form.cron = p.cron; cronAdvanced = false; }} />
-                  <span class="min-w-0 flex-1"><span class="block font-medium text-fg">{p.id === "manual" && crons.length > 1 ? t("Remove this schedule") : p.words()}</span>{#if fires.length}<span class="block text-[12.5px] text-mute">{t("{first}, then {second}", { first: humanTime(fires[0]!.toISOString()), second: humanTime(fires[1]?.toISOString() ?? fires[0]!.toISOString()) })}</span>{:else if p.id === "manual" && crons.length > 1}<span class="block text-[12.5px] text-mute">{t("{name} still runs {others}", { name: displayName(a.name), others })}</span>{/if}</span>
+                  <span class="min-w-0 flex-1"><span class="block font-medium text-fg">{p.id === "manual" && crons.length > 1 ? t("Remove this schedule") : p.words()}</span>{#if fires.length}<span class="block text-[12.5px] text-mute">{fires[1] ? t("{first}, then {second}", { first: humanTime(fires[0]!.toISOString()), second: humanTime(fires[1].toISOString()) }) : humanTime(fires[0]!.toISOString())}</span>{:else if p.id === "manual" && crons.length > 1}<span class="block text-[12.5px] text-mute">{t("{name} still runs {others}", { name: displayName(a.name), others })}</span>{/if}</span>
                 </label>
               {/each}
               {#if presetOf(form.cron) === "custom"}
                 <label class="flex cursor-pointer items-start gap-3 rounded-lg border hairline bg-panel-3 px-3 py-2.5 text-[13.5px]">
                   <input type="radio" name="preset" class="mt-1" checked />
-                  <span class="min-w-0 flex-1"><span class="block font-medium text-fg">{t("As written: {words}", { words: cronLabel(form.cron) })}</span>{#if previewFires.length}<span class="block text-[12.5px] text-mute">{t("{first}, then {second}", { first: humanTime(previewFires[0]!.toISOString()), second: humanTime(previewFires[1]?.toISOString() ?? previewFires[0]!.toISOString()) })}</span>{/if}</span>
+                  <span class="min-w-0 flex-1"><span class="block font-medium text-fg">{t("As written: {words}", { words: cronLabel(form.cron) })}</span>{#if previewFires.length}<span class="block text-[12.5px] text-mute">{previewFires[1] ? t("{first}, then {second}", { first: humanTime(previewFires[0]!.toISOString()), second: humanTime(previewFires[1].toISOString()) }) : humanTime(previewFires[0]!.toISOString())}</span>{/if}</span>
                 </label>
               {/if}
             </fieldset>

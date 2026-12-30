@@ -3,6 +3,8 @@
  * too, but a form should say which field is wrong before the server does, and a preview must never turn
  * "99 99 * * *" into "Daily 4:39 AM" by rolling the clock over.
  */
+import { Cron } from "croner";
+
 export type CronField = "minute" | "hour" | "day" | "month" | "weekday";
 const FIELDS: { name: CronField; min: number; max: number; names?: Record<string, number> }[] = [
   { name: "minute", min: 0, max: 59 },
@@ -49,46 +51,15 @@ export function checkCron(text: string): CronCheck {
 /** The allowed range of a field, for the sentence that names it. */
 export const cronRange = (field: CronField): string => { const f = FIELDS.find((x) => x.name === field)!; return `${f.min}–${f.max}`; };
 
-/** Does a five-field value list ("1-5", a star with a step, "8,13", "*") cover n? Names are resolved to numbers here. */
-function covers(field: string, n: number, min: number, max: number, names?: Record<string, number>): boolean {
-  const num = (s: string) => { const k = s.toLowerCase(); return names && k in names ? names[k]! : Number(s); };
-  for (const item of field.split(",")) {
-    const [range = "", stepS] = item.split("/");
-    const step = stepS ? Number(stepS) : 1;
-    let lo: number, hi: number;
-    if (range === "*") { lo = min; hi = max; }
-    else if (range.includes("-")) { const [a, b] = range.split("-"); lo = num(a!); hi = num(b!); }
-    else { lo = hi = num(range); if (stepS) hi = max; }
-    if (n < lo || n > hi) continue;
-    if ((n - lo) % step === 0) return true;
-  }
-  return false;
-}
-
 /**
- * The next `count` times a five-field cron fires after `from`, on this clock, minute by minute (a week of minutes
- * at most, then it gives up: a schedule that fires less often than weekly is previewed by the server's words instead).
- * Sunday is 0 or 7. Only for a preview under a picker: the scheduler itself decides when a run happens.
+ * The next `count` times a cron fires after `from`, decided by the scheduler's own library (croner), so the picker's
+ * preview and the runtime cannot disagree: the same six-field seconds, day-of-month and weekday rules, on this
+ * clock. A pattern that does not parse gives nothing; a pattern with fewer than `count` times ahead gives the ones it has.
  */
 export function nextFires(cron: string, count: number, from: Date = new Date()): Date[] {
   if (!checkCron(cron).ok) return [];
-  let parts = cron.trim().split(/\s+/);
-  if (parts.length === 1) { const nick: Record<string, string> = { "@hourly": "0 * * * *", "@daily": "0 0 * * *", "@weekly": "0 0 * * 0", "@monthly": "0 0 1 * *", "@yearly": "0 0 1 1 *", "@annually": "0 0 1 1 *" }; parts = (nick[parts[0]!.toLowerCase()] ?? "").split(" "); if (parts.length !== 5) return []; }
-  if (parts.length === 6) parts = parts.slice(1);
-  const [mi, ho, dom, mon, dow] = parts as [string, string, string, string, string];
-  const out: Date[] = [];
-  const d = new Date(from); d.setSeconds(0, 0); d.setMinutes(d.getMinutes() + 1);
-  for (let i = 0; i < 7 * 24 * 60 && out.length < count; i++, d.setMinutes(d.getMinutes() + 1)) {
-    if (!covers(mi, d.getMinutes(), 0, 59)) continue;
-    if (!covers(ho, d.getHours(), 0, 23)) continue;
-    if (!covers(mon, d.getMonth() + 1, 1, 12, FIELDS[3]!.names)) continue;
-    const wd = d.getDay();
-    const dayOk = covers(dom, d.getDate(), 1, 31);
-    const weekOk = covers(dow, wd, 0, 7, FIELDS[4]!.names) || (wd === 0 && covers(dow, 7, 0, 7, FIELDS[4]!.names));
-    // Like cron: when both day fields are restricted, either one matching is enough.
-    const ok = dom === "*" ? weekOk : dow === "*" ? dayOk : dayOk || weekOk;
-    if (!ok) continue;
-    out.push(new Date(d));
-  }
-  return out;
+  let job: Cron | null = null;
+  try { job = new Cron(cron.trim(), { paused: true }); return job.nextRuns(count, from); }
+  catch { return []; }
+  finally { job?.stop(); }
 }
