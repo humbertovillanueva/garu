@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCron, cronRange } from "./cron";
+import { checkCron, cronRange, nextFires } from "./cron";
 
 describe("checkCron", () => {
   it("takes the shapes a Garufile uses", () => {
@@ -26,5 +26,21 @@ describe("checkCron", () => {
   it("names a field's range", () => {
     expect(cronRange("hour")).toBe("0–23");
     expect(cronRange("weekday")).toBe("0–7");
+  });
+});
+
+describe("nextFires", () => {
+  const from = new Date(2026, 11, 29, 14, 10); // Tuesday
+  it("weekdays at eight: tomorrow and the day after", () => {
+    expect(nextFires("0 8 * * 1-5", 2, from).map((d) => d.toString().slice(0, 21))).toEqual(["Wed Dec 30 2026 08:00", "Thu Dec 31 2026 08:00"]);
+  });
+  it("skips the weekend, takes lists and steps, and reads a nickname", () => {
+    const fri = new Date(2027, 0, 1, 9, 0);
+    expect(nextFires("0 8,13 * * 1-5", 2, fri).map((d) => d.toString().slice(0, 21))).toEqual(["Fri Jan 01 2027 13:00", "Mon Jan 04 2027 08:00"]);
+    expect(nextFires("*/30 * * * *", 2, from).map((d) => d.getMinutes())).toEqual([30, 0]);
+    expect(nextFires("@hourly", 1, from)[0]!.getMinutes()).toBe(0);
+  });
+  it("gives nothing for a broken schedule", () => {
+    expect(nextFires("99 99 * * *", 2, from)).toEqual([]);
   });
 });
