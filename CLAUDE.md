@@ -279,6 +279,9 @@ temp path hidden); `scripts/play-shots.mjs` makes the Play and App Store cards f
   as a small tag beside it, never "wants to post post_message". Long mono labels (grants, paths) must
   wrap: the Inbox has to fit a 240 pt-wide phone (large display zoom) without sideways scroll.
 - Phone-side preferences live in `lib/prefs.svelte.ts` (localStorage), not on the server.
+- The agent page on a phone held sideways (450px tall or less): the header is one row, the box stays one line and the thread may
+  close up until the box has the keyboard; then the page sets `html.typing` and both phone bars fold away (`app.css`) so the
+  thread gets the height. Never shrink Tailwind's `--spacing` to tighten a layout: every `w-11`/`h-11` is built from it.
 - Builds and the page: `vite.config.ts` writes the build stamp into `index.html` (`<meta name="garu-build">`),
   the live stream's hello carries the stamp of the page the server serves, and a browser page with another
   stamp reloads itself (`api.svelte.ts`). The service worker is network-first and hands out the last good

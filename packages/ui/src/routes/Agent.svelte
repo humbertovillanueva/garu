@@ -149,16 +149,24 @@
   let composer = $state<HTMLDivElement | null>(null);
   function fitPane() {
     const p = pane; if (!p) return;
-    const below = (composer?.getBoundingClientRect().height ?? 0) + 12 + 16;
+    // The box, its gap, and a little air under it; sideways, almost none.
+    const below = (composer?.getBoundingClientRect().height ?? 0) + 12 + (sideways ? 4 : 16);
     // The phone's tab bar covers the bottom of the screen; on a desktop it is not drawn.
     const bar = document.querySelector("nav.phonebar")?.getBoundingClientRect();
     const tab = bar && bar.height > 0 ? Math.max(0, innerHeight - bar.top) : 0;
-    // A short screen keeps a few lines of thread; a tall one keeps more.
-    p.style.maxHeight = `${Math.max(innerHeight < 700 ? 48 : 150, Math.round(innerHeight - p.getBoundingClientRect().top - below - tab))}px`;
+    // A short screen keeps a line or two of thread; a tall one keeps more. Sideways on a phone, the box comes first.
+    p.style.maxHeight = `${Math.max(innerHeight < 450 ? (typing ? 48 : 0) : innerHeight < 700 ? 48 : 150, Math.round(innerHeight - p.getBoundingClientRect().top - below - tab))}px`;
   }
   $effect(() => { view; pending.length; messages; a?.status; if (view !== "talk") return; void tick().then(fitPane); });
   $effect(() => { const c = composer; if (!c || typeof ResizeObserver === "undefined") return; const ro = new ResizeObserver(() => fitPane()); ro.observe(c); return () => ro.disconnect(); });
-  function toLatest(smooth = true) { const p = pane; if (p) p.scrollTo({ top: p.scrollHeight, behavior: smooth ? scrollBehavior() : "instant" }); }
+  // The end of the thread; or, when an ask taller than the pane is waiting there, the top of its card, so what it
+  // wants to do is read before the button that lets it.
+  function toLatest(smooth = true) {
+    const p = pane; if (!p) return;
+    const card = p.querySelector<HTMLElement>(".askcard");
+    const top = card && card.offsetHeight > p.clientHeight - 16 ? card.getBoundingClientRect().top - p.getBoundingClientRect().top + p.scrollTop - 8 : p.scrollHeight;
+    p.scrollTo({ top, behavior: smooth ? scrollBehavior() : "instant" });
+  }
   // Opening the page lands on the newest messages: once when they arrive, and once more after the pane has its size.
   let landed = false;
   $effect(() => { if (view !== "talk" || landed || !pane || messages === null) return; landed = true; void tick().then(() => { fitPane(); toLatest(false); requestAnimationFrame(() => { fitPane(); toLatest(false); }); setTimeout(() => toLatest(false), 350); }); });
@@ -226,7 +234,15 @@
   let box = $state<HTMLTextAreaElement | null>(null);
   // The box grows with its text to a cap, then scrolls inside, so Send never leaves the screen.
   let shortScreen = $state(typeof innerHeight === "number" && innerHeight < 700);
-  $effect(() => { note; shortScreen; if (!box) return; box.style.height = "auto"; box.style.height = note ? `${Math.min(box.scrollHeight, shortScreen ? 64 : 120)}px` : ""; });
+  // Sideways on a phone (450px or less): the box stays one line and the thread may close up until you type.
+  let sideways = $state(typeof innerHeight === "number" && innerHeight < 450);
+  // A phone held sideways has little height. While you type there, the two phone bars fold away (app.css, under
+  // `html.typing` at 450px or less) and the thread takes the room; they come back when the box loses the keyboard.
+  // Send keeps the keyboard (its mousedown does not take the focus), so the bars stay put through a send.
+  let typing = $state(false);
+  function leaveBox() { setTimeout(() => { if (document.activeElement !== box) typing = false; }, 150); }
+  $effect(() => { document.documentElement.classList.toggle("typing", typing); const t1 = setTimeout(fitPane, 0), t2 = setTimeout(fitPane, 150); return () => { clearTimeout(t1); clearTimeout(t2); document.documentElement.classList.remove("typing"); }; });
+  $effect(() => { note; shortScreen; sideways; typing; if (!box) return; box.style.height = "auto"; box.style.height = note ? `${Math.min(box.scrollHeight, sideways && !typing ? 42 : shortScreen ? 64 : 120)}px` : ""; });
 
   let loadError = $state<string | null>(null);
   const loadRuns = loader(), loadChat = loader();
@@ -497,7 +513,7 @@
   }
 </script>
 
-<svelte:window onresize={() => { shortScreen = innerHeight < 700; fitPane(); revealTab(); }} onkeydown={(e) => { if (e.key === "Escape" && menuOpen) { e.preventDefault(); closeMenu(); } }} />
+<svelte:window onresize={() => { shortScreen = innerHeight < 700; sideways = innerHeight < 450; fitPane(); revealTab(); }} onkeydown={(e) => { if (e.key === "Escape" && menuOpen) { e.preventDefault(); closeMenu(); } }} />
 
 {#if !live.loaded}
   <Skeleton rows={3} h={80} />
@@ -506,7 +522,7 @@
 {:else}
   {@const canRun = a.configured && !live.demo && a.status !== "needs-setup"}
   {@const busyNow = a.status === "working" || a.status === "waiting"}
-  <section class="profile space-y-5">
+  <section class="profile">
     <!-- Header: who this is, how it is, what it does next; the actions at the right; details folded. -->
     <header class="rise relative flex items-start gap-3 sm:gap-4">
       <span class="flex-none max-sm:hidden"><Mark name={a.name} size={72} status={a.status} /></span>
@@ -516,15 +532,16 @@
           <h1 class="text-[24px] font-extrabold leading-none tracking-tight sm:text-[32px]" style="color: {a.persona?.kind ? KIND_COLOR[a.persona.kind] : 'var(--color-fg)'}">{displayName(a.name)}</h1>
           {#if role}<span class="text-[13px] font-medium text-mute max-sm:hidden">{role}</span>{/if}
           <Status status={a.status === "scheduled" ? "sleeping" : a.status} />
+          <span class="land-only min-w-0 truncate text-[13px] text-mute">{headLine}</span>
           <div class="relative ml-auto flex items-center gap-2">
-            {#if canRun}<button class="btn !py-1.5 !text-[13px] max-sm:grid max-sm:h-11 max-sm:w-11 max-sm:place-items-center max-sm:!p-0" disabled={starting || busyNow || a.capped} onclick={run} aria-label={t("Run now")} title={t("Run the agent's standing job now; a message below goes along as a note")}><span class="inline-flex items-center gap-1"><Icon name="play" size={13} /><span class="max-sm:hidden"> {t("Run now")}</span></span></button>{/if}
+            {#if canRun}<button class="btn flex-none !py-1.5 !text-[13px] max-sm:grid max-sm:h-11 max-sm:w-11 max-sm:place-items-center max-sm:!p-0" disabled={starting || busyNow || a.capped} onclick={run} aria-label={t("Run now")} title={t("Run the agent's standing job now; a message below goes along as a note")}><span class="inline-flex items-center gap-1"><Icon name="play" size={13} /><span class="max-sm:hidden"> {t("Run now")}</span></span></button>{/if}
             {#if a.configured && !live.demo}
-              <button bind:this={menuButton} class="btn grid h-9 w-9 place-items-center !p-0 text-[18px] leading-none max-lg:h-11 max-lg:w-11" aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("More actions for {name}", { name: displayName(a.name) })} onclick={() => (menuOpen ? closeMenu() : openMenu())}>…</button>
+              <button bind:this={menuButton} class="btn grid h-9 w-9 flex-none place-items-center !p-0 text-[18px] leading-none max-lg:h-11 max-lg:w-11" aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("More actions for {name}", { name: displayName(a.name) })} onclick={() => (menuOpen ? closeMenu() : openMenu())}>…</button>
             {/if}
           </div>
         </div>
         {#if a.description}<p class="short-hide mt-1 text-[14px] leading-snug text-fg-2 max-sm:line-clamp-1">{a.description}</p>{/if}
-        <p class="mt-1 text-[13px] text-mute">{#if role}<span class="sm:hidden">{role}{" · "}</span>{/if}<span class="whitespace-nowrap">{headLine}</span></p>
+        <p class="headline mt-1 text-[13px] text-mute">{#if role}<span class="sm:hidden">{role}{" · "}</span>{/if}<span class="whitespace-nowrap">{headLine}</span></p>
         {#each a.signInExpiring ?? [] as s (s.server)}
           <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] [overflow-wrap:anywhere]" style="color: var(--color-ask)"><span>{s.ended ? t("Its {server} sign-in ended {when}; Google ends one at 7 days.", { server: serviceName(s.server), when: humanTime(s.endsAt) }) : s.endsAt ? t("Its {server} sign-in ends {when}; Google ends one at 7 days.", { server: serviceName(s.server), when: until(s.endsAt) }) : t("Its {server} sign-in is {days} days old; Google ends it at 7.", { server: serviceName(s.server), days: s.days })}{#if isApp} {t("Sign in again on your computer.")}{/if}</span>{#if !isApp}<button type="button" class="btn py-0.5 text-[12.5px]" disabled={signingIn === s.server} aria-label={signingIn === s.server ? undefined : t("Sign in again to {server}", { server: serviceName(s.server) })} onclick={() => signIn(s.server)}>{signingIn === s.server ? t("Waiting for the other tab…") : t("Sign in again")}</button>{/if}</p>
         {/each}
@@ -545,7 +562,7 @@
       {#if menuOpen}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="fixed inset-0 z-50" onclick={() => closeMenu(false)} onkeydown={() => {}}></div>
-        <div class="menu" role="menu" style="top: {menuAt.top}px; right: {menuAt.right}px; max-height: calc(100vh - {menuAt.top + 12}px); overflow-y: auto">
+        <div class="menu" role="menu" style="top: {menuAt.top}px; right: {menuAt.right}px; max-height: calc(100dvh - {menuAt.top + 4}px); overflow-y: auto">
           <button role="menuitem" onclick={() => { closeMenu(false); show("settings"); startJob(); landOn("job-editor"); }}>{t("Change what it does")}</button>
           <button role="menuitem" onclick={() => { closeMenu(false); show("schedule"); startSchedule(); landOn("schedule-editor"); }}>{t("Change the schedule")}</button>
           <button role="menuitem" onclick={() => { closeMenu(false); show("settings"); startRules(); landOn("rules-editor"); }}>{t("Change the rules")}</button>
@@ -597,10 +614,10 @@
           </div>
         {/if}
 
-        {#each pending as r (r.id)}<ReviewCard req={r} />{/each}
+        {#each pending as r (r.id)}<div class="askcard"><ReviewCard req={r} /></div>{/each}
         <div bind:this={bottom}></div>
         </div>
-        {#if farUp}<button class="btn absolute bottom-3 right-3 z-10 !rounded-full !py-2 !text-[12.5px] shadow-lg" onclick={() => toLatest()}>{t("Jump to latest")} ↓</button>{/if}
+        {#if farUp}<button class="btn absolute bottom-3 right-3 z-10 !rounded-full !py-2 !text-[12.5px] shadow-lg" onmousedown={(e) => e.preventDefault()} onclick={() => toLatest()}>{t("Jump to latest")} ↓</button>{/if}
         </div>
 
         {#if a.configured && pending.length === 0 && a.status === "needs-setup"}
@@ -621,8 +638,8 @@
               <div class="chips mb-2 flex flex-wrap gap-1.5">{#each chips as c (c)}<button class="tap rounded-full border hairline px-3 py-1 text-[12.5px] text-fg-2 hover:text-fg" onclick={() => { note = c; box?.focus(); }}>{c}</button>{/each}</div>
             {/if}
             <div class="flex items-end gap-2">
-              <textarea bind:this={box} class="field min-h-[42px] flex-1 resize-none overflow-y-auto" rows="1" placeholder={busyNow ? (a.status === "working" ? t("{name} is working…", { name: displayName(a.name) }) : t("Waiting for your decision above")) : hasKeyboard ? t("Message {name}  ({key}↵)", { name: displayName(a.name), key: modKey }) : t("Message {name}", { name: displayName(a.name) })} aria-label={t("Message {name}", { name: displayName(a.name) })} bind:value={note} onkeydown={onKey} disabled={live.demo}></textarea>
-              <button class="btn btn-primary grid h-11 w-11 flex-none place-items-center rounded-full p-0" disabled={starting || !note.trim() || busyNow || a.capped} onclick={send} aria-label={t("Send")}><Icon name="send" size={18} /></button>
+              <textarea bind:this={box} class="field min-h-[42px] flex-1 resize-none overflow-y-auto" rows="1" placeholder={busyNow ? (a.status === "working" ? t("{name} is working…", { name: displayName(a.name) }) : t("Waiting for your decision above")) : hasKeyboard ? t("Message {name}  ({key}↵)", { name: displayName(a.name), key: modKey }) : t("Message {name}", { name: displayName(a.name) })} aria-label={t("Message {name}", { name: displayName(a.name) })} bind:value={note} onkeydown={onKey} onfocus={() => (typing = true)} onblur={leaveBox} disabled={live.demo}></textarea>
+              <button class="btn btn-primary grid h-11 w-11 flex-none place-items-center rounded-full p-0" disabled={starting || !note.trim() || busyNow || a.capped} onmousedown={(e) => e.preventDefault()} onclick={send} aria-label={t("Send")}><Icon name="send" size={18} /></button>
             </div>
             {#if error}<p class="mt-1.5 px-1 text-[12.5px]" role="alert" style="color: var(--color-bad)">{error}</p>{/if}
           </div>
@@ -679,7 +696,7 @@
                 <div class="group flex items-start gap-3 px-3 py-2.5 text-[13.5px]">
                   <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{n.text}</span>
                   {#if n.at}<span class="flex-none pt-px text-[12px] text-mute">{dayLabel(n.at + "T12:00:00")}</span>{/if}
-                  {#if !live.demo}<button class="tap -my-1 flex-none px-3 text-mute hover:text-fg sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" onclick={() => forget(n.text)} aria-label={t("Forget this note: {note}", { note: n.text })} title={t("Forget this note: {note}", { note: n.text })}>×</button>{/if}
+                  {#if !live.demo}<button class="tap -my-1 min-w-11 flex-none justify-center px-3 text-mute hover:text-fg sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" onclick={() => forget(n.text)} aria-label={t("Forget this note: {note}", { note: n.text })} title={t("Forget this note: {note}", { note: n.text })}>×</button>{/if}
                 </div>
               {/each}
               {#if !live.demo}
@@ -984,6 +1001,11 @@
 <style>
   /* The thread's pane: what is left of the screen after the header, the tabs and the box; never shorter than a few messages. */
   .pane { max-height: max(260px, calc(100dvh - 360px - var(--tabbar))); overscroll-behavior: contain; }
-  /* A short screen (an old phone, a keyboard open) gives the openers' row up so the box stays in view. */
-  @media (max-height: 640px) { .chips, .short-hide { display: none } .profile { --spacing: 0.2rem } .profile :global(.seg > button) { min-height: 40px } }
+  /* The page's sections, header to panel, with one gap between them. */
+  .profile { display: flex; flex-direction: column; gap: var(--gap, 1.25rem); }
+  .land-only { display: none; }
+  /* A short screen (an old phone, a keyboard open) gives up the openers' row and the details, and closes the gaps, so the box stays in view. */
+  @media (max-height: 640px) { .chips, .short-hide { display: none } .profile { --gap: 0.5rem } .profile :global(.seg) { padding: 0 } }
+  /* Sideways on a phone: the header is one row, with its line beside the name. */
+  @media (max-height: 450px) { .headline { display: none } .land-only { display: inline } .profile { --gap: 0.375rem } }
 </style>

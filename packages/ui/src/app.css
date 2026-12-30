@@ -226,6 +226,10 @@ input.toggle:checked::after { transform: translateX(18px); background: #fff; }
 
 /* In the app, the phone bars are solid: a blurred translucent bar over a scrolling list leaves ghost frames in Android's WebView. */
 html.app .phonebar { background: var(--color-bg) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+/* A phone held sideways: while a message box has the keyboard (the agent page sets `typing`), both bars fold away and the page gets the height back. */
+@media (max-height: 450px) { html.typing .phonebar { display: none !important; } html.typing { --tabbar: 0px; } }
+/* The page's wrapper, under the phone bars; sideways, less air at the top. */
+@media (max-height: 450px) { .page { padding-top: 0.5rem; } }
 
 /* file-write review: one line per row, change signs in the gutter */
 .diffline { display: flex; white-space: pre-wrap; word-break: break-word; padding: 0 12px 0 8px; color: var(--color-fg-2); }
