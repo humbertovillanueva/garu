@@ -19,12 +19,18 @@ function restore(y: number, tries = 20, then?: () => void): void {
   if (document.documentElement.scrollHeight - innerHeight >= y || tries === 0) { scrollTo(0, y); then?.(); return; }
   setTimeout(() => restore(y, tries - 1, then), 50);
 }
-/** After Back, the keyboard lands on the link that was followed: the one on this page whose address is the page just left. */
-function refocus(left: string): void {
-  // Only when nothing has the focus: a box the reader has already clicked into keeps it.
-  if (document.activeElement && document.activeElement !== document.body) return;
+/**
+ * After Back, the keyboard lands on the link that was followed: the one on this page whose address is the page just
+ * left. The page's own focus on <main> (the app moves it there on every change) does not count as the reader's; a box
+ * the reader clicked into does, and keeps it. The link may render a moment after the scroll is right, so this looks
+ * a few times.
+ */
+function refocus(left: string, tries = 20): void {
+  const active = document.activeElement;
+  if (active && active !== document.body && active.tagName !== "MAIN") return;
   const link = Array.from(document.querySelectorAll<HTMLAnchorElement>('main a[href^="#"]')).find((a) => a.getAttribute("href") === left);
-  link?.focus({ preventScroll: true });
+  if (link) { link.focus({ preventScroll: true }); return; }
+  if (tries > 0) setTimeout(() => refocus(left, tries - 1), 50);
 }
 function onChange(): void {
   const from = visited[visited.length - 1]!;

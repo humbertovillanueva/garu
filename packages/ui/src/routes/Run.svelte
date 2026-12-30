@@ -108,7 +108,7 @@
   async function copyAsText() {
     const lines: string[] = [`${displayName(agent)} · ${statusLabel(status)}`, headerLine, ""];
     if (story) { lines.push(story.did); if (story.detail) lines.push(story.detail); for (const l of story.lines) lines.push(`- ${l.text}${l.sub ? ` ${l.sub}` : ""}${l.when ? ` (${l.when})` : ""}`); lines.push(""); }
-    if (reply && saysMore) lines.push(t("What it said"), plainTimes(reply), "");
+    if (reply && (saysMore || story?.claimWithheld)) lines.push(story?.claimWithheld ? t("Original agent reply") : t("What it said"), plainTimes(reply), "");
     if (why && (why.allowed.length || why.hidden.length)) {
       lines.push(t("Why it did that"));
       const nA = why.allowed.reduce((n, x) => n + x.n, 0);
@@ -142,7 +142,7 @@
       const blockedAfter = resolved ? kids.some((e) => e.event.type === "policy.decision" && e.seq > resolved.seq && (e.event["decision"] as { action: string }).action === "block") : false;
       const executed = outcome === "approved" ? (result ? ((result.event["ok"] as boolean) ? "ok" : "failed") : blockedAfter ? "blocked" : null) : null;
       const error = result?.event["error"] as string | undefined;
-      out.push({ callId, tool: toolId, phrase: words.phrase, askedAt: askedEv.ts, ...(decidedAt ? { decidedAt } : {}), outcome, executed, ...(error && executed === "failed" ? { error } : {}), ...(note ? { note } : {}) });
+      out.push({ callId, tool: toolId, phrase: words.phrase, askedAt: askedEv.ts, ...(decidedAt ? { decidedAt } : {}), outcome, executed, ...(error && executed !== "ok" ? { error } : {}), ...(note ? { note } : {}) });
     }
     return out;
   });
@@ -158,6 +158,8 @@
     agent: displayName(agent),
     job: a ? jobOf(a, t).noun : t("job"),
     status,
+    trigger: String(start?.event["trigger"] ?? ""),
+    calls: why?.calls ?? 0,
     outcome: outcomeText,
     reason: status === "error" && !signInFact ? failureWords(String(end?.event["summary"] ?? "")) : null,
     signIn: signInFact,
@@ -203,12 +205,15 @@
   let steps = $state(false);
   // #/run/<agent>/<run>?call=<id> (from a decided ask in the inbox) opens the steps on that call, in place: the page
   // still leads with its summary, whose "View request details" scrolls down to the step.
+  /** The call the address names: the one the Inbox's row was about. Selected in the summary and the timeline; its arguments stay folded until asked. */
+  const fromInbox = $derived(route.query["call"] ?? "");
   let focusCall = $state(route.query["call"] ?? "");
   $effect(() => { if (status === "running" || focusCall) steps = true; });
   function showCall(callId: string) {
     steps = true; focusCall = callId;
-    // Instant, not smooth: the jump is the point, and a tab that is not in front gets no frames to animate with.
-    setTimeout(() => document.getElementById(`call-${callId}`)?.scrollIntoView({ block: "center" }), 60);
+    // Instant, not smooth: the jump is the point, and a tab that is not in front gets no frames to animate with. The
+    // keyboard lands on the step's own disclosure, so the next key reveals or moves on.
+    setTimeout(() => { const el = document.getElementById(`call-${callId}`); el?.scrollIntoView({ block: "center" }); document.getElementById(`call-${callId}-toggle`)?.focus({ preventScroll: true }); }, 60);
   }
 </script>
 
@@ -238,14 +243,15 @@
       {#if status === "budget_exceeded" || story.lines.length}
         <ul class="mt-4 space-y-3">
           {#each story.lines as l, i (i)}
-            <li class="flex gap-3 text-[14px]">
+            {@const selected = Boolean(l.link && fromInbox && l.link.callId === fromInbox)}
+            <li class="flex gap-3 rounded-lg text-[14px]" class:-mx-2={selected} class:px-2={selected} class:py-1.5={selected} style={selected ? "background: color-mix(in oklab, var(--color-accent) 10%, transparent)" : ""} aria-current={selected ? "true" : undefined}>
               <span class="dot mt-2 flex-none" style="background: {toneColor(l.tone)}"></span>
               <div class="min-w-0 flex-1">
-                <p class="text-fg [overflow-wrap:anywhere]">{l.text}{#if l.sub}{" "}<span class="text-fg-2">{l.sub}</span>{/if}</p>
+                <p class="text-fg [overflow-wrap:anywhere]">{#if selected}<span class="tag tag-accent mr-2 align-middle !text-[11px]">{t("From Inbox")}</span>{/if}{l.text}{#if l.sub}{" "}<span class="text-fg-2">{l.sub}</span>{/if}</p>
                 {#if l.when || l.link}
                   <p class="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] text-mute">
                     {#if l.when}<span>{l.when}</span>{/if}
-                    {#if l.link}{@const link = l.link}<button type="button" class="tap underline underline-offset-2 hover:text-fg" onclick={() => showCall(link.callId)}>{link.label}</button>{/if}
+                    {#if l.link}{@const link = l.link}<button type="button" class="tap underline underline-offset-2 hover:text-fg" aria-label={t("{label}: {what}", { label: link.label, what: l.text })} onclick={() => showCall(link.callId)}>{link.label}</button>{/if}
                   </p>
                 {/if}
               </div>
@@ -272,7 +278,13 @@
         <div class="md space-y-2 text-[14.5px] leading-relaxed">{@html renderMarkdown(plainTimes(doc.content), { breaks: true })}</div>
       </article>
     {/if}
-    {#if saysMore}
+    {#if story.claimWithheld && reply}
+      <!-- The record shows an approved call that did not go through; the agent's own account is kept, unchanged, behind a fold. -->
+      <details class="panel">
+        <summary class="cursor-pointer px-4 py-3 text-[13.5px] text-fg-2">{t("Original agent reply")}</summary>
+        <div class="md space-y-2 border-t hairline px-4 py-3 text-[14px] text-fg-2">{@html renderMarkdown(plainTimes(reply))}</div>
+      </details>
+    {:else if saysMore}
       <div class="panel rise p-4">
         <div class="mb-2 flex items-baseline justify-between gap-3"><span class="text-[11px] uppercase tracking-wider text-mute">{t("What it said")}</span><button class="tap text-[11.5px] text-mute hover:text-fg" onclick={copyAsText}>{copied ? t("Copied") : t("Copy as text")}</button></div>
         <div class="md space-y-2 text-[14px] text-fg-2">{@html renderMarkdown(plainTimes(reply))}</div>
@@ -313,6 +325,7 @@
         {#if start}<p class="[overflow-wrap:anywhere]"><span class="mono">{start.event["model"]}</span>{#if sandbox} · {t("sandboxed, network {network}", { network: sandbox.network })}{/if} · {turns === 1 ? t("1 turn") : t("{n} turns", { n: turns })}{#if asleep} · {t("{asleep} with the computer asleep", { asleep: span(asleep) })}{/if}{#if parkedMs >= 60_000} · {t("parked {span} for your answer", { span: span(parkedMs) })}{/if}</p>{/if}
         <div class="max-w-[360px]"><Budget spent={cost} cap={a?.budget?.maxCostUsd ?? null} free={a?.budget?.free ?? (end?.event["priced"] === false)} /></div>
         {#if stoppedRaw}<p class="text-mute">{t("The server's words:")} <code class="mono [overflow-wrap:anywhere]">{stoppedRaw}</code></p>{/if}
+        {#each decisions.filter((d) => d.error) as d (d.callId)}<p class="text-mute"><span class="mono">{d.tool}</span>: <code class="mono [overflow-wrap:anywhere]">{d.error}</code></p>{/each}
         <p class="mono text-[12px] text-mute">{t("run {id}", { id: runId })}</p>
         {#if !saysMore}<button class="tap text-[12.5px] text-mute hover:text-fg" onclick={copyAsText}>{copied ? t("Copied") : t("Copy as text")}</button>{/if}
       </div>

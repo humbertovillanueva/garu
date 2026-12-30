@@ -4,7 +4,7 @@ import { storyOf, type DecisionFact, type StoryInput } from "./runstory";
 // English through: the key with its placeholders filled.
 const t = (k: string, v: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(v[n] ?? `{${n}}`));
 const when = (iso: string) => iso.slice(11, 16);
-const base: StoryInput = { agent: "Bull", job: "market close summary", status: "ok", outcome: "NVDA moved the most, up 1.0%.", blocked: { n: 0 }, decisions: [], canRun: true, scheduled: true };
+const base: StoryInput = { agent: "Bull", job: "market close summary", status: "ok", trigger: "cron:0 16 * * 1-5", calls: 4, outcome: "NVDA moved the most, up 1.0%.", blocked: { n: 0 }, decisions: [], canRun: true, scheduled: true };
 
 describe("storyOf", () => {
   it("a run that finished with one call blocked: the result and the block are two facts", () => {
@@ -20,7 +20,7 @@ describe("storyOf", () => {
   it("an ask that expired: the decision has its own line, with both times", () => {
     const d: DecisionFact = { callId: "c2", tool: "gmail.create_draft", phrase: "draft an email to Lena Ortiz", askedAt: "2026-12-16T15:05:00Z", decidedAt: "2026-12-17T15:05:00Z", outcome: "expired", executed: null };
     const s = storyOf({ ...base, agent: "Bea", job: "inbox check and draft replies", decisions: [d] }, t, when);
-    expect(s.lines[0]).toMatchObject({ tone: "bad", text: "Bea asked to draft an email to Lena Ortiz.", sub: "The request expired without a response.", when: "Asked 15:05 · decided 15:05", link: { label: "View request details", callId: "c2" } });
+    expect(s.lines[0]).toMatchObject({ tone: "bad", text: "Bea asked to draft an email to Lena Ortiz.", sub: "The request expired without a response.", when: "Asked 15:05 · expired 15:05", link: { label: "View request details", callId: "c2" } });
   });
   it("a missed job on a sign-in that ended, now reconnected: one sentence each, and Start new run", () => {
     const s = storyOf({ ...base, agent: "Bea", job: "8 AM inbox check", status: "error", signIn: { service: "Gmail", still: false } }, t, when);
@@ -33,11 +33,35 @@ describe("storyOf", () => {
     expect(s.detail).toBe("Gmail was disconnected then, and still is.");
     expect(s.next).toMatchObject({ kind: "signin", label: "Sign in again" });
   });
-  it("approved, then the call failed: the run's success and the call's failure stay apart", () => {
+  it("approved, then the call failed: the agent's claim is set aside, the headline says what the record shows", () => {
     const d: DecisionFact = { callId: "c3", tool: "web.post_message", phrase: "post a message", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "failed", error: "the webhook answered 500" };
     const s = storyOf({ ...base, agent: "Pip", job: "notes summary", outcome: "Posted the note.", decisions: [d] }, t, when);
+    expect(s.did).toBe("Pip tried to post a message. The call returned an error.");
+    expect(s.detail).toBeNull();
+    expect(s.claimWithheld).toBe(true);
+    expect(s.lines[0]).toMatchObject({ tone: "bad", sub: "You approved it. The call returned an error, so it wasn't confirmed." });
+  });
+  it("approved without any recorded result: not confirmed either", () => {
+    const d: DecisionFact = { callId: "c3b", tool: "web.post_message", phrase: "post a message", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: null };
+    const s = storyOf({ ...base, agent: "Pip", job: "notes summary", outcome: "Posted the note.", decisions: [d] }, t, when);
+    expect(s.did).toBe("Pip tried to post a message. No result was recorded.");
+    expect(s.claimWithheld).toBe(true);
+    expect(s.lines[0]).toMatchObject({ tone: "mute", sub: "You approved it; no result was recorded." });
+  });
+  it("confirmed success: approved, and the call went through", () => {
+    const d: DecisionFact = { callId: "c3c", tool: "fs.write_file", phrase: "write summary.md", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "ok" };
+    const s = storyOf({ ...base, agent: "Pip", job: "notes summary", outcome: "Wrote summary.md.", decisions: [d] }, t, when);
     expect(s.did).toBe("Pip completed the notes summary.");
-    expect(s.lines[0]).toMatchObject({ tone: "bad", sub: "You approved it, but it then failed: the webhook answered 500" });
+    expect(s.detail).toBe("Wrote summary.md.");
+    expect(s.claimWithheld).toBe(false);
+  });
+  it("a greeting with no tool calls: it replied, it did not do its job", () => {
+    const s = storyOf({ ...base, agent: "Bea", job: "inbox check and draft replies", trigger: "chat", calls: 0, outcome: "Hello! How can I help today?" }, t, when);
+    expect(s.did).toBe("Bea replied to your message.");
+    expect(s.detail).toBe("Hello! How can I help today?");
+    const quiet = storyOf({ ...base, calls: 0, outcome: "Nothing to do." }, t, when);
+    expect(quiet.did).toBe("Bull finished without taking any action.");
+    expect(storyOf({ ...base, trigger: "ask:tomay", calls: 2 }, t, when).did).toBe("Bull answered Tomay.");
   });
   it("approved with edits that the rules then blocked: one fact for the call, not two", () => {
     const d: DecisionFact = { callId: "c8", tool: "web.post_message", phrase: "post a message", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "blocked" };

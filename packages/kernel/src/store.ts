@@ -34,6 +34,8 @@ export interface RunSummary {
   busy?: { model: string; reason: string };
   /** The tools the policy blocked, each once, in the order they were first refused; absent when none was. */
   blocked?: string[];
+  /** Calls the owner approved that did not go through: the result was an error, or the rules blocked the edited call. Absent when none. */
+  approvedFailed?: number;
   /** Time the run sat parked for an answer: on the clock between start and end, none of it the agent's work. Absent when it never parked. */
   parkedMs?: number;
   /** What came of it: reported by the agent (garu.report) or made from its last words; see outcome.ts. */
@@ -138,6 +140,7 @@ export function summarizeRun(path: string, events: Envelope[], now = Date.now())
     path,
   };
   const toolOf = new Map<string, string>();
+  const approved = new Set<string>();
   let parkedAt: number | null = null;
   let reported: { summary: string; metrics: [string, string][]; attention: string[] } | null = null;
   for (const { ts, event: e } of events) {
@@ -155,8 +158,16 @@ export function summarizeRun(path: string, events: Envelope[], now = Date.now())
         s.toolCalls[e.decision.action]++;
         const tool = toolOf.get(e.callId);
         if (e.decision.action === "block" && tool && !s.blocked?.includes(tool)) (s.blocked ??= []).push(tool);
+        // A block after an approval: the owner's edited arguments hit a rule; what was approved never went out.
+        if (e.decision.action === "block" && approved.has(e.callId)) { s.approvedFailed = (s.approvedFailed ?? 0) + 1; approved.delete(e.callId); }
         break;
       }
+      case "approval.resolved":
+        if (e.approved) approved.add(e.callId);
+        break;
+      case "tool.result":
+        if (!e.ok && approved.has(e.callId)) { s.approvedFailed = (s.approvedFailed ?? 0) + 1; approved.delete(e.callId); }
+        break;
       // Parked is quiet on purpose, for as long as the ask is open: never "interrupted".
       case "run.parked":
         s.status = "parked";

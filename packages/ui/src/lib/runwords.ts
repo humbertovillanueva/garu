@@ -36,8 +36,10 @@ export function failureWords(text: string): string {
  * One line for a run in a list, the same on Home, Activity and Runs: the outcome the agent reported, or for a run that
  * stopped, why, in words ("Couldn't finish: the Gmail sign-in had ended."). The log keeps the server's sentence as it was.
  */
-export function runLine(r: { status: string; offline?: boolean; summary?: string | null; outcome?: { summary: string } }): string {
+export function runLine(r: { status: string; offline?: boolean; summary?: string | null; outcome?: { summary: string }; approvedFailed?: number }): string {
   const stopped = r.status !== "ok" && r.status !== "running" && r.status !== "parked" && !r.offline;
   if (stopped && r.summary) return t("Couldn't finish: {why}.", { why: failureWords(r.summary) });
+  // The agent's own words can claim what the record does not show: an approved call that failed is said instead.
+  if (r.approvedFailed) return r.approvedFailed === 1 ? t("An approved action didn't go through; what you approved wasn't confirmed.") : t("{n} approved actions didn't go through; what you approved wasn't confirmed.", { n: r.approvedFailed });
   return r.outcome?.summary || (r.summary ?? "").replace(/\s+/g, " ").trim();
 }

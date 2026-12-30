@@ -15,15 +15,14 @@
   /** What came after a pause: the run picked up (run.resumed), or it ended without picking up. */
   const after = (env: Envelope) => { const i = events.indexOf(env); const later = events.slice(i + 1); return { resumed: later.find((x) => x.event.type === "run.resumed"), ended: later.find((x) => x.event.type === "run.end") }; };
   let open = $state<Record<number, boolean>>({});
-  // A call named from outside (the inbox's decided list) opens and scrolls into view once the rows exist.
+  // A call named from outside (the inbox's decided list) is marked and, if asked, scrolled into view once the rows
+  // exist. It is selected, not opened: its arguments and any private text stay behind the disclosure until pressed.
   let focused = "";
   $effect(() => {
     if (!focus || focused === focus) return;
     const row = rows.find((r) => r.kind === "call" && (r.env.event as { callId?: string })["callId"] === focus);
     if (!row) return;
     focused = focus;
-    open[row.env.seq] = true;
-    // The page that named the call may do the scrolling itself (the run page leads with its summary first).
     if (scroll) void tick().then(() => document.getElementById(`call-${focus}`)?.scrollIntoView({ block: "center" }));
   });
 
@@ -94,8 +93,8 @@
       {:else if row.kind === "call"}
         {@const req = e["request"] as { server: string; tool: string; args: Record<string, unknown> }}
         {@const { d, approval, waiting, unanswered, result } = decisionOf(row)}
-        <div class="panel overflow-hidden" id="call-{e['callId']}" style={waiting ? "border-color: color-mix(in oklab, var(--color-ask) 45%, var(--color-line))" : focus && e["callId"] === focus ? "border-color: var(--color-accent)" : ""}>
-          <button class="tap flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-left text-[13px]" aria-expanded={Boolean(open[row.env.seq])} onclick={() => (open[row.env.seq] = !open[row.env.seq])}>
+        <div class="panel overflow-hidden" id="call-{e['callId']}" aria-current={focus && e["callId"] === focus ? "true" : undefined} style={waiting ? "border-color: color-mix(in oklab, var(--color-ask) 45%, var(--color-line))" : focus && e["callId"] === focus ? "border-color: var(--color-accent)" : ""}>
+          <button id="call-{e['callId']}-toggle" class="tap flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-left text-[13px]" aria-expanded={Boolean(open[row.env.seq])} onclick={() => (open[row.env.seq] = !open[row.env.seq])}>
             <span class="mono text-mute">{clockExact(row.env.ts)}</span>
             {#if said(req, { d, approval, waiting, unanswered, result })}{@const s = said(req, { d, approval, waiting, unanswered, result })!}
               <span class="font-medium">{s.verb}</span>

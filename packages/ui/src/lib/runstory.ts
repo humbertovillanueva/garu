@@ -26,6 +26,10 @@ export interface StoryInput {
   /** The job as a noun without its article: "market close summary"; the sentences add "the". */
   job: string;
   status: string;
+  /** How the run started: "chat", "manual", "cron:…", "ask:<agent>"… */
+  trigger: string;
+  /** How many tool calls the run made (allowed, asked or blocked). */
+  calls: number;
   /** The outcome the agent reported (structured), or the first sentence of what it said. */
   outcome?: string | null;
   /** Why it stopped, already in words ("the Gmail sign-in had ended"); for a stop that is not a sign-in. */
@@ -49,6 +53,8 @@ export interface StoryLine {
 export interface Story {
   did: string;
   detail: string | null;
+  /** The agent's own words were set aside: the record shows an approved call that did not go through. */
+  claimWithheld: boolean;
   lines: StoryLine[];
   next: { kind: "start" | "signin"; label: string; explain: string } | null;
 }
@@ -59,11 +65,23 @@ export function storyOf(i: StoryInput, t: T, when: (iso: string) => string): Sto
   const v = { agent: i.agent, job: i.job };
   let did: string;
   let detail: string | null = null;
+  // An approved call that did not go through outranks the agent's claim: an ok run only proves it ended normally.
+  const notThrough = i.decisions.filter((d) => d.outcome === "approved" && d.executed !== "ok");
+  const claimWithheld = i.status === "ok" && notThrough.length > 0;
   switch (i.status) {
-    case "ok":
-      did = t("{agent} completed the {job}.", v);
-      detail = i.outcome?.trim() || null;
+    case "ok": {
+      const first = notThrough[0];
+      if (first) {
+        did = first.executed === "failed" ? t("{agent} tried to {phrase}. The call returned an error.", { agent: i.agent, phrase: first.phrase })
+          : first.executed === "blocked" ? t("{agent} tried to {phrase}. The rules blocked the edited call.", { agent: i.agent, phrase: first.phrase })
+          : t("{agent} tried to {phrase}. No result was recorded.", { agent: i.agent, phrase: first.phrase });
+        detail = null;
+      } else if (i.trigger === "chat") { did = t("{agent} replied to your message.", v); detail = i.outcome?.trim() || null; }
+      else if (i.trigger.startsWith("ask:")) { did = t("{agent} answered {asker}.", { agent: i.agent, asker: cap(i.trigger.slice(4)) }); detail = i.outcome?.trim() || null; }
+      else if (i.calls === 0) { did = t("{agent} finished without taking any action.", v); detail = i.outcome?.trim() || null; }
+      else { did = t("{agent} completed the {job}.", v); detail = i.outcome?.trim() || null; }
       break;
+    }
     case "error":
       if (i.signIn) {
         did = t("{agent} missed the {job}.", v);
@@ -103,14 +121,14 @@ export function storyOf(i: StoryInput, t: T, when: (iso: string) => string): Sto
     let sub: string, tone: StoryLine["tone"];
     if (d.outcome === "approved") {
       if (d.executed === "ok") { sub = t("You approved it, and it went through."); tone = "ok"; }
-      else if (d.executed === "failed") { sub = d.error ? t("You approved it, but it then failed: {error}", { error: d.error }) : t("You approved it, but it then failed."); tone = "bad"; }
+      else if (d.executed === "failed") { sub = t("You approved it. The call returned an error, so it wasn't confirmed."); tone = "bad"; }
       else if (d.executed === "blocked") { sub = t("You approved it with your edits, but the rules blocked the edited call."); tone = "warn"; }
       else { sub = t("You approved it; no result was recorded."); tone = "mute"; }
     } else if (d.outcome === "declined") { sub = d.note ? t("You declined it: “{note}”.", { note: d.note }) : t("You declined it."); tone = "mute"; }
     else if (d.outcome === "expired") { sub = t("The request expired without a response."); tone = "bad"; }
     else if (d.outcome === "waiting") { sub = t("It's waiting for your decision."); tone = "ask"; }
     else { sub = t("No answer was recorded before the run ended."); tone = "mute"; }
-    const when_ = d.decidedAt ? t("Asked {asked} · decided {decided}", { asked: when(d.askedAt), decided: when(d.decidedAt) }) : t("Asked {asked}", { asked: when(d.askedAt) });
+    const when_ = d.decidedAt ? (d.outcome === "expired" ? t("Asked {asked} · expired {expired}", { asked: when(d.askedAt), expired: when(d.decidedAt) }) : t("Asked {asked} · decided {decided}", { asked: when(d.askedAt), decided: when(d.decidedAt) })) : t("Asked {asked}", { asked: when(d.askedAt) });
     lines.push({ tone, text, sub, when: when_, link: { label: t("View request details"), callId: d.callId } });
   }
 
@@ -120,7 +138,7 @@ export function storyOf(i: StoryInput, t: T, when: (iso: string) => string): Sto
     if (i.signIn?.still) next = { kind: "signin", label: t("Sign in again"), explain: t("On {agent}'s page.", v) };
     else if (FAILED.has(i.status) && i.canRun) next = { kind: "start", label: t("Start new run"), explain: t("Starts {agent}'s usual job under today's rules. This run is not replayed.", v) };
   }
-  return { did, detail, lines, next };
+  return { did, detail, claimWithheld, lines, next };
 }
 
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);

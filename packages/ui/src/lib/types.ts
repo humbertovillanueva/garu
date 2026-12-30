@@ -24,6 +24,8 @@ export interface RunSummary {
   busy?: { model: string; reason: string };
   /** The tools the policy blocked, each once. */
   blocked?: string[];
+  /** Calls the owner approved that did not go through (an error, or a block of the edited call). Absent when none. */
+  approvedFailed?: number;
   /** Time the run sat parked for an answer: on the clock, none of it the agent's work. */
   parkedMs?: number;
   /** With a search: where the word appears in what the agent read or wrote, a few words either side. */
