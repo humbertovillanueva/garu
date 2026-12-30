@@ -94,7 +94,9 @@
     }
     return out;
   });
-  let open = $state<Record<string, boolean>>({});
+  // The groups you opened stay open when you come back from a run.
+  let open = $state<Record<string, boolean>>((() => { try { return JSON.parse(remembered("runs.open", "{}")) as Record<string, boolean>; } catch { return {}; } })());
+  $effect(() => remember("runs.open", JSON.stringify(open)));
   const key = (row: Row) => row.runs[0]!.runId;
   // The header's total and the footer count what the page shows, not the whole loaded page.
   const total = $derived(inView.reduce((s, r) => s + r.costUsd, 0));

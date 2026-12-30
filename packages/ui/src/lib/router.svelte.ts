@@ -15,9 +15,15 @@ function parse(): void {
  */
 const visited: string[] = [location.hash];
 const scrolls = new Map<string, number>();
-function restore(y: number, tries = 20): void {
-  if (document.documentElement.scrollHeight - innerHeight >= y || tries === 0) { scrollTo(0, y); return; }
-  setTimeout(() => restore(y, tries - 1), 50);
+function restore(y: number, tries = 20, then?: () => void): void {
+  if (document.documentElement.scrollHeight - innerHeight >= y || tries === 0) { scrollTo(0, y); then?.(); return; }
+  setTimeout(() => restore(y, tries - 1, then), 50);
+}
+/** After Back, the keyboard lands on the link that was followed: the one on this page whose address is the page just left. */
+function refocus(left: string): void {
+  if (document.activeElement && document.activeElement !== document.body && !document.activeElement.closest("main")) return;
+  const link = Array.from(document.querySelectorAll<HTMLAnchorElement>('main a[href^="#"]')).find((a) => a.getAttribute("href") === left);
+  link?.focus({ preventScroll: true });
 }
 function onChange(): void {
   const from = visited[visited.length - 1]!;
@@ -28,7 +34,7 @@ function onChange(): void {
     visited.pop();
     const y = scrolls.get(to) ?? 0;
     // A timer, not an animation frame: a tab that is not in front gets no frames, and Back should still land right.
-    setTimeout(() => restore(y), 0);
+    setTimeout(() => restore(y, 20, () => refocus(from)), 0);
   } else {
     visited.push(to);
     scrollTo(0, 0);

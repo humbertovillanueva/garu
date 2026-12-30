@@ -9,7 +9,7 @@
   const reasonLabel = (r: string) => (r === "rate limited" ? t("rate limited") : r === "high demand" ? t("high demand") : r);
   import type { Envelope, RunAsk } from "../types";
 
-  let { events, asks = [], compact = false, running = false, focus = "" }: { events: Envelope[]; asks?: RunAsk[]; compact?: boolean; running?: boolean; focus?: string } = $props();
+  let { events, asks = [], compact = false, running = false, focus = "", scroll = true }: { events: Envelope[]; asks?: RunAsk[]; compact?: boolean; running?: boolean; focus?: string; scroll?: boolean } = $props();
   /** The run is over: a call still without an answer in the log is not "waiting", it never got one here. */
   const ended = $derived(events.some((e) => e.event.type === "run.end"));
   /** What came after a pause: the run picked up (run.resumed), or it ended without picking up. */
@@ -23,7 +23,8 @@
     if (!row) return;
     focused = focus;
     open[row.env.seq] = true;
-    void tick().then(() => document.getElementById(`call-${focus}`)?.scrollIntoView({ block: "center" }));
+    // The page that named the call may do the scrolling itself (the run page leads with its summary first).
+    if (scroll) void tick().then(() => document.getElementById(`call-${focus}`)?.scrollIntoView({ block: "center" }));
   });
 
   type Row = { kind: "turn" | "call" | "other"; env: Envelope; children: Envelope[] };
