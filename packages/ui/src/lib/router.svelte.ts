@@ -27,7 +27,8 @@ function onChange(): void {
   if (visited.length > 1 && visited[visited.length - 2] === to) {
     visited.pop();
     const y = scrolls.get(to) ?? 0;
-    requestAnimationFrame(() => restore(y));
+    // A timer, not an animation frame: a tab that is not in front gets no frames, and Back should still land right.
+    setTimeout(() => restore(y), 0);
   } else {
     visited.push(to);
     scrollTo(0, 0);
