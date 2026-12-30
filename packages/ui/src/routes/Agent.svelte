@@ -5,6 +5,7 @@
   import LoadError from "../lib/components/LoadError.svelte";
   import { href, route, noteAddress } from "../lib/router.svelte";
   import { nextFires } from "../lib/cron";
+  import { nextAcross, schedulePlan } from "../lib/schedule";
   import { roleOf } from "../lib/route";
   import { roleWords, serviceName } from "../lib/jobs";
   import { signInServerOf } from "../lib/reconcile";
@@ -262,7 +263,11 @@
   let cronAdvanced = $state(false);
   function startSchedule() { startEdit(); schedOpen = true; cronAdvanced = presetOf(form.cron) === "custom" && Boolean(form.cron.trim()); }
   const previewFires = $derived(form.cron.trim() && !cronProblem(form.cron.trim()) ? nextFires(form.cron.trim(), 2) : []);
-  const currentFires = $derived(crons.filter((c) => !cronProblem(c)).flatMap((c) => nextFires(c, 2)).sort((x, y) => x.getTime() - y.getTime()).slice(0, 2));
+  const currentFires = $derived(nextAcross(crons, 2));
+  // What saving the draft would do: the first schedule changed or removed, the others kept, the next run across all of them.
+  const plan = $derived(schedulePlan(crons, form.cron));
+  const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+  const others = $derived(crons.slice(1).map((c) => lc(cronLabel(c))).join(` ${t("and")} `));
   // The header's one line: what it is doing, or when it runs next; the chip says the state.
   const headLine = $derived.by(() => {
     if (!a) return "";
@@ -546,7 +551,6 @@
           <button role="menuitem" onclick={() => { closeMenu(false); show("settings"); startRules(); landOn("rules-editor"); }}>{t("Change the rules")}</button>
           <button role="menuitem" onclick={() => { closeMenu(false); show("settings"); tryOpen = true; landOn("try-call"); }}>{t("Try a call")}</button>
           {#if a.cron}<button role="menuitem" disabled={pausing} onclick={() => { closeMenu(false); void togglePause(); }}>{a.paused ? t("Resume the schedule") : t("Pause the schedule")}</button>{/if}
-          {#if !isApp}<hr /><button role="menuitem" class="danger" disabled={retiring} onclick={() => { closeMenu(false); void retire(); }}>{retiring ? t("Retiring…") : t("Retire…")}</button>{/if}
         </div>
       {/if}
 
@@ -725,7 +729,7 @@
                 {@const fires = p.cron ? nextFires(p.cron, 2) : []}
                 <label class="flex cursor-pointer items-start gap-3 rounded-lg border hairline px-3 py-2.5 text-[13.5px]" class:bg-panel-3={presetOf(form.cron) === p.id}>
                   <input type="radio" name="preset" class="mt-1" checked={presetOf(form.cron) === p.id} onchange={() => { form.cron = p.cron; cronAdvanced = false; }} />
-                  <span class="min-w-0 flex-1"><span class="block font-medium text-fg">{p.words()}</span>{#if fires.length}<span class="block text-[12.5px] text-mute">{t("{first}, then {second}", { first: humanTime(fires[0]!.toISOString()), second: humanTime(fires[1]?.toISOString() ?? fires[0]!.toISOString()) })}</span>{/if}</span>
+                  <span class="min-w-0 flex-1"><span class="block font-medium text-fg">{p.id === "manual" && crons.length > 1 ? t("Remove this schedule") : p.words()}</span>{#if fires.length}<span class="block text-[12.5px] text-mute">{t("{first}, then {second}", { first: humanTime(fires[0]!.toISOString()), second: humanTime(fires[1]?.toISOString() ?? fires[0]!.toISOString()) })}</span>{:else if p.id === "manual" && crons.length > 1}<span class="block text-[12.5px] text-mute">{t("{name} still runs {others}", { name: displayName(a.name), others })}</span>{/if}</span>
                 </label>
               {/each}
               {#if presetOf(form.cron) === "custom"}
@@ -740,8 +744,14 @@
               <label class="mt-2 block"><span class="text-mute">{t("Cron (minute hour day month weekday); empty = only when asked")}</span><input class="field mono mt-1 w-full" bind:value={form.cron} placeholder="0 8 * * 1-5" spellcheck="false" aria-invalid={Boolean(form.cron.trim() && cronProblem(form.cron.trim()))} />{#if form.cron.trim() && cronProblem(form.cron.trim())}<span class="mt-1 block text-[12px]" style="color: var(--color-bad)">{cronProblem(form.cron.trim())}</span>{/if}</label>
               <p class="mt-1 text-[12px] text-mute">{t("Times follow this computer's clock ({tz}).", { tz })}</p>
             </details>
-            {#if crons.length > 1}<p class="mt-3 text-[13px]" style="color: var(--color-ask)">{t("This file has {n} schedules: {list}. The picker changes the first; the others stay as written.", { n: crons.length, list: crons.map((c) => cronLabel(c)).join(", ") })}</p>{/if}
-            <p class="mt-3 text-[13px] text-fg-2">{#if !form.cron.trim()}{t("The schedule stops; {name} runs only when you ask. Routines keep their own times.", { name: displayName(a.name) })}{:else if form.cron.trim() === (a.cron ?? "")}{t("Nothing changes.")}{:else if previewFires.length}{t("From now on {name} runs {words}; the next run is {next}. Routines keep their own times.", { name: displayName(a.name), words: cronLabel(form.cron.trim()).toLowerCase(), next: humanTime(previewFires[0]!.toISOString()) })}{/if}</p>
+            {#if crons.length > 1}<p class="mt-3 text-[13px]" style="color: var(--color-ask)">{t("This changes the first of its {n} schedules, {words}. The rest stay as written: {others}.", { n: crons.length, words: lc(cronLabel(crons[0]!)), others })}</p>{/if}
+            <p class="mt-3 text-[13px] text-fg-2">
+              {#if plan.kind === "same"}{t("Nothing changes.")}
+              {:else if plan.kind === "manual"}{t("The schedule stops; {name} runs only when you ask. Routines keep their own times.", { name: displayName(a.name) })}
+              {:else if plan.kind === "remove"}{plan.next ? t("The {words} schedule goes; {name} still runs {others}, next {next}. Routines keep their own times.", { words: lc(cronLabel(crons[0]!)), name: displayName(a.name), others, next: humanTime(plan.next.toISOString()) }) : t("The {words} schedule goes; {name} still runs {others}. Routines keep their own times.", { words: lc(cronLabel(crons[0]!)), name: displayName(a.name), others })}
+              {:else if plan.next && plan.keep.length}{t("From now on {name} runs {words} and still {others}; the next run is {next}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)), others, next: humanTime(plan.next.toISOString()) })}
+              {:else if plan.next}{t("From now on {name} runs {words}; the next run is {next}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)), next: humanTime(plan.next.toISOString()) })}{/if}
+            </p>
             {#if saveError}<p class="mt-2 text-[12.5px]" style="color: var(--color-bad)">{saveError}</p>{/if}
             <div class="mt-3 flex gap-2">
               <button class="btn btn-primary" disabled={saving || !formOk} onclick={async () => { await save(); if (!saveError) schedOpen = false; }}>{t("Save schedule")}</button>
