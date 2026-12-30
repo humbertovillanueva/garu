@@ -9,7 +9,10 @@
 import type { T } from "./asks";
 import { jobOf, partOfDay, serviceName, whenWords, type JobAgent } from "./jobs";
 
-export interface ReconRun { agent: string; runId: string; startedAt: string; status: string; offline?: boolean; summary?: string; /** cron, catch-up:…, routine:…, manual, chat, webhook:…, ask:…; missing means scheduled. */ trigger?: string; href: string }
+export interface ReconRun { agent: string; runId: string; startedAt: string; status: string; offline?: boolean; summary?: string; /** cron, catch-up:…, routine:…, manual, chat, webhook:…, ask:…; missing means scheduled. */ trigger?: string; href: string
+  /** An approved call the record does not confirm: this run is not a good run to recover from. */
+  unconfirmed?: boolean;
+}
 /** A run the schedule started, as against one the owner (or another agent) asked for. */
 export const scheduledRun = (r: { trigger?: string }) => !r.trigger || /^(cron|catch-up|routine)/.test(r.trigger);
 export interface ReconAgent extends JobAgent { availability?: { canRun: boolean; reasons: { kind: string; server?: string; text: string }[] } | null }
@@ -65,7 +68,7 @@ export function reconcile(input: { runs: ReconRun[]; agents: ReconAgent[]; t: T 
   for (const r of runs) { const l = byAgent.get(r.agent) ?? []; l.push(r); byAgent.set(r.agent, l); }
   for (const a of agents) {
     const mine = (byAgent.get(a.name) ?? []).slice().sort((x, y) => x.startedAt.localeCompare(y.startedAt));
-    const lastOk = mine.filter((r) => r.status === "ok" && !r.offline).at(-1);
+    const lastOk = mine.filter((r) => r.status === "ok" && !r.offline && !r.unconfirmed).at(-1);
     const fails = mine.filter(failed);
     for (const f of fails) if (lastOk && lastOk.startedAt > f.startedAt) historical.add(f.runId);
     const open = fails.filter((f) => !historical.has(f.runId));

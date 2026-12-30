@@ -62,6 +62,14 @@ describe("storyOf", () => {
     expect(s.claimWithheld).toBe(false);
     expect(s.lines[0]).toMatchObject({ tone: "ask", sub: "You approved it; the call is under way." });
   });
+  it("the model asked again and the second call went through: both facts, the success kept", () => {
+    const first: DecisionFact = { callId: "d1", tool: "web.post_message", phrase: "post a message", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "failed", error: "500", superseded: true };
+    const second: DecisionFact = { callId: "d2", tool: "web.post_message", phrase: "post a message", askedAt: "2026-12-29T20:02:00Z", decidedAt: "2026-12-29T20:03:00Z", outcome: "approved", executed: "ok" };
+    const s = storyOf({ ...base, agent: "Pip", job: "notes summary", outcome: "Posted the notes summary.", decisions: [first, second] }, t, when);
+    expect(s.did).toBe("Pip completed the notes summary.");
+    expect(s.claimWithheld).toBe(false);
+    expect(s.lines.map((l) => l.sub)).toEqual(["You approved it. The service returned an error; a later attempt went through.", "You approved it, and it went through."]);
+  });
   it("confirmed success: approved, and the call went through", () => {
     const d: DecisionFact = { callId: "c3c", tool: "fs.write_file", phrase: "write summary.md", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "ok" };
     const s = storyOf({ ...base, agent: "Pip", job: "notes summary", outcome: "Wrote summary.md.", decisions: [d] }, t, when);

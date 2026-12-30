@@ -49,7 +49,7 @@
   const configured = $derived(live.agents.filter((a) => a.configured));
 
   // ---- what is true now: holds from the agents, failures reconciled against later runs
-  const now = $derived(reconcile({ runs: runsOf.map((r) => ({ agent: r.agent, runId: r.runId, startedAt: r.startedAt, status: r.status, offline: r.offline, summary: r.summary ?? undefined, trigger: r.trigger, href: href("run", r.agent, r.runId) })), agents: configured, t }));
+  const now = $derived(reconcile({ runs: runsOf.map((r) => ({ agent: r.agent, runId: r.runId, startedAt: r.startedAt, status: r.status, offline: r.offline, summary: r.summary ?? undefined, trigger: r.trigger, href: href("run", r.agent, r.runId), ...(r.unconfirmed?.length ? { unconfirmed: true } : {}) })), agents: configured, t }));
   const signIns = $derived(now.holds.filter((h) => h.kind === "signin"));
   const otherHolds = $derived(now.holds.filter((h) => h.kind !== "signin"));
   const schedulesOff = $derived(!live.up && live.agents.some((a) => a.cron));

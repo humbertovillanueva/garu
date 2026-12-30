@@ -144,10 +144,12 @@
       else if (fromInbox) { outcome = fromInbox.approved ? "approved" : expired(fromInbox.by) ? "expired" : "declined"; decidedAt = fromInbox.at; note = fromInbox.note; }
       else outcome = end ? "unanswered" : "waiting";
       const blockedAfter = resolved ? kids.some((e) => e.event.type === "policy.decision" && e.seq > resolved.seq && (e.event["decision"] as { action: string }).action === "block") : false;
-      const executed = outcome === "approved" ? (result ? ((result.event["ok"] as boolean) ? "ok" : "failed") : blockedAfter ? "blocked" : end ? null : "pending") : null;
+      const executed = outcome === "approved" ? (result ? ((result.event["ok"] as boolean) ? "ok" : "failed") : blockedAfter ? "blocked" : !end && live_ ? "pending" : null) : null;
       const error = result?.event["error"] as string | undefined;
       out.push({ callId, tool: toolId, phrase: words.phrase, askedAt: askedEv.ts, ...(decidedAt ? { decidedAt } : {}), outcome, executed, ...(retried ? { retried } : {}), ...(error && executed !== "ok" ? { error } : {}), ...(note ? { note } : {}) });
     }
+    // The model asked again and a later approved call of the same tool went through: the earlier miss is superseded.
+    out.forEach((d, i) => { if (d.outcome === "approved" && d.executed !== "ok" && d.executed !== "pending" && out.slice(i + 1).some((x) => x.tool === d.tool && x.outcome === "approved" && x.executed === "ok")) d.superseded = true; });
     return out;
   });
   /** The calls the rules refused outright; an edited approval they refused belongs to its decision's line instead. */

@@ -378,6 +378,17 @@ describe("summarizeRun · what the owner approved that the record does not confi
     expect(s.status).toBe("running");
     expect(s.unconfirmed).toBeUndefined();
   });
+  it("a run found dead with an approved call still without a result: missing, since nothing will run it now", () => {
+    const events = [{ type: "run.start", agent: "pip", model: "m", trigger: "cron:0 9 * * *" }, ...asked("c1")].map((e, i) => env(i + 1, e));
+    const s = summarizeRun("/tmp/pip/r1.jsonl", events, Date.parse(at(5)) + 3 * 3_600_000)!;
+    expect(s.status).toBe("interrupted");
+    expect(s.unconfirmed).toEqual([{ tool: "web.post_message", kind: "missing" }]);
+  });
+  it("the model asked again and the second call went through: the first error is superseded, nothing listed", () => {
+    expect(run([...asked("c1"), { type: "tool.result", callId: "c1", ok: false, durationMs: 5, error: "500" }, ...asked("c2"), { type: "tool.result", callId: "c2", ok: true, durationMs: 9 }]).unconfirmed).toBeUndefined();
+    // Another tool going through does not stand in for it.
+    expect(run([...asked("c1"), { type: "tool.result", callId: "c1", ok: false, durationMs: 5, error: "500" }, ...asked("c2", "write_file"), { type: "tool.result", callId: "c2", ok: true, durationMs: 9 }]).unconfirmed).toEqual([{ tool: "web.post_message", kind: "error" }]);
+  });
   it("a confirmed success beside an unconfirmed one: only the latter is listed, by call", () => {
     expect(run([...asked("c1", "write_file"), { type: "tool.result", callId: "c1", ok: true, durationMs: 2 }, ...asked("c2"), { type: "tool.result", callId: "c2", ok: false, durationMs: 2, error: "500" }]).unconfirmed).toEqual([{ tool: "web.post_message", kind: "error" }]);
   });

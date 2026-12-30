@@ -14,7 +14,7 @@
   import { t } from "../i18n.svelte";
   import { headline } from "../text";
   import { foldRuns } from "../runs";
-  import { blockedQualifier } from "../runwords";
+  import { blockedQualifier, runLine } from "../runwords";
   import { KIND_COLOR, NO_FACE_COLOR } from "../colors";
 
   let { runs, agents, routines = [] }: { runs: RunSummary[]; agents: Agent[]; routines?: Routine[] } = $props();
@@ -42,6 +42,7 @@
   const textOf = (r: RunSummary): string => {
     if (r.status === "running") return t("working now");
     if (r.status === "parked") return t("waiting for you");
+    if (r.unconfirmed?.length) return runLine(r);
     if (r.summary) return `${headline(r.summary, 120)}${r.toolCalls.block ? ` · ${blockedQualifier(r.toolCalls.block)}` : ""}`;
     if (r.offline) return statusLabel(runStatus(r));
     return statusLabel(r.status);

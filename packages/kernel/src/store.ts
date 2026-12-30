@@ -197,18 +197,24 @@ export function summarizeRun(path: string, events: Envelope[], now = Date.now())
         break;
     }
   }
-  // Once the run is over, an approved call still without a result is unconfirmed too; while it runs, it is under way.
-  const over = s.status !== "running" && s.status !== "parked";
-  for (const [callId, state] of approved) {
-    const kind = state === "error" ? "error" : state === "blocked" ? "blocked" : state === "pending" && over ? "missing" : null;
-    if (kind) (s.unconfirmed ??= []).push({ tool: toolOf.get(callId) ?? callId, kind });
-  }
   if (s.status === "running") {
     const last = events.at(-1)?.ts;
     // Waiting on an approval is legitimately quiet; anything else that's silent this long is dead.
     const waiting = events.some((e) => e.event.type === "approval.requested") && !events.some((e) => e.event.type === "approval.resolved");
     if (last && now - Date.parse(last) > (waiting ? WAITING_INTERRUPTED_AFTER_MS : INTERRUPTED_AFTER_MS)) s.status = "interrupted";
   }
+  // Once the run is over (ended, or found dead), an approved call still without a result is unconfirmed too; while it
+  // runs, it is under way. A miss is superseded when a later approved call of the same tool went through: the model
+  // asked again and that one was delivered.
+  const over = s.status !== "running" && s.status !== "parked";
+  const calls = [...approved.entries()];
+  calls.forEach(([callId, state], i) => {
+    const kind = state === "error" ? "error" : state === "blocked" ? "blocked" : state === "pending" && over ? "missing" : null;
+    if (!kind) return;
+    const tool = toolOf.get(callId) ?? callId;
+    if (calls.slice(i + 1).some(([id, st]) => st === "ok" && (toolOf.get(id) ?? id) === tool)) return;
+    (s.unconfirmed ??= []).push({ tool, kind });
+  });
   // The blocked count is the kernel's, never the agent's claim; a failed run that reported still says what stopped it.
   s.outcome = reported
     ? { ...reported, blockedCalls: s.toolCalls.block, reported: true, attention: s.status !== "ok" && s.status !== "running" && s.status !== "parked" && !s.offline && s.summary ? [...reported.attention, firstSentence(s.summary, 160)] : reported.attention }

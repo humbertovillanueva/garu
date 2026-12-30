@@ -47,7 +47,7 @@ export function actWords(toolId: string, t: T): string {
   if (/draft/i.test(tool)) return t("create a draft");
   if (/send|mail|reply/i.test(tool)) return t("send an email");
   if (/post|publish|message|notify|announce|say|chat/i.test(tool)) return t("post a message");
-  if (/write|edit|create|append|save/i.test(tool)) return t("write a file");
+  if (/file|(^|_)(write|append)(_|$)/i.test(tool)) return t("write a file");
   if (/exec|shell|command|run|bash|terminal/i.test(tool)) return t("run a command");
   return t("call {tool}", { tool: toolId });
 }

@@ -9,6 +9,13 @@ const tomay = { name: "tomay", description: "Reads today's calendar and writes a
 const run = (agent: string, runId: string, startedAt: string, status: string, summary?: string) => ({ agent, runId, startedAt, status, summary, href: `#/run/${agent}/${runId}` });
 
 describe("reconcile", () => {
+  it("a later ok run whose approved delivery is unconfirmed does not make the failed run historical", () => {
+    const failed = run("bea", "a", "2026-12-29T15:00:00Z", "error", SIGNIN);
+    const r = reconcile({ runs: [failed, { ...run("bea", "b", "2026-12-29T21:58:00Z", "ok", "Posted."), unconfirmed: true }], agents: [{ ...bea, availability: { canRun: true, reasons: [] } }], t });
+    expect(r.historical.size).toBe(0);
+    const r2 = reconcile({ runs: [failed, run("bea", "b", "2026-12-29T21:58:00Z", "ok", "Posted.")], agents: [{ ...bea, availability: { canRun: true, reasons: [] } }], t });
+    expect([...r2.historical]).toEqual(["a"]);
+  });
   it("a failure followed by a success of the same agent is history", () => {
     const r = reconcile({ t, agents: [{ ...tomay, availability: { canRun: true, reasons: [] } }], runs: [run("tomay", "a", "2026-12-29T07:04:00", "error", SIGNIN.replace("gmail", "calendar")), run("tomay", "b", "2026-12-29T12:40:00", "ok", "Your calendar is clear.")] });
     expect([...r.historical]).toEqual(["a"]);
