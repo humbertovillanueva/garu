@@ -40,6 +40,7 @@
     if (q) p.set("q", q);
     if (dayFilter) p.set("day", dayFilter);
     if (agentFilter) p.set("agent", agentFilter);
+    if (statusFilter) p.set("status", statusFilter);
     const s = p.toString();
     history.replaceState(null, "", `#/runs${s ? `?${s}` : ""}`);
     route.query = Object.fromEntries(p);
@@ -54,9 +55,25 @@
     search?.focus();
     search?.select();
   }
-  // One agent, or all of them: pills under the title; the server filters. The address can name one (#/runs?agent=tick).
+  // What state a run is in: done, something that needs you (stopped, blocked, an unconfirmed delivery), or waiting on
+  // you now. Filtered here, over the runs the page holds; the address carries it (#/runs?status=attention).
+  type StatusFilter = "" | "ok" | "attention" | "waiting";
+  const STATUS_FILTERS: StatusFilter[] = ["ok", "attention", "waiting"];
+  const statusOf = (v: string | undefined): StatusFilter => ((STATUS_FILTERS as string[]).includes(v ?? "") ? (v as StatusFilter) : "");
+  let statusFilter = $state<StatusFilter>(statusOf(route.query["status"]));
+  $effect(() => { const v = statusOf(route.query["status"]); if (v !== untrack(() => statusFilter)) statusFilter = v; });
+  const statusWords = (f: StatusFilter) => (f === "ok" ? t("Done") : f === "attention" ? t("Needs attention") : f === "waiting" ? t("Waiting on you") : t("Any state"));
+  const needsAttention = (r: RunSummary) => (r.status !== "ok" && r.status !== "running" && r.status !== "parked" && !r.offline) || Boolean(r.unconfirmed?.length) || r.toolCalls.block > 0;
+  const passesStatus = (r: RunSummary) => statusFilter === "" || (statusFilter === "ok" ? r.status === "ok" && !needsAttention(r) : statusFilter === "attention" ? needsAttention(r) : r.status === "parked" || r.status === "running");
+  // One agent, or all of them: a picker beside the search; the server filters. The address can name one (#/runs?agent=tick).
   let agentFilter = $state(/^[A-Za-z0-9._-]+$/.test(route.query["agent"] ?? "") ? route.query["agent"]! : "");
   $effect(() => { const v = route.query["agent"] ?? ""; if (/^[A-Za-z0-9._-]+$/.test(v) && v !== untrack(() => agentFilter)) { agentFilter = v; shown = PAGE; } });
+  /** Every filter that is on, as a chip with its own ×; the day comes from the address alone. */
+  const activeFilters = $derived([
+    ...(q ? [{ key: "q", label: t("“{q}”", { q }), clear: () => { typed = ""; q = ""; shown = PAGE; syncAddress(); } }] : []),
+    ...(agentFilter ? [{ key: "agent", label: displayName(agentFilter), clear: () => { agentFilter = ""; shown = PAGE; syncAddress(); } }] : []),
+    ...(statusFilter ? [{ key: "status", label: statusWords(statusFilter), clear: () => { statusFilter = ""; syncAddress(); } }] : []),
+  ]);
   $effect(() => { live.tick; q; agentFilter; const n = untrack(() => shown); load(api.runs(agentFilter || undefined, { limit: n, ...(q ? { q } : {}) }), (r) => { runs = r; error = null; }, (m) => (error = m)); });
   const colorOf = (name: string) => { const k = agentByName(name)?.persona?.kind ?? live.agents.find((a) => a.name === name)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
   /** The snippet with the searched word lit, as safe text pieces. */
@@ -77,7 +94,7 @@
 
   // One day only, from the address (#/runs?day=2026-12-24): Home's week bars land here.
   const dayFilter = $derived(/^\d{4}-\d{2}-\d{2}$/.test(route.query["day"] ?? "") ? route.query["day"]! : "");
-  const inView = $derived((runs ?? []).filter((r) => !dayFilter || localDay(r.startedAt) === dayFilter));
+  const inView = $derived((runs ?? []).filter((r) => (!dayFilter || localDay(r.startedAt) === dayFilter) && passesStatus(r)));
   type Row = { agent: string; status: string; runs: RunSummary[] };
   const days = $derived.by(() => {
     const out: { day: string; rows: Row[]; cost: number; count: number }[] = [];
@@ -105,34 +122,42 @@
 
 <svelte:window onkeydown={onKey} />
 
-<section class="space-y-6">
-  <div class="rise flex flex-wrap items-start justify-between gap-4">
-    <div>
-      <h1 class="title">{t("Runs")}</h1>
-      <p class="mt-2 text-[15px] text-mute">{t("Every run, searchable down to what the agents read and wrote.")}</p>
-    </div>
-    <label class="flex w-full items-center gap-2 rounded-xl border bg-panel px-3 py-2 text-[13.5px] text-mute sm:w-[320px]" style="border-color: var(--color-line-2)">
+<section class="space-y-5">
+  <div class="rise">
+    <h1 class="title">{t("Runs")}</h1>
+    <p class="mt-2 text-[15px] text-mute max-sm:hidden">{t("Every run, searchable down to what the agents read and wrote.")}</p>
+  </div>
+  <!-- One row: the search, then who and what state; on a narrow screen the two pickers share a second line. -->
+  <div class="rise flex flex-wrap items-center gap-2">
+    <label class="flex min-w-0 flex-1 basis-[200px] items-center gap-2 rounded-xl border bg-panel px-3 text-[13.5px] text-mute" style="border-color: var(--color-line-2); min-height: 44px">
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input bind:this={search} class="w-full bg-transparent text-fg outline-none" type="search" placeholder={t("Search runs")} aria-label={t("Search runs")} value={typed} oninput={(e) => onSearch(e.currentTarget.value)} />
+      <input bind:this={search} class="w-full min-w-0 bg-transparent text-fg outline-none" type="search" placeholder={t("Search runs")} aria-label={t("Search runs")} value={typed} oninput={(e) => onSearch(e.currentTarget.value)} />
     </label>
+    {#if live.agents.length > 1}
+      <select class="field !w-auto !min-h-[44px] flex-1 basis-[120px] !py-1.5 !text-[13.5px] sm:flex-none" aria-label={t("Which agent")} value={agentFilter} onchange={(e) => { agentFilter = e.currentTarget.value; shown = PAGE; syncAddress(); }}>
+        <option value="">{t("All agents")}</option>
+        {#each live.agents as a (a.name)}<option value={a.name}>{displayName(a.name)}</option>{/each}
+      </select>
+    {/if}
+    <select class="field !w-auto !min-h-[44px] flex-1 basis-[120px] !py-1.5 !text-[13.5px] sm:flex-none" aria-label={t("Which state")} value={statusFilter} onchange={(e) => { statusFilter = statusOf(e.currentTarget.value); syncAddress(); }}>
+      <option value="">{t("Any state")}</option>
+      {#each STATUS_FILTERS as f (f)}<option value={f}>{statusWords(f)}</option>{/each}
+    </select>
   </div>
 
-  {#if live.agents.length > 1}
-    <div class="flex flex-wrap items-center gap-2">
-      <button type="button" class="tag !px-3 !py-1.5 !text-[13px]" class:tag-accent={agentFilter === ""} style={agentFilter === "" ? "" : "background: var(--color-panel); border: 1px solid var(--color-line); color: var(--color-fg-2)"} onclick={() => { agentFilter = ""; shown = PAGE; syncAddress(); }}>{t("All agents")}</button>
-      {#each live.agents as a (a.name)}
-        <button type="button" class="tag !px-3 !py-1.5 !text-[13px]" style={agentFilter === a.name ? `background: color-mix(in oklab, ${colorOf(a.name)} 22%, transparent); color: ${colorOf(a.name)}` : "background: var(--color-panel); border: 1px solid var(--color-line); color: var(--color-fg-2)"} aria-pressed={agentFilter === a.name} onclick={() => { agentFilter = agentFilter === a.name ? "" : a.name; shown = PAGE; syncAddress(); }}>{displayName(a.name)}</button>
+  {#if activeFilters.length || dayFilter || (runs && inView.length)}
+    <div class="flex flex-wrap items-center gap-2 text-[13px]">
+      {#if dayFilter}
+        {@const rest = new URLSearchParams([...(q ? [["q", q]] : []), ...(agentFilter ? [["agent", agentFilter]] : []), ...(statusFilter ? [["status", statusFilter]] : [])]).toString()}
+        <span class="chip chip-tap !cursor-default">{dayLabel(dayFilter + "T12:00:00")}<a href="{href('runs')}{rest ? `?${rest}` : ''}" class="tap -my-2 -mr-2 grid h-9 w-9 place-items-center text-mute hover:text-fg" aria-label={t("Every day")}>×</a></span>
+      {/if}
+      {#each activeFilters as f (f.key)}
+        <span class="chip chip-tap !cursor-default">{f.label}<button type="button" class="tap -my-2 -mr-2 grid h-9 w-9 place-items-center text-mute hover:text-fg" aria-label={t("Remove the {filter} filter", { filter: f.label })} onclick={f.clear}>×</button></span>
       {/each}
-      {#if inView.length && q}<span class="ml-auto text-[13px] text-mute">{inView.length === 1 ? t("1 run mentions “{q}”", { q }) : t("{n} runs mention “{q}”", { n: inView.length, q })}</span>
-      {:else if inView.length}<a href={href("cost")} class="tap ml-auto whitespace-nowrap text-[13px] text-mute hover:text-fg">{dayFilter ? t("{total} that day · View cost report", { total: usd(total) }) : inView.length === 1 ? t("{total} for the 1 run shown · View cost report", { total: usd(total) }) : t("{total} for the {n} runs shown · View cost report", { total: usd(total), n: inView.length })}</a>{/if}
-    </div>
-  {/if}
-
-  {#if dayFilter}
-    {@const rest = new URLSearchParams([...(q ? [["q", q]] : []), ...(agentFilter ? [["agent", agentFilter]] : [])]).toString()}
-    <div class="flex items-center gap-2 text-[13.5px]">
-      <span class="chip !text-[13px]">{dayLabel(dayFilter + "T12:00:00")}<a href="{href('runs')}{rest ? `?${rest}` : ''}" class="ml-1 text-mute hover:text-fg" aria-label={t("every day")}>×</a></span>
-      {#if runs && !inView.length}<span class="text-mute">{t("No runs that day.")}</span>{/if}
+      {#if activeFilters.length + (dayFilter ? 1 : 0) > 1}<a href={href("runs")} class="tap text-mute hover:text-fg">{t("Clear all")}</a>{/if}
+      {#if runs && !inView.length && (dayFilter || statusFilter)}<span class="text-mute">{t("No runs match.")}</span>{/if}
+      {#if inView.length && q}<span class="ml-auto text-mute">{inView.length === 1 ? t("1 run mentions “{q}”", { q }) : t("{n} runs mention “{q}”", { n: inView.length, q })}</span>
+      {:else if inView.length}<a href={href("cost")} class="tap ml-auto whitespace-nowrap text-mute hover:text-fg">{dayFilter ? t("{total} that day · View cost report", { total: usd(total) }) : inView.length === 1 ? t("{total} for the 1 run shown · View cost report", { total: usd(total) }) : t("{total} for the {n} runs shown · View cost report", { total: usd(total), n: inView.length })}</a>{/if}
     </div>
   {/if}
 
@@ -142,6 +167,8 @@
     <Empty title={t("No run matches “{q}”", { q })} hint={t("It looks in summaries, in what the asks said (a recipient, a subject, a file name) and in the last 30 days of what the agents read and wrote.")} />
   {:else if runs.length === 0}
     <Empty title={t("No runs yet")} hint={t("Open an agent and press Run now.")} />
+  {:else if !inView.length && statusFilter}
+    <Empty title={statusFilter === "attention" ? t("Nothing needs attention among these runs.") : statusFilter === "waiting" ? t("Nothing is waiting on you.") : t("No finished runs among these.")} />
   {:else}
     {#each days as d (d.day)}
       <div class="space-y-3">
