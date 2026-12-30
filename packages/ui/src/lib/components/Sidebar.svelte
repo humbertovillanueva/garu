@@ -16,6 +16,7 @@
   import { roleWords } from "../jobs";
   import { latest } from "../whatsnew";
   import { openPalette } from "../palette.svelte";
+  import { shortcuts } from "../shortcuts";
 
   /** The palette's shortcut, as this keyboard names it. */
   const jumpKey = /Mac|iPhone|iPad/.test(typeof navigator === "undefined" ? "" : navigator.platform) ? "⌘K" : "Ctrl K";
@@ -34,14 +35,14 @@
   ]);
   const tabs = $derived([["home", t("Home")], ["inbox", t("Inbox")], ["agents", t("Agents")], ["runs", t("Runs")]] as const);
 
-  // Pinned: the owner's choice, or the first three on a schedule while none is chosen. The rest unfold by name.
-  const pinned = $derived.by(() => {
-    const chosen = prefs.pinned.filter((n) => live.agents.some((a) => a.name === n));
-    if (chosen.length) return live.agents.filter((a) => chosen.includes(a.name));
-    return live.agents.filter((a) => a.cron && a.configured).slice(0, 3);
-  });
-  const others = $derived(live.agents.filter((a) => !pinned.includes(a)));
+  // Five agents by default, the same five in the rail and the open sidebar: the owner's pins first, then the ones on a
+  // schedule, then the rest. The others unfold on request; pins past the five lead them.
+  const parts = $derived(shortcuts(live.agents, prefs.pinned));
+  const pinned = $derived(parts.shown);
+  const others = $derived(parts.overflow);
   let showAll = $state(false);
+  /** The rail's "+N": opens the sidebar with every agent showing, in one press. */
+  function showEveryone() { setPref("railCollapsed", false); showAll = true; }
   const collapsed = $derived(prefs.railCollapsed);
   /** An agent that wants the owner: an ask waiting, or a run it cannot start. */
   const wants = (a: (typeof live.agents)[number]) => a.status === "waiting" || a.status === "needs-setup" || Boolean(a.availability && !a.availability.canRun);
@@ -100,6 +101,11 @@
           {#if wants(a)}<span class="dot flex-none" class:absolute={collapsed} class:right-2={collapsed} class:top-1.5={collapsed} style="width: 6px; height: 6px; background: var(--color-ask)"></span>{/if}
         </a>
       {/each}
+      {#if collapsed && others.length}
+        <button type="button" class="side agent collapsed justify-center" onclick={showEveryone} aria-label={others.length === 1 ? t("Show 1 more agent") : t("Show {n} more agents", { n: others.length })} title={others.length === 1 ? t("Show 1 more agent") : t("Show {n} more agents", { n: others.length })}>
+          <span class="icon text-[12px] font-semibold text-mute">+{others.length}</span>
+        </button>
+      {/if}
       {#if !collapsed && others.length}
         {#if showAll}
           {#if pinned.length}<div class="mx-2 my-1.5 border-t hairline" role="separator"></div>{/if}

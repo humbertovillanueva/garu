@@ -953,6 +953,8 @@ export const es: Record<string, string> = {
   // ---- the sidebar
   "Fold the sidebar": "Plegar la barra lateral",
   "Unfold the sidebar": "Desplegar la barra lateral",
+  "Show 1 more agent": "Mostrar 1 agente más",
+  "Show {n} more agents": "Mostrar {n} agentes más",
   "Show fewer": "Mostrar menos",
   "Show all {n}": "Mostrar los {n}",
   "On this computer, schedules running": "En esta computadora, horarios activos",
