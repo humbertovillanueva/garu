@@ -230,9 +230,9 @@ html.app .phonebar { background: var(--color-bg) !important; backdrop-filter: no
 @media (max-height: 450px) { html.typing .phonebar { display: none !important; } html.typing { --tabbar: 0px; } }
 /* A conversation sideways (the agent page sets `chat`): the brand bar goes, the page's own header has the way back, and the
    tab bar is one row, icon beside word, so a few messages fit above the box before the keyboard opens. */
-@media (max-height: 450px) { html.chat header.phonebar { display: none !important; } html.chat nav.phonebar .tab { flex-direction: row; gap: 8px; margin: 3px 5px; padding: 5px 0; } }
+@media (max-height: 450px) and (orientation: landscape) { html.chat header.phonebar { display: none !important; } html.chat nav.phonebar .tab { flex-direction: row; gap: 8px; margin: 3px 5px; padding: 5px 0; } }
 /* The page's wrapper, under the phone bars; sideways, less air at the top. */
-@media (max-height: 450px) { .page { padding-top: 0.5rem; } }
+@media (max-height: 450px) and (orientation: landscape) { .page { padding-top: 0.5rem; } }
 
 /* file-write review: one line per row, change signs in the gutter */
 .diffline { display: flex; white-space: pre-wrap; word-break: break-word; padding: 0 12px 0 8px; color: var(--color-fg-2); }

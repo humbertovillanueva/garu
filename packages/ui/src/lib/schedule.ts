@@ -1,4 +1,4 @@
-import { nextFires } from "./cron";
+import { checkCron, nextFires } from "./cron";
 
 /**
  * What saving the schedule picker would do to a Garufile, before it is saved. The picker edits the first cron
@@ -14,7 +14,9 @@ export type SchedulePlan =
   /** The first of several schedules goes; the agent keeps the others. */
   | { kind: "remove"; keep: string[]; next: Date | null }
   /** The first schedule is changed, or a file without one gets one; `keep` are the others, if any. */
-  | { kind: "replace"; cron: string; keep: string[]; next: Date | null; nextOfThis: Date | null };
+  | { kind: "replace"; cron: string; keep: string[]; next: Date | null; nextOfThis: Date | null }
+  /** The draft does not parse: nothing can be said about it, and the save button is off. */
+  | { kind: "invalid"; cron: string };
 
 /** The soonest `count` times across several schedules, on this clock; a schedule that does not parse adds none. */
 export function nextAcross(crons: string[], count: number, from: Date = new Date()): Date[] {
@@ -27,5 +29,6 @@ export function schedulePlan(crons: string[], draft: string, from: Date = new Da
   const keep = crons.slice(1);
   if (d === first) return { kind: "same", next: nextAcross(crons, 1, from)[0] ?? null };
   if (!d) return keep.length ? { kind: "remove", keep, next: nextAcross(keep, 1, from)[0] ?? null } : { kind: "manual" };
+  if (!checkCron(d).ok) return { kind: "invalid", cron: d };
   return { kind: "replace", cron: d, keep, next: nextAcross([d, ...keep], 1, from)[0] ?? null, nextOfThis: nextFires(d, 1, from)[0] ?? null };
 }

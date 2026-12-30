@@ -770,6 +770,8 @@ export const es: Record<string, string> = {
   "The {words} schedule goes; {name} still runs {others}, next {next}. Routines keep their own times.": "El horario {words} se quita; {name} sigue corriendo {others}, la próxima {next}. Las rutinas conservan sus horas.",
   "The {words} schedule goes; {name} still runs {others}. Routines keep their own times.": "El horario {words} se quita; {name} sigue corriendo {others}. Las rutinas conservan sus horas.",
   "From now on {name} runs {words} and still {others}; the next run is {next}. Routines keep their own times.": "Desde ahora {name} corre {words} y sigue {others}; la próxima ejecución es {next}. Las rutinas conservan sus horas.",
+  "From now on {name} runs {words} and still {others}. Routines keep their own times.": "Desde ahora {name} corre {words} y sigue {others}. Las rutinas conservan sus horas.",
+  "From now on {name} runs {words}. Routines keep their own times.": "Desde ahora {name} corre {words}. Las rutinas conservan sus horas.",
   "View all {n} runs": "Ver las {n} ejecuciones",
   "Save schedule": "Guardar el horario",
   "Save limits": "Guardar los límites",

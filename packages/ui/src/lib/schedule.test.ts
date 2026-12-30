@@ -61,6 +61,11 @@ describe("schedulePlan", () => {
     expect(stamp(p.next)).toBe("Wed Dec 30 2026 08:00");
     expect(stamp(p.nextOfThis)).toBe("Wed Dec 30 2026 08:00");
   });
+  it("a draft that does not parse is invalid, never a replacement with the kept schedule's time", () => {
+    expect(schedulePlan(NUDGE, "0 8", at)).toEqual({ kind: "invalid", cron: "0 8" });
+    expect(schedulePlan(NUDGE, "99 99 * * *", at)).toEqual({ kind: "invalid", cron: "99 99 * * *" });
+    expect(schedulePlan([], "0 8", at)).toEqual({ kind: "invalid", cron: "0 8" });
+  });
   it("after 11 PM the kept schedule's next run is tomorrow evening", () => {
     const late = new Date(2026, 11, 29, 23, 30);
     const p = schedulePlan(NUDGE, "0 8 * * *", late);

@@ -155,7 +155,7 @@
     const bar = document.querySelector("nav.phonebar")?.getBoundingClientRect();
     const tab = bar && bar.height > 0 ? Math.max(0, innerHeight - bar.top) : 0;
     // A short screen keeps a line or two of thread; a tall one keeps more. Sideways on a phone, the box comes first.
-    p.style.maxHeight = `${Math.max(innerHeight <= 450 ? (typing ? 48 : 80) : innerHeight < 700 ? 48 : 150, Math.round(innerHeight - p.getBoundingClientRect().top - below - tab))}px`;
+    p.style.maxHeight = `${Math.max(isSideways() ? (typing ? 48 : 80) : innerHeight < 700 ? 48 : 150, Math.round(innerHeight - p.getBoundingClientRect().top - below - tab))}px`;
   }
   $effect(() => { view; pending.length; messages; a?.status; if (view !== "talk") return; void tick().then(fitPane); });
   $effect(() => { const c = composer; if (!c || typeof ResizeObserver === "undefined") return; const ro = new ResizeObserver(() => fitPane()); ro.observe(c); return () => ro.disconnect(); });
@@ -163,7 +163,10 @@
   // the agent wants to do is read before the button that lets it. The pin moves to the end when you press Jump to
   // latest, and back to the asks when a new one arrives.
   let pin = $state<"end" | "ask">("end");
-  $effect(() => { pin = pending.length > 0 ? "ask" : "end"; });
+  let askCount = 0;
+  $effect(() => { const n = pending.length; if (n > askCount) pin = "ask"; else if (n === 0) pin = "end"; askCount = n; });
+  /** Keeps the newest content in view as it grows; with asks waiting nothing streams, so the reader is left where they are. */
+  function stick() { const p = pane; if (!p || pin === "ask") return; p.scrollTo({ top: p.scrollHeight, behavior: "instant" }); }
   /** The very end of the thread, past every card: what the button asks for. */
   function toEnd() { pin = "end"; const p = pane; if (p) p.scrollTo({ top: p.scrollHeight, behavior: scrollBehavior() }); }
   function toLatest(smooth = true) {
@@ -182,8 +185,8 @@
     visible; liveEvents; pending.length; // the pane's children change with these: watch the new ones too
     const p = pane; if (!p || typeof ResizeObserver === "undefined") return;
     // farUp is read, never tracked: a scroll to the end flips it, and this must not run again for that.
-    if (!untrack(() => farUp)) toLatest(false);
-    const ro = new ResizeObserver(() => { if (!farUp) toLatest(false); });
+    if (!untrack(() => farUp)) stick();
+    const ro = new ResizeObserver(() => { if (!farUp) stick(); });
     for (const c of Array.from(p.children)) ro.observe(c);
     return () => ro.disconnect();
   });
@@ -241,7 +244,8 @@
   // The box grows with its text to a cap, then scrolls inside, so Send never leaves the screen.
   let shortScreen = $state(typeof innerHeight === "number" && innerHeight < 700);
   // Sideways on a phone (450px or less): the box stays one line and the thread may close up until you type.
-  let sideways = $state(typeof innerHeight === "number" && innerHeight <= 450);
+  const isSideways = () => innerHeight <= 450 && innerWidth > innerHeight;
+  let sideways = $state(typeof innerHeight === "number" && isSideways());
   // Sideways, the conversation is the page: the phone's brand bar goes and its tab bar turns into one row (app.css,
   // under `html.chat`), so a few messages fit above the box before the keyboard is ever opened.
   $effect(() => { const on = view === "talk" && Boolean(a?.configured); document.documentElement.classList.toggle("chat", on); const t1 = setTimeout(fitPane, 0); return () => { clearTimeout(t1); document.documentElement.classList.remove("chat"); }; });
@@ -291,6 +295,8 @@
   const currentFires = $derived(nextAcross(crons, 2));
   // What saving the draft would do: the first schedule changed or removed, the others kept, the next run across all of them.
   const plan = $derived(schedulePlan(crons, form.cron));
+  // A time is promised only where the scheduler would fire it: not while paused, not with the schedules off.
+  const promiseNext = $derived(live.up && !a?.paused);
   const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
   const others = $derived(crons.slice(1).map((c) => lc(cronLabel(c))).join(` ${t("and")} `));
   // The header's one line: what it is doing, or when it runs next; the chip says the state.
@@ -471,7 +477,7 @@
       messages = m;
       // A new message scrolls into view; opening the page does not, so the page lands on the agent's name.
       // A new message pulls the pane down only for a reader who was at the bottom.
-      if (grew && !first) { await tick(); if (!farUp) toLatest(); }
+      if (grew && !first) { await tick(); if (!farUp) stick(); }
     }, (m) => (loadError = m));
   });
 
@@ -522,7 +528,7 @@
   }
 </script>
 
-<svelte:window onresize={() => { shortScreen = innerHeight < 700; sideways = innerHeight <= 450; fitPane(); revealTab(); }} onkeydown={(e) => { if (e.key === "Escape" && menuOpen) { e.preventDefault(); closeMenu(); } }} />
+<svelte:window onresize={() => { shortScreen = innerHeight < 700; sideways = isSideways(); fitPane(); revealTab(); }} onkeydown={(e) => { if (e.key === "Escape" && menuOpen) { e.preventDefault(); closeMenu(); } }} />
 
 {#if !live.loaded}
   <Skeleton rows={3} h={80} />
@@ -775,9 +781,9 @@
             <p class="mt-3 text-[13px] text-fg-2">
               {#if plan.kind === "same"}{t("Nothing changes.")}
               {:else if plan.kind === "manual"}{t("The schedule stops; {name} runs only when you ask. Routines keep their own times.", { name: displayName(a.name) })}
-              {:else if plan.kind === "remove"}{plan.next ? t("The {words} schedule goes; {name} still runs {others}, next {next}. Routines keep their own times.", { words: lc(cronLabel(crons[0]!)), name: displayName(a.name), others, next: humanTime(plan.next.toISOString()) }) : t("The {words} schedule goes; {name} still runs {others}. Routines keep their own times.", { words: lc(cronLabel(crons[0]!)), name: displayName(a.name), others })}
-              {:else if plan.next && plan.keep.length}{t("From now on {name} runs {words} and still {others}; the next run is {next}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)), others, next: humanTime(plan.next.toISOString()) })}
-              {:else if plan.next}{t("From now on {name} runs {words}; the next run is {next}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)), next: humanTime(plan.next.toISOString()) })}{/if}
+              {:else if plan.kind === "remove"}{plan.next && promiseNext ? t("The {words} schedule goes; {name} still runs {others}, next {next}. Routines keep their own times.", { words: lc(cronLabel(crons[0]!)), name: displayName(a.name), others, next: humanTime(plan.next.toISOString()) }) : t("The {words} schedule goes; {name} still runs {others}. Routines keep their own times.", { words: lc(cronLabel(crons[0]!)), name: displayName(a.name), others })}
+              {:else if plan.kind === "replace" && plan.keep.length}{plan.next && promiseNext ? t("From now on {name} runs {words} and still {others}; the next run is {next}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)), others, next: humanTime(plan.next.toISOString()) }) : t("From now on {name} runs {words} and still {others}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)), others })}
+              {:else if plan.kind === "replace"}{plan.next && promiseNext ? t("From now on {name} runs {words}; the next run is {next}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)), next: humanTime(plan.next.toISOString()) }) : t("From now on {name} runs {words}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)) })}{/if}
             </p>
             {#if saveError}<p class="mt-2 text-[12.5px]" style="color: var(--color-bad)">{saveError}</p>{/if}
             <div class="mt-3 flex gap-2">
@@ -1017,5 +1023,5 @@
   /* A short screen (an old phone, a keyboard open) gives up the openers' row and the details, and closes the gaps, so the box stays in view. */
   @media (max-height: 640px) { .chips, .short-hide { display: none } .profile { --gap: 0.5rem } .profile :global(.seg) { padding: 0 } }
   /* Sideways on a phone: the header is one row, with its line beside the name. */
-  @media (max-height: 450px) { .headline { display: none } .land-only { display: inline } .land-flex { display: inline-flex } .profile { --gap: 0.375rem } }
+  @media (max-height: 450px) and (orientation: landscape) { .headline { display: none } .land-only { display: inline } .land-flex { display: inline-flex } .profile { --gap: 0.375rem } }
 </style>

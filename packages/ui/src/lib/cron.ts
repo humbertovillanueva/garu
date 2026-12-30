@@ -53,8 +53,9 @@ export const cronRange = (field: CronField): string => { const f = FIELDS.find((
 
 /**
  * The next `count` times a cron fires after `from`, decided by the scheduler's own library (croner), so the picker's
- * preview and the runtime cannot disagree: the same six-field seconds, day-of-month and weekday rules, on this
- * clock. A pattern that does not parse gives nothing; a pattern with fewer than `count` times ahead gives the ones it has.
+ * preview reads a pattern exactly as the runtime does: the same six-field seconds, day-of-month and weekday rules. On
+ * this device's clock, which is the computer's when they share a zone (the panel says which zone it is using). A
+ * pattern that does not parse gives nothing; one with fewer than `count` times ahead gives the ones it has.
  */
 export function nextFires(cron: string, count: number, from: Date = new Date()): Date[] {
   if (!checkCron(cron).ok) return [];
