@@ -98,9 +98,9 @@ body {
 .seg > button[aria-selected="true"] { background: var(--color-panel); color: var(--color-fg); box-shadow: 0 1px 2px rgba(0,0,0,.25); }
 .seg .n { font-size: 11.5px; font-weight: 700; padding: 0 6px; border-radius: 999px; background: var(--color-panel-3); color: var(--color-fg-2); }
 .seg .n.ask { background: color-mix(in oklab, var(--color-ask) 20%, transparent); color: var(--color-ask); }
-@media (pointer: coarse) { .seg > button { min-height: 44px; } }
+@media (pointer: coarse), (max-width: 63.99rem) { .seg > button { min-height: 44px; } }
 /* The page's "…" menu: a small panel under its button. */
-.menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 220px; padding: 6px; border-radius: 12px; border: 1px solid var(--color-line-2); background: var(--color-panel); box-shadow: var(--shadow-panel); }
+.menu { position: fixed; z-index: 60; min-width: 220px; padding: 6px; border-radius: 12px; border: 1px solid var(--color-line-2); background: var(--color-panel); box-shadow: var(--shadow-panel); }
 .menu button, .menu a { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 38px; padding: 0 10px; border-radius: 8px; font-size: 13.5px; color: var(--color-fg-2); text-align: left; }
 .menu button:hover, .menu a:hover { background: var(--color-panel-3); color: var(--color-fg); }
 .menu hr { border: 0; border-top: 1px solid var(--color-line); margin: 6px 4px; }
@@ -162,7 +162,7 @@ body {
 /* On a touch screen every button is at least a fingertip tall (44px), Approve and Decline above all. */
 @media (pointer: coarse) { .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; } }
 /* Small text links ("open run", "see the run", "show all") get the same fingertip height on a touch screen. */
-@media (pointer: coarse) { .tap { min-height: 44px; display: inline-flex; align-items: center; } }
+@media (pointer: coarse), (max-width: 63.99rem) { .tap { min-height: 44px; display: inline-flex; align-items: center; } }
 .btn-primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-fg); font-weight: 700; box-shadow: 0 10px 30px -14px color-mix(in oklab, var(--color-accent) 80%, transparent); }
 .btn-primary:hover { border-color: transparent; }
 /* Approve: solid green, the one button that says yes. */
@@ -176,7 +176,7 @@ body {
 .chip-tap { min-height: 34px; padding: 6px 12px; font-size: 13px; cursor: pointer; transition: border-color .15s, background .15s; }
 .chip-tap:hover { border-color: var(--color-mute); background: var(--color-panel-3); }
 .chip-tap:disabled { opacity: .45; cursor: default; }
-@media (pointer: coarse) { .btn, .chip-tap { min-height: 44px; } }
+@media (pointer: coarse), (max-width: 63.99rem) { .btn, .chip-tap { min-height: 44px; } }
 /* A box you can find before you focus it: the border clears 3:1 against the page (the hairline doesn't). */
 .field-border { border-color: color-mix(in oklab, var(--color-mute) 60%, var(--color-bg)); }
 /* A chat bubble must never be wider than the phone: a long path, URL or token in it wraps anywhere. On

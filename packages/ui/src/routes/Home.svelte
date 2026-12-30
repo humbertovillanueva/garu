@@ -27,7 +27,7 @@
   import { reconcile } from "../lib/reconcile";
   import { jobOf, serviceName, roleWords } from "../lib/jobs";
   import { foldRuns, quietRun } from "../lib/runs";
-  import { blockedQualifier } from "../lib/runwords";
+  import { blockedQualifier, runLine } from "../lib/runwords";
   import { headline } from "../lib/text";
 
   // ---- today's runs, newest first, with the outcome on each
@@ -151,7 +151,7 @@
   const routine = $derived(groups.filter((g) => g.length > 1 || (quietRun(g[0]!) && QUIET.test((g[0]!.outcome?.summary ?? g[0]!.summary ?? "").trim()))));
   const notable = $derived(groups.filter((g) => !routine.includes(g)));
   let showRoutine = $state(false);
-  const summaryOf = (r: RunSummary) => r.outcome?.summary || (r.summary ? headline(r.summary) : "");
+  const summaryOf = (r: RunSummary) => (r.status === "ok" && !r.outcome?.summary && r.summary ? headline(r.summary) : runLine(r));
   // The starters for a Garu with no agents: the use in the owner's words, the agent that does it.
   const starters = $derived<{ use: string; name: string; kind: "bee" | "fox" | "bear" | "owl" }[]>([
     { use: t("Organize my email"), name: "bea", kind: "bee" },
@@ -278,7 +278,8 @@
             <Mark name={m.agent} size={30} />
             <div class="min-w-0 flex-1">
               <p class="text-[14.5px] text-fg">{m.text}</p>
-              <a href={m.href} class="tap mt-0.5 inline-flex items-center text-[13px] text-mute hover:text-fg">{t("See what stopped it")} ›</a>
+              {#if m.canRun}<p class="mt-0.5 text-[12.5px] text-mute">{t("Run now starts {agent}'s usual job; anything that needs a yes still asks you.", { agent: cap(m.agent) })}</p>{/if}
+              <a href={m.href} class="tap mt-0.5 inline-flex items-center text-[13px] text-mute hover:text-fg">{t("View failed run")} ›</a>
             </div>
             {#if m.canRun}<button type="button" class="btn !py-2 !text-[13px]" disabled={starting !== null || agentByName(m.agent)?.status === "working"} onclick={() => void runNow(m.agent)}>{starting === m.agent || agentByName(m.agent)?.status === "working" ? t("Running…") : t("Run now")}</button>{/if}
           </div>

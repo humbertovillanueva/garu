@@ -214,7 +214,7 @@
     {:else if status === "parked"}
       <div class="panel px-4 py-3 text-[14px] text-fg-2" role="status">{t("Waiting for your answer in the inbox. The run picks up right where it stopped once you decide; nothing is held open meanwhile.")}</div>
     {:else if status === "error"}
-      <div class="panel px-4 py-3 text-[14px]" role="alert" style="border-color: color-mix(in oklab, var(--color-bad) 35%, var(--color-line))">{#if quota}{@const q = quota}{t("Gemini's daily limit for {model} is used up; it resets {when}. Add billing to the key, or switch the model.", { model: q.model, when: until(q.retryAt) })}{:else if signInServerOf(String(end?.event["summary"] ?? ""))}{stoppedText}{:else}{plainTimes(String(end?.event["summary"] ?? ""))}{/if}</div>
+      <div class="panel px-4 py-3 text-[14px]" role="alert" style="border-color: color-mix(in oklab, var(--color-bad) 35%, var(--color-line))">{#if quota}{@const q = quota}{t("Gemini's daily limit for {model} is used up; it resets {when}. Add billing to the key, or switch the model.", { model: q.model, when: until(q.retryAt) })}{:else if signInServerOf(String(end?.event["summary"] ?? ""))}{stoppedText}<details class="mt-1.5 text-[12.5px] text-mute"><summary class="cursor-pointer">{t("Technical details")}</summary><code class="mono block whitespace-pre-wrap pt-1 [overflow-wrap:anywhere]">{stoppedRaw}</code></details>{:else}{plainTimes(String(end?.event["summary"] ?? ""))}{/if}</div>
     {/if}
     {#if doc}
       <article class="panel-raised rise p-5">
@@ -238,7 +238,7 @@
           {#each why.asked as a (a.tool)}<li>{a.n === 1 ? t("{tool} asked you once: {outcome}", { tool: a.tool, outcome: askedOutcome(a) }) : t("{tool} asked you {n} times: {outcome}", { tool: a.tool, n: a.n, outcome: askedOutcome(a) })}</li>{/each}
           {#if nBlocked}<li>{nBlocked === 1 ? t("1 call was blocked by the policy: {list}", { list: blockedList }) : t("{n} calls were blocked by the policy: {list}", { n: nBlocked, list: blockedList })}</li>{/if}
           {#if why.hidden.length}<li>{why.hidden.length === 1 ? t("1 tool was never offered, since no rule could allow it: {list}", { list: why.hidden.join(", ") }) : t("{n} tools were never offered, since no rule could allow them: {list}", { n: why.hidden.length, list: why.hidden.join(", ") })}</li>{/if}
-          {#if why.stopped}<li style="color: var(--color-bad)">{stoppedText}{#if a && stoppedRaw && a.availability?.reasons.some((r) => r.kind === "signin")} <a href={href("agent", agent)} class="underline">{t("Open {name}", { name: displayName(agent) })}</a>{/if}{#if stoppedRaw}<details class="mt-1 text-[12.5px] text-mute"><summary class="cursor-pointer">{t("Technical details")}</summary><code class="mono block whitespace-pre-wrap pt-1 [overflow-wrap:anywhere]">{stoppedRaw}</code></details>{/if}</li>{/if}
+          {#if why.stopped && !stoppedRaw}<li style="color: var(--color-bad)">{stoppedText}</li>{:else if why.stopped && a?.availability?.reasons.some((r) => r.kind === "signin")}<li style="color: var(--color-bad)">{stoppedText} <a href={href("agent", agent)} class="underline">{t("Open {name}", { name: displayName(agent) })}</a></li>{/if}
         </ul>
       </div>
     {/if}

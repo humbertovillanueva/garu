@@ -5,6 +5,7 @@
    * 1:00 – 6:00 PM") that opens on tap, so a heartbeat agent doesn't bury the runs that matter.
    */
   import { displayName } from "../lib/text";
+  import { runLine } from "../lib/runwords";
   import { untrack } from "svelte";
   import { api, live, loader, errorText, agentByName } from "../lib/api.svelte";
   import { KIND_COLOR, NO_FACE_COLOR } from "../lib/colors";
@@ -97,7 +98,7 @@
   const key = (row: Row) => row.runs[0]!.runId;
   // The header's total and the footer count what the page shows, not the whole loaded page.
   const total = $derived(inView.reduce((s, r) => s + r.costUsd, 0));
-  const summary = (r: RunSummary) => plainTimes(r.summary ?? "").replace(/\s+/g, " ").trim();
+  const summary = (r: RunSummary) => plainTimes(runLine(r));
 </script>
 
 <svelte:window onkeydown={onKey} />
