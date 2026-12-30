@@ -6,6 +6,7 @@
   import { href, route, noteAddress } from "../lib/router.svelte";
   import { nextFires } from "../lib/cron";
   import { nextAcross, schedulePlan } from "../lib/schedule";
+  import { zoneWords, elsewhere, needsSeconds, exactClock } from "../lib/zone";
   import { roleOf } from "../lib/route";
   import { roleWords, serviceName } from "../lib/jobs";
   import { signInServerOf } from "../lib/reconcile";
@@ -90,7 +91,14 @@
   function openMenu() { const r = menuButton?.getBoundingClientRect(); if (r) menuAt = { top: Math.round(r.bottom + 6), right: Math.round(innerWidth - r.right) }; menuOpen = true; }
   function closeMenu(back = true) { if (!menuOpen) return; menuOpen = false; if (back) menuButton?.focus(); }
   const role = $derived(a ? roleWords(roleOf(a), t) : "");
+  // The viewer's zone, and the scheduler's (the computer's where Garu runs; the device's until the server has said).
+  // Schedules are wall-clock words in the scheduler's zone; the times they produce are shown in the viewer's.
   const tz = typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "";
+  const schedTz = $derived(live.tz || tz);
+  const away = $derived(elsewhere(tz, live.tz));
+  const zone = $derived(zoneWords(schedTz));
+  /** Wall-clock words of a schedule, with the zone named when the viewer is elsewhere. */
+  const inZone = (words: string) => (away ? t("{words} ({zone} time)", { words, zone }) : words);
   // The message box keeps its draft for this agent while you look at a run or another view and come back.
   const noteKey = $derived(`garu.draft.${name}`);
   // The policy in plain words: what it does on its own, what it asks about, what it never does, how the file ends.
@@ -291,10 +299,17 @@
   const scheduleWords = $derived(crons.length ? crons.map((c) => cronLabel(c)).join(` ${t("and")} `) : "");
   let cronAdvanced = $state(false);
   function startSchedule() { startEdit(); schedOpen = true; cronAdvanced = presetOf(form.cron) === "custom" && Boolean(form.cron.trim()); }
-  const previewFires = $derived(form.cron.trim() && !cronProblem(form.cron.trim()) ? nextFires(form.cron.trim(), 2) : []);
-  const currentFires = $derived(nextAcross(crons, 2));
+  const previewFires = $derived(form.cron.trim() && !cronProblem(form.cron.trim()) ? nextFires(form.cron.trim(), 2, new Date(), schedTz) : []);
+  // The saved schedules' next two times come from the server (absolute instants); a server from before them is read here, in its zone.
+  const currentFires = $derived(a?.nextRuns ? a.nextRuns.map((x) => new Date(x)) : nextAcross(crons, 2, new Date(), schedTz));
+  // A schedule that fires at a second other than :00 needs seconds in its labels, or two runs read alike.
+  const secondsMatter = $derived(needsSeconds([...crons, form.cron]));
+  /** A time of a schedule, for the viewer: the day and clock, or the exact clock when seconds tell runs apart. */
+  const fire = (d: Date) => (secondsMatter ? exactClock(d) : humanTime(d.toISOString()));
+  /** The next run in a sentence: marked as the viewer's time when the schedule's zone is another. */
+  const fireYours = (d: Date) => (away ? t("{time} your time", { time: fire(d) }) : fire(d));
   // What saving the draft would do: the first schedule changed or removed, the others kept, the next run across all of them.
-  const plan = $derived(schedulePlan(crons, form.cron));
+  const plan = $derived(schedulePlan(crons, form.cron, new Date(), schedTz));
   // A time is promised only where the scheduler would fire it: not while paused, not with the schedules off.
   const promiseNext = $derived(live.up && !a?.paused);
   const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -306,7 +321,7 @@
     if (a.status === "working" || a.status === "waiting" || a.capped) return statusLine(a);
     if (a.paused) return t("Paused");
     if (a.nextRun && live.up) return t("Next run {when}", { when: humanTime(a.nextRun) });
-    if (crons.length) return live.up ? scheduleWords : t("{schedule}; schedules are off", { schedule: scheduleWords });
+    if (crons.length) return live.up ? inZone(scheduleWords) : t("{schedule}; schedules are off", { schedule: inZone(scheduleWords) });
     return t("Runs when asked");
   });
   function startEdit() {
@@ -746,8 +761,8 @@
         <div class="panel rise p-4" id="schedule-editor">
           <h3 class="label mb-2">{t("Schedule")}</h3>
           {#if !schedOpen}
-            <p class="text-[15px] text-fg">{crons.length ? scheduleWords : t("Only when asked")}{#if a.paused} · <span style="color: var(--color-ask)">{t("paused")}</span>{/if}</p>
-            {#if crons.length && currentFires.length && live.up && !a.paused}<p class="mt-1 text-[13px] text-mute">{currentFires[1] ? t("Next: {first}, then {second} ({tz}).", { first: humanTime(currentFires[0]!.toISOString()), second: humanTime(currentFires[1].toISOString()), tz }) : t("Next: {first} ({tz}).", { first: humanTime(currentFires[0]!.toISOString()), tz })}</p>{/if}
+            <p class="text-[15px] text-fg">{crons.length ? inZone(scheduleWords) : t("Only when asked")}{#if a.paused} · <span style="color: var(--color-ask)">{t("paused")}</span>{/if}</p>
+            {#if crons.length && currentFires.length && live.up && !a.paused}<p class="mt-1 text-[13px] text-mute">{currentFires[1] ? t("Next: {first}, then {second} ({tz}).", { first: fire(currentFires[0]!), second: fire(currentFires[1]), tz }) : t("Next: {first} ({tz}).", { first: fire(currentFires[0]!), tz })}</p>{/if}
             {#if crons.length && !live.up}<p class="mt-1 text-[13px]" style="color: var(--color-ask)">{t("Schedules are off right now, so this one waits.")}</p>{/if}
             {#if !live.demo}
               <div class="mt-3 flex flex-wrap gap-2">
@@ -759,31 +774,31 @@
             <fieldset class="space-y-1.5">
               <legend class="sr-only">{t("When should {name} run?", { name: displayName(a.name) })}</legend>
               {#each PRESETS as p (p.id)}
-                {@const fires = p.cron ? nextFires(p.cron, 2) : []}
+                {@const fires = p.cron ? nextFires(p.cron, 2, new Date(), schedTz) : []}
                 <label class="flex cursor-pointer items-start gap-3 rounded-lg border hairline px-3 py-2.5 text-[13.5px]" class:bg-panel-3={presetOf(form.cron) === p.id}>
                   <input type="radio" name="preset" class="mt-1" checked={presetOf(form.cron) === p.id} onchange={() => { form.cron = p.cron; cronAdvanced = false; }} />
-                  <span class="min-w-0 flex-1"><span class="block font-medium text-fg">{p.id === "manual" && crons.length > 1 ? t("Remove this schedule") : p.words()}</span>{#if fires.length}<span class="block text-[12.5px] text-mute">{fires[1] ? t("{first}, then {second}", { first: humanTime(fires[0]!.toISOString()), second: humanTime(fires[1].toISOString()) }) : humanTime(fires[0]!.toISOString())}</span>{:else if p.id === "manual" && crons.length > 1}<span class="block text-[12.5px] text-mute">{t("{name} still runs {others}", { name: displayName(a.name), others })}</span>{/if}</span>
+                  <span class="min-w-0 flex-1"><span class="block font-medium text-fg">{p.id === "manual" && crons.length > 1 ? t("Remove this schedule") : p.words()}</span>{#if fires.length}<span class="block text-[12.5px] text-mute">{fires[1] ? t("{first}, then {second}", { first: fire(fires[0]!), second: fire(fires[1]) }) : fire(fires[0]!)}</span>{:else if p.id === "manual" && crons.length > 1}<span class="block text-[12.5px] text-mute">{t("{name} still runs {others}", { name: displayName(a.name), others })}</span>{/if}</span>
                 </label>
               {/each}
               {#if presetOf(form.cron) === "custom"}
                 <label class="flex cursor-pointer items-start gap-3 rounded-lg border hairline bg-panel-3 px-3 py-2.5 text-[13.5px]">
                   <input type="radio" name="preset" class="mt-1" checked />
-                  <span class="min-w-0 flex-1"><span class="block font-medium text-fg">{t("As written: {words}", { words: cronLabel(form.cron) })}</span>{#if previewFires.length}<span class="block text-[12.5px] text-mute">{previewFires[1] ? t("{first}, then {second}", { first: humanTime(previewFires[0]!.toISOString()), second: humanTime(previewFires[1].toISOString()) }) : humanTime(previewFires[0]!.toISOString())}</span>{/if}</span>
+                  <span class="min-w-0 flex-1"><span class="block font-medium text-fg">{t("As written: {words}", { words: cronLabel(form.cron) })}</span>{#if previewFires.length}<span class="block text-[12.5px] text-mute">{previewFires[1] ? t("{first}, then {second}", { first: fire(previewFires[0]!), second: fire(previewFires[1]) }) : fire(previewFires[0]!)}</span>{/if}</span>
                 </label>
               {/if}
             </fieldset>
             <details class="mt-3 text-[13px]" open={cronAdvanced} ontoggle={(e) => (cronAdvanced = (e.currentTarget as HTMLDetailsElement).open)}>
               <summary class="tap cursor-pointer text-mute hover:text-fg">{t("Advanced")}</summary>
               <label class="mt-2 block"><span class="text-mute">{t("Cron (minute hour day month weekday); empty = only when asked")}</span><input class="field mono mt-1 w-full" bind:value={form.cron} placeholder="0 8 * * 1-5" spellcheck="false" aria-invalid={Boolean(form.cron.trim() && cronProblem(form.cron.trim()))} />{#if form.cron.trim() && cronProblem(form.cron.trim())}<span class="mt-1 block text-[12px]" style="color: var(--color-bad)">{cronProblem(form.cron.trim())}</span>{/if}</label>
-              <p class="mt-1 text-[12px] text-mute">{t("Times follow this computer's clock ({tz}).", { tz })}</p>
+              <p class="mt-1 text-[12px] text-mute">{away ? t("The schedule is written in {zone} time, where Garu runs; the next runs are shown in your time ({tz}).", { zone, tz }) : t("Times follow this computer's clock ({tz}).", { tz })}</p>
             </details>
-            {#if crons.length > 1}<p class="mt-3 text-[13px]" style="color: var(--color-ask)">{t("This changes the first of its {n} schedules, {words}. The rest stay as written: {others}.", { n: crons.length, words: lc(cronLabel(crons[0]!)), others })}</p>{/if}
+            {#if crons.length > 1}<p class="mt-3 text-[13px]" style="color: var(--color-ask)">{t("This changes the first of its {n} schedules, {words}. The rest stay as written: {others}.", { n: crons.length, words: inZone(lc(cronLabel(crons[0]!))), others })}</p>{/if}
             <p class="mt-3 text-[13px] text-fg-2">
               {#if plan.kind === "same"}{t("Nothing changes.")}
               {:else if plan.kind === "manual"}{t("The schedule stops; {name} runs only when you ask. Routines keep their own times.", { name: displayName(a.name) })}
-              {:else if plan.kind === "remove"}{plan.next && promiseNext ? t("The {words} schedule goes; {name} still runs {others}, next {next}. Routines keep their own times.", { words: lc(cronLabel(crons[0]!)), name: displayName(a.name), others, next: humanTime(plan.next.toISOString()) }) : t("The {words} schedule goes; {name} still runs {others}. Routines keep their own times.", { words: lc(cronLabel(crons[0]!)), name: displayName(a.name), others })}
-              {:else if plan.kind === "replace" && plan.keep.length}{plan.next && promiseNext ? t("From now on {name} runs {words} and still {others}; the next run is {next}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)), others, next: humanTime(plan.next.toISOString()) }) : t("From now on {name} runs {words} and still {others}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)), others })}
-              {:else if plan.kind === "replace"}{plan.next && promiseNext ? t("From now on {name} runs {words}; the next run is {next}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)), next: humanTime(plan.next.toISOString()) }) : t("From now on {name} runs {words}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)) })}{/if}
+              {:else if plan.kind === "remove"}{plan.next && promiseNext ? t("The {words} schedule goes; {name} still runs {others}, next {next}. Routines keep their own times.", { words: lc(cronLabel(crons[0]!)), name: displayName(a.name), others, next: fireYours(plan.next) }) : t("The {words} schedule goes; {name} still runs {others}. Routines keep their own times.", { words: lc(cronLabel(crons[0]!)), name: displayName(a.name), others })}
+              {:else if plan.kind === "replace" && plan.keep.length}{plan.next && promiseNext ? t("From now on {name} runs {words} and still {others}; the next run is {next}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)), others, next: fireYours(plan.next) }) : t("From now on {name} runs {words} and still {others}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)), others })}
+              {:else if plan.kind === "replace"}{plan.next && promiseNext ? t("From now on {name} runs {words}; the next run is {next}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)), next: fireYours(plan.next) }) : t("From now on {name} runs {words}. Routines keep their own times.", { name: displayName(a.name), words: lc(cronLabel(plan.cron)) })}{/if}
             </p>
             {#if saveError}<p class="mt-2 text-[12.5px]" style="color: var(--color-bad)">{saveError}</p>{/if}
             <div class="mt-3 flex gap-2">

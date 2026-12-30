@@ -602,17 +602,18 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
     // Every cron trigger the file has (Nudge has two: 21:00 and 23:00); `cron` stays the first for the callers that know one.
     const crons = (g?.triggers ?? []).map((t) => t.cron).filter((c): c is string => typeof c === "string" && c.length > 0);
     const cron = crons[0] ?? null;
-    let nextRun: string | null = null;
+    // The next two times it fires, across every schedule, as absolute instants on this computer's clock: the page shows
+    // them in the viewer's own zone, so a phone away from home reads the right moment.
+    const nextRuns: string[] = [];
     if (crons.length && (opts.up || opts.demo) && !g?.paused) {
       for (const c of crons) {
-        try {
-          const n = new Cron(c, { paused: true }).nextRun()?.toISOString() ?? null;
-          if (n && (!nextRun || n < nextRun)) nextRun = n;
-        } catch {
-          /* invalid cron already reported by validate */
-        }
+        try { nextRuns.push(...new Cron(c, { paused: true }).nextRuns(2).map((d) => d.toISOString())); }
+        catch { /* invalid cron already reported by validate */ }
       }
+      nextRuns.sort();
+      nextRuns.splice(2);
     }
+    const nextRun: string | null = nextRuns[0] ?? null;
     // The demo has no keys or sign-ins and never will; it shows its agents as ready, not as waiting for setup.
     const needs = g && !opts.demo ? missingEnv(g.tools, process.env) : [];
     const signIn = g && !opts.demo ? g.tools.filter((t) => t.auth === "oauth" && !signInFor(t, authRoot).signedIn()).map((t) => t.name) : [];
@@ -642,6 +643,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
       cron,
       crons,
       nextRun,
+      nextRuns,
       tools: g?.tools.map((t) => t.name) ?? [],
       policy: g ? { rules: g.policy.length, allow: g.policy.filter((r) => r.action === "allow").length, ask: g.policy.filter((r) => r.action === "ask").length, block: g.policy.filter((r) => r.action === "block").length, list: g.policy, lint: lintPolicy(g.policy, g.tools.map((tl) => tl.name)) } : null,
       sandbox: g?.sandbox ? { image: g.sandbox.image, network: g.sandbox.network } : null,
@@ -876,6 +878,8 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
           up: opts.up || Boolean(opts.demo),
           root: opts.root,
           demo: Boolean(opts.demo),
+          // The zone the schedules are written in: this computer's. A phone elsewhere converts and says so.
+          tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
           // An outage of the phone's way in, so the desktop says it (the phone can't load this while it lasts).
           reach: opts.demo ? null : reach.lost(),
           // The person's name, for the greeting; "you" is the CLI's default when no name was given.

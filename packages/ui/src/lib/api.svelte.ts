@@ -141,6 +141,8 @@ export const live = $state({
   root: "",
   demo: false,
   you: "" as string,
+  /** The zone the schedules are written in (the computer's where Garu runs); empty until the first load, or from an older server. */
+  tz: "" as string,
   /** Tailscale stopped serving the control room: since when. Null while the phone's way in is fine. */
   reach: null as { since: string; url: string } | null,
   problems: [] as { source: string; error: string }[],
@@ -203,6 +205,7 @@ async function fetchCore(current: () => boolean): Promise<void> {
   live.up = a.up;
   live.root = a.root;
   live.demo = Boolean(a.demo);
+  live.tz = a.tz ?? "";
   live.you = a.you ?? "";
   live.reach = a.reach ?? null;
   live.problems = a.problems;

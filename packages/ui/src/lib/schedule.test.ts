@@ -66,6 +66,24 @@ describe("schedulePlan", () => {
     expect(schedulePlan(NUDGE, "99 99 * * *", at)).toEqual({ kind: "invalid", cron: "99 99 * * *" });
     expect(schedulePlan([], "0 8", at)).toEqual({ kind: "invalid", cron: "0 8" });
   });
+  // The same instants as the New York file asserts, read on the scheduler's own clock: the control.
+  it("read in Denver itself, the next run is the same instant", () => {
+    const late = new Date("2026-12-30T05:30:00Z");
+    expect(nextAcross(NUDGE, 1, late, "America/Denver")[0]!.toISOString()).toBe("2026-12-30T06:00:00.000Z");
+    expect(nextAcross(NUDGE, 1, late)[0]!.toISOString()).toBe("2026-12-30T06:00:00.000Z");
+    const p = schedulePlan(NUDGE, "0 8 * * *", late, "America/Denver");
+    if (p.kind !== "replace") throw new Error(p.kind);
+    expect(p.next!.toISOString()).toBe("2026-12-30T06:00:00.000Z");
+    const r = schedulePlan(NUDGE, "", late, "America/Denver");
+    if (r.kind !== "remove") throw new Error(r.kind);
+    expect(r.next!.toISOString()).toBe("2026-12-30T06:00:00.000Z");
+  });
+  it("across the spring change, read at home: 9 PM stays 9 PM", () => {
+    const before = new Date("2027-03-14T05:00:00Z");
+    // 11 PM MST that night, then 9 PM MDT the next evening: the same two instants with and without the zone named.
+    expect(nextAcross(NUDGE, 2, before).map((d) => d.toISOString())).toEqual(["2027-03-14T06:00:00.000Z", "2027-03-15T03:00:00.000Z"]);
+    expect(nextAcross(NUDGE, 2, before, "America/Denver").map((d) => d.toISOString())).toEqual(["2027-03-14T06:00:00.000Z", "2027-03-15T03:00:00.000Z"]);
+  });
   it("after 11 PM the kept schedule's next run is tomorrow evening", () => {
     const late = new Date(2026, 11, 29, 23, 30);
     const p = schedulePlan(NUDGE, "0 8 * * *", late);

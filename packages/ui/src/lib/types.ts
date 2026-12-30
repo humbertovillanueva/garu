@@ -72,6 +72,8 @@ export interface Agent {
   /** Every cron trigger in the file, first one first; `cron` is the first. Absent on an older server. */
   crons?: string[];
   nextRun: string | null;
+  /** The next two times it fires across every schedule, absolute; empty while paused or with the schedules off. */
+  nextRuns?: string[];
   tools: string[];
   /** lint: rules that never win (by: the earlier rule that matches first) or name a server the Garufile doesn't have. */
   policy: { rules: number; allow: number; ask: number; block: number; list: PolicyRule[]; lint: { index: number; by?: number; server?: string }[] } | null;
@@ -132,6 +134,8 @@ export interface AgentsResponse {
   you?: string;
   /** Tailscale stopped serving this control room: since when, and the address that went missing. */
   reach?: { since: string; url: string } | null;
+  /** The IANA zone the schedules are written in: the computer's where Garu runs. */
+  tz?: string;
 }
 
 export interface Envelope {

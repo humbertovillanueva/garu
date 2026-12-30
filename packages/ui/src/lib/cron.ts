@@ -53,14 +53,15 @@ export const cronRange = (field: CronField): string => { const f = FIELDS.find((
 
 /**
  * The next `count` times a cron fires after `from`, decided by the scheduler's own library (croner), so the picker's
- * preview reads a pattern exactly as the runtime does: the same six-field seconds, day-of-month and weekday rules. On
- * this device's clock, which is the computer's when they share a zone (the panel says which zone it is using). A
- * pattern that does not parse gives nothing; one with fewer than `count` times ahead gives the ones it has.
+ * preview reads a pattern exactly as the runtime does: the same six-field seconds, day-of-month and weekday rules, in
+ * `tz`, the zone of the computer that runs the schedule (this device's zone when none is given). The dates are
+ * instants: formatted for the viewer, they read right in any zone. A pattern that does not parse gives nothing; one
+ * with fewer than `count` times ahead gives the ones it has.
  */
-export function nextFires(cron: string, count: number, from: Date = new Date()): Date[] {
+export function nextFires(cron: string, count: number, from: Date = new Date(), tz?: string): Date[] {
   if (!checkCron(cron).ok) return [];
   let job: Cron | null = null;
-  try { job = new Cron(cron.trim(), { paused: true }); return job.nextRuns(count, from); }
+  try { job = new Cron(cron.trim(), { paused: true, ...(tz ? { timezone: tz } : {}) }); return job.nextRuns(count, from); }
   catch { return []; }
   finally { job?.stop(); }
 }
