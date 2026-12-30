@@ -28,6 +28,30 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - settings: the const tag sits under the each block
 - ui: a run you asked for is not a missed job, GitHub keeps its capital, one ask more
 - home: the composer never points back at an agent that can't run; small fixes from review
+- changelog
+- kernel: a resumed run writes its answers to the log before anything else
+- run page: a decision the log missed comes from the Inbox, and a pause reads in the past tense
+- brief: one sentence of news, and a missed job in its short form
+- home: the draft survives a look elsewhere, and a phone gets the lead first
+- runs and cost: the total says what it covers, and the 30-day bars stay on the phone
+- ui: one name formatter wherever a person reads an agent's name; small words from review
+- run page: a sign-in stop in words, the state now, the server's sentence behind Technical details
+- ui: the six left from review: banner words, a 44px button, the missed sentence, focus back, Back as it was
+- ui: the next two times a schedule fires, for a preview under a picker
+- ui: a segmented row of views and a small actions menu
+- agent page: a conversation first, with five views behind one row
+- control room: every cron trigger an agent has, and the next run across them
+- ui: one line for a run that stopped, the recovery card's sentence, the brief without it
+- ui: Runs rows in words, the recovery card's actions, the run banner owns the sign-in story, 44px on phones and tablets
+- agent page: the menu above everything, a box that stops growing, a thread that keeps its place
+- agent page and router: timers where frames never come, and room for a long draft on a short screen
+- schedule picker: what the save really does when the file has more than one schedule
+- agent page: a phone held sideways, buttons a fingertip wide, the thread lands on an ask's heading
+- schedule preview: the scheduler's own library decides the times
+- agent page sideways: the thread readable before you type, and Jump to latest means the end
+- agent page: the pane stays where you read inside an ask; the picker's sentence only promises what will fire
+- schedule: the scheduler's zone decides the instants, the viewer's zone shows them
+- schedule labels: the day stays when seconds are shown, and every wall-clock phrase names its zone
 
 ## 2026-12-28
 
