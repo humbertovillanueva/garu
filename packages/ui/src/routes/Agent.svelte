@@ -155,15 +155,20 @@
     const bar = document.querySelector("nav.phonebar")?.getBoundingClientRect();
     const tab = bar && bar.height > 0 ? Math.max(0, innerHeight - bar.top) : 0;
     // A short screen keeps a line or two of thread; a tall one keeps more. Sideways on a phone, the box comes first.
-    p.style.maxHeight = `${Math.max(innerHeight < 450 ? (typing ? 48 : 0) : innerHeight < 700 ? 48 : 150, Math.round(innerHeight - p.getBoundingClientRect().top - below - tab))}px`;
+    p.style.maxHeight = `${Math.max(innerHeight <= 450 ? (typing ? 48 : 80) : innerHeight < 700 ? 48 : 150, Math.round(innerHeight - p.getBoundingClientRect().top - below - tab))}px`;
   }
   $effect(() => { view; pending.length; messages; a?.status; if (view !== "talk") return; void tick().then(fitPane); });
   $effect(() => { const c = composer; if (!c || typeof ResizeObserver === "undefined") return; const ro = new ResizeObserver(() => fitPane()); ro.observe(c); return () => ro.disconnect(); });
-  // The end of the thread; or, when an ask taller than the pane is waiting there, the top of its card, so what it
-  // wants to do is read before the button that lets it.
+  // Where "the latest" is: the end of the thread, or, while asks are waiting, the heading of the first card, so what
+  // the agent wants to do is read before the button that lets it. The pin moves to the end when you press Jump to
+  // latest, and back to the asks when a new one arrives.
+  let pin = $state<"end" | "ask">("end");
+  $effect(() => { pin = pending.length > 0 ? "ask" : "end"; });
+  /** The very end of the thread, past every card: what the button asks for. */
+  function toEnd() { pin = "end"; const p = pane; if (p) p.scrollTo({ top: p.scrollHeight, behavior: scrollBehavior() }); }
   function toLatest(smooth = true) {
     const p = pane; if (!p) return;
-    const card = p.querySelector<HTMLElement>(".askcard");
+    const card = pin === "ask" ? p.querySelector<HTMLElement>(".askcard") : null;
     const top = card && card.offsetHeight > p.clientHeight - 16 ? card.getBoundingClientRect().top - p.getBoundingClientRect().top + p.scrollTop - 8 : p.scrollHeight;
     p.scrollTo({ top, behavior: smooth ? scrollBehavior() : "instant" });
   }
@@ -176,7 +181,8 @@
   $effect(() => {
     visible; liveEvents; pending.length; // the pane's children change with these: watch the new ones too
     const p = pane; if (!p || typeof ResizeObserver === "undefined") return;
-    if (!farUp) toLatest(false);
+    // farUp is read, never tracked: a scroll to the end flips it, and this must not run again for that.
+    if (!untrack(() => farUp)) toLatest(false);
     const ro = new ResizeObserver(() => { if (!farUp) toLatest(false); });
     for (const c of Array.from(p.children)) ro.observe(c);
     return () => ro.disconnect();
@@ -235,7 +241,10 @@
   // The box grows with its text to a cap, then scrolls inside, so Send never leaves the screen.
   let shortScreen = $state(typeof innerHeight === "number" && innerHeight < 700);
   // Sideways on a phone (450px or less): the box stays one line and the thread may close up until you type.
-  let sideways = $state(typeof innerHeight === "number" && innerHeight < 450);
+  let sideways = $state(typeof innerHeight === "number" && innerHeight <= 450);
+  // Sideways, the conversation is the page: the phone's brand bar goes and its tab bar turns into one row (app.css,
+  // under `html.chat`), so a few messages fit above the box before the keyboard is ever opened.
+  $effect(() => { const on = view === "talk" && Boolean(a?.configured); document.documentElement.classList.toggle("chat", on); const t1 = setTimeout(fitPane, 0); return () => { clearTimeout(t1); document.documentElement.classList.remove("chat"); }; });
   // A phone held sideways has little height. While you type there, the two phone bars fold away (app.css, under
   // `html.typing` at 450px or less) and the thread takes the room; they come back when the box loses the keyboard.
   // Send keeps the keyboard (its mousedown does not take the focus), so the bars stay put through a send.
@@ -513,7 +522,7 @@
   }
 </script>
 
-<svelte:window onresize={() => { shortScreen = innerHeight < 700; sideways = innerHeight < 450; fitPane(); revealTab(); }} onkeydown={(e) => { if (e.key === "Escape" && menuOpen) { e.preventDefault(); closeMenu(); } }} />
+<svelte:window onresize={() => { shortScreen = innerHeight < 700; sideways = innerHeight <= 450; fitPane(); revealTab(); }} onkeydown={(e) => { if (e.key === "Escape" && menuOpen) { e.preventDefault(); closeMenu(); } }} />
 
 {#if !live.loaded}
   <Skeleton rows={3} h={80} />
@@ -525,6 +534,7 @@
   <section class="profile">
     <!-- Header: who this is, how it is, what it does next; the actions at the right; details folded. -->
     <header class="rise relative flex items-start gap-3 sm:gap-4">
+      <a class="land-flex tap -ml-2 w-9 flex-none justify-center text-[22px] leading-none text-mute hover:text-fg" href={href("agents")} aria-label={t("Agents")}>‹</a>
       <span class="flex-none max-sm:hidden"><Mark name={a.name} size={72} status={a.status} /></span>
       <span class="flex-none sm:hidden"><Mark name={a.name} size={40} status={a.status} /></span>
       <div class="min-w-0 flex-1">
@@ -617,7 +627,7 @@
         {#each pending as r (r.id)}<div class="askcard"><ReviewCard req={r} /></div>{/each}
         <div bind:this={bottom}></div>
         </div>
-        {#if farUp}<button class="btn absolute bottom-3 right-3 z-10 !rounded-full !py-2 !text-[12.5px] shadow-lg" onmousedown={(e) => e.preventDefault()} onclick={() => toLatest()}>{t("Jump to latest")} ↓</button>{/if}
+        {#if farUp}<button class="btn absolute bottom-3 right-3 z-10 !rounded-full !py-2 !text-[12.5px] shadow-lg" onmousedown={(e) => e.preventDefault()} onclick={toEnd}>{t("Jump to latest")} ↓</button>{/if}
         </div>
 
         {#if a.configured && pending.length === 0 && a.status === "needs-setup"}
@@ -1003,9 +1013,9 @@
   .pane { max-height: max(260px, calc(100dvh - 360px - var(--tabbar))); overscroll-behavior: contain; }
   /* The page's sections, header to panel, with one gap between them. */
   .profile { display: flex; flex-direction: column; gap: var(--gap, 1.25rem); }
-  .land-only { display: none; }
+  .land-only, .land-flex { display: none; }
   /* A short screen (an old phone, a keyboard open) gives up the openers' row and the details, and closes the gaps, so the box stays in view. */
   @media (max-height: 640px) { .chips, .short-hide { display: none } .profile { --gap: 0.5rem } .profile :global(.seg) { padding: 0 } }
   /* Sideways on a phone: the header is one row, with its line beside the name. */
-  @media (max-height: 450px) { .headline { display: none } .land-only { display: inline } .profile { --gap: 0.375rem } }
+  @media (max-height: 450px) { .headline { display: none } .land-only { display: inline } .land-flex { display: inline-flex } .profile { --gap: 0.375rem } }
 </style>
