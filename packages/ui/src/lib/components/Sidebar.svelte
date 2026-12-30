@@ -16,6 +16,7 @@
   import { roleWords } from "../jobs";
   import { latest } from "../whatsnew";
   import { openPalette } from "../palette.svelte";
+  import { tick } from "svelte";
   import { shortcuts } from "../shortcuts";
 
   /** The palette's shortcut, as this keyboard names it. */
@@ -41,8 +42,9 @@
   const pinned = $derived(parts.shown);
   const others = $derived(parts.overflow);
   let showAll = $state(false);
-  /** The rail's "+N": opens the sidebar with every agent showing, in one press. */
-  function showEveryone() { setPref("railCollapsed", false); showAll = true; }
+  /** The rail's "+N": opens the sidebar with every agent showing, in one press; the keyboard lands on "Show fewer", since the button it was on is gone. */
+  let fewerBtn = $state<HTMLButtonElement | null>(null);
+  function showEveryone() { setPref("railCollapsed", false); showAll = true; void tick().then(() => fewerBtn?.focus()); }
   const collapsed = $derived(prefs.railCollapsed);
   /** An agent that wants the owner: an ask waiting, or a run it cannot start. */
   const wants = (a: (typeof live.agents)[number]) => a.status === "waiting" || a.status === "needs-setup" || Boolean(a.availability && !a.availability.canRun);
@@ -118,7 +120,7 @@
             </a>
           {/each}
         {/if}
-        <button type="button" class="side text-mute" onclick={() => (showAll = !showAll)} aria-expanded={showAll}>
+        <button bind:this={fewerBtn} type="button" class="side text-mute" onclick={() => (showAll = !showAll)} aria-expanded={showAll}>
           <span class="icon"></span><span class="min-w-0 flex-1 truncate text-left text-[13px]">{showAll ? t("Show fewer") : t("Show all {n}", { n: live.agents.length })}</span>
         </button>
       {/if}

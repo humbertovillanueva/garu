@@ -21,7 +21,8 @@ function restore(y: number, tries = 20, then?: () => void): void {
 }
 /** After Back, the keyboard lands on the link that was followed: the one on this page whose address is the page just left. */
 function refocus(left: string): void {
-  if (document.activeElement && document.activeElement !== document.body && !document.activeElement.closest("main")) return;
+  // Only when nothing has the focus: a box the reader has already clicked into keeps it.
+  if (document.activeElement && document.activeElement !== document.body) return;
   const link = Array.from(document.querySelectorAll<HTMLAnchorElement>('main a[href^="#"]')).find((a) => a.getAttribute("href") === left);
   link?.focus({ preventScroll: true });
 }

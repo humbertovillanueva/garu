@@ -129,8 +129,9 @@
       const kids = evs.filter((e) => e !== env && e.event["callId"] === callId);
       const askedEv = kids.find((e) => e.event.type === "approval.requested");
       if (!askedEv) continue;
-      const req = env.event["request"] as { tool: string; args: Record<string, unknown> };
-      const words = describeAsk({ tool: req.tool, args: req.args ?? {} }, t);
+      const req = env.event["request"] as { server?: string; tool: string; args: Record<string, unknown> };
+      const toolId = req.server ? `${req.server}.${req.tool}` : req.tool;
+      const words = describeAsk({ tool: toolId, args: req.args ?? {} }, t);
       const resolved = kids.find((e) => e.event.type === "approval.resolved");
       const fromInbox = asks.find((x) => x.callId === callId)?.decision;
       const result = kids.find((e) => e.event.type === "tool.result");
@@ -138,19 +139,21 @@
       if (resolved) { outcome = resolved.event["approved"] ? "approved" : expired(resolved.event["by"] as string) ? "expired" : "declined"; decidedAt = resolved.ts; note = resolved.event["note"] as string | undefined; }
       else if (fromInbox) { outcome = fromInbox.approved ? "approved" : expired(fromInbox.by) ? "expired" : "declined"; decidedAt = fromInbox.at; note = fromInbox.note; }
       else outcome = end ? "unanswered" : "waiting";
-      const executed = outcome === "approved" ? (result ? ((result.event["ok"] as boolean) ? "ok" : "failed") : null) : null;
+      const blockedAfter = resolved ? kids.some((e) => e.event.type === "policy.decision" && e.seq > resolved.seq && (e.event["decision"] as { action: string }).action === "block") : false;
+      const executed = outcome === "approved" ? (result ? ((result.event["ok"] as boolean) ? "ok" : "failed") : blockedAfter ? "blocked" : null) : null;
       const error = result?.event["error"] as string | undefined;
-      out.push({ callId, tool: req.tool, phrase: words.phrase, askedAt: askedEv.ts, ...(decidedAt ? { decidedAt } : {}), outcome, executed, ...(error && executed === "failed" ? { error } : {}), ...(note ? { note } : {}) });
+      out.push({ callId, tool: toolId, phrase: words.phrase, askedAt: askedEv.ts, ...(decidedAt ? { decidedAt } : {}), outcome, executed, ...(error && executed === "failed" ? { error } : {}), ...(note ? { note } : {}) });
     }
     return out;
   });
-  /** The first call the policy refused: where "View blocked request" lands. */
-  const blockedCall = $derived((events ?? []).find((e) => e.event.type === "policy.decision" && (e.event["decision"] as { action: string }).action === "block")?.event["callId"] as string | undefined);
-  const nBlockedCalls = $derived(why?.blocked.reduce((s, b) => s + b.n, 0) ?? 0);
+  /** The calls the rules refused outright; an edited approval they refused belongs to its decision's line instead. */
+  const blockedIds = $derived.by(() => { const evs = events ?? []; const approved = new Set(evs.filter((e) => e.event.type === "approval.resolved").map((e) => e.event["callId"] as string)); return [...new Set(evs.filter((e) => e.event.type === "policy.decision" && (e.event["decision"] as { action: string }).action === "block").map((e) => e.event["callId"] as string))].filter((id) => !approved.has(id)); });
+  const blockedCall = $derived(blockedIds[0]);
+  const nBlockedCalls = $derived(blockedIds.length);
   /** A sign-in that had ended when it ran, and whether it still has. */
   const signInFact = $derived.by(() => { const srv = why?.stopped ? signInServerOf(why.stopped) : null; return srv ? { service: serviceName(srv), still: Boolean(a?.availability?.reasons.some((r) => r.kind === "signin" && r.server === srv)) } : null; });
   /** The outcome the agent reported, or the first sentence of what it said. */
-  const outcomeText = $derived.by(() => { const o = (events ?? []).find((e) => e.event.type === "run.outcome")?.event["summary"] as string | undefined; if (o?.trim()) return headline(plainTimes(o.trim()), 160); const r = [...(events ?? [])].reverse().find((e) => e.event.type === "model.turn" && String(e.event["text"] ?? "").trim()); return r ? headline(plainTimes(String(r.event["text"])), 120) : null; });
+  const outcomeText = $derived.by(() => { const o = [...(events ?? [])].reverse().find((e) => e.event.type === "run.outcome")?.event["summary"] as string | undefined; if (o?.trim()) return headline(plainTimes(o.trim()), 160); const r = [...(events ?? [])].reverse().find((e) => e.event.type === "model.turn" && String(e.event["text"] ?? "").trim()); return r ? headline(plainTimes(String(r.event["text"])), 120) : null; });
   const story = $derived(events ? storyOf({
     agent: displayName(agent),
     job: a ? jobOf(a, t).noun : t("job"),

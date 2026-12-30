@@ -971,6 +971,7 @@ export const es: Record<string, string> = {
   "You approved it, and it went through.": "Lo aprobaste, y se hizo.",
   "You approved it, but it then failed: {error}": "Lo aprobaste, pero luego falló: {error}",
   "You approved it, but it then failed.": "Lo aprobaste, pero luego falló.",
+  "You approved it with your edits, but the rules blocked the edited call.": "Lo aprobaste con tus cambios, pero las reglas bloquearon la llamada editada.",
   "You approved it; no result was recorded.": "Lo aprobaste; no quedó registrado ningún resultado.",
   "You declined it: “{note}”.": "Lo rechazaste: “{note}”.",
   "You declined it.": "Lo rechazaste.",

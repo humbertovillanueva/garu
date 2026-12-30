@@ -39,6 +39,12 @@ describe("storyOf", () => {
     expect(s.did).toBe("Pip completed the notes summary.");
     expect(s.lines[0]).toMatchObject({ tone: "bad", sub: "You approved it, but it then failed: the webhook answered 500" });
   });
+  it("approved with edits that the rules then blocked: one fact for the call, not two", () => {
+    const d: DecisionFact = { callId: "c8", tool: "web.post_message", phrase: "post a message", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "blocked" };
+    const s = storyOf({ ...base, decisions: [d] }, t, when);
+    expect(s.lines).toHaveLength(1);
+    expect(s.lines[0]).toMatchObject({ tone: "warn", sub: "You approved it with your edits, but the rules blocked the edited call." });
+  });
   it("approved and it went through; declined with a note", () => {
     const ok: DecisionFact = { callId: "a", tool: "x", phrase: "write notes.md", askedAt: "2026-12-29T20:00:00Z", decidedAt: "2026-12-29T20:01:00Z", outcome: "approved", executed: "ok" };
     const no: DecisionFact = { callId: "b", tool: "y", phrase: "post a message", askedAt: "2026-12-29T20:02:00Z", decidedAt: "2026-12-29T20:03:00Z", outcome: "declined", executed: null, note: "not today" };

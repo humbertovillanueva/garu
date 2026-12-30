@@ -15,8 +15,8 @@ export interface DecisionFact {
   askedAt: string;
   decidedAt?: string;
   outcome: DecisionOutcome;
-  /** What the call itself did after a yes: went through, failed, or nothing was recorded. */
-  executed: "ok" | "failed" | null;
+  /** What the call itself did after a yes: went through, failed, was blocked by the rules (an edited approval), or nothing was recorded. */
+  executed: "ok" | "failed" | "blocked" | null;
   error?: string;
   note?: string;
 }
@@ -104,6 +104,7 @@ export function storyOf(i: StoryInput, t: T, when: (iso: string) => string): Sto
     if (d.outcome === "approved") {
       if (d.executed === "ok") { sub = t("You approved it, and it went through."); tone = "ok"; }
       else if (d.executed === "failed") { sub = d.error ? t("You approved it, but it then failed: {error}", { error: d.error }) : t("You approved it, but it then failed."); tone = "bad"; }
+      else if (d.executed === "blocked") { sub = t("You approved it with your edits, but the rules blocked the edited call."); tone = "warn"; }
       else { sub = t("You approved it; no result was recorded."); tone = "mute"; }
     } else if (d.outcome === "declined") { sub = d.note ? t("You declined it: “{note}”.", { note: d.note }) : t("You declined it."); tone = "mute"; }
     else if (d.outcome === "expired") { sub = t("The request expired without a response."); tone = "bad"; }
