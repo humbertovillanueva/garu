@@ -28,7 +28,7 @@ export interface Missed {
   href: string;
   /** The sign-in that stopped it, when that was the cause and it is live again. */
   restored: string | null;
-  /** One sentence: "Gmail is connected again. Bea missed this morning's inbox check." */
+  /** One sentence: "Bea missed this morning's inbox check. Gmail is connected again." */
   text: string;
   /** The brief's shorter form: "Bea's inbox check from this morning is ready to run again." */
   brief: string;
@@ -85,7 +85,7 @@ export function reconcile(input: { runs: ReconRun[]; agents: ReconAgent[]; t: T 
     }
     const server = signInServerOf(last.summary ?? "");
     const text = server
-      ? t("{service} is connected again. {agent} missed {what}.", { service: serviceName(server), agent: cap(a.name), what: missedWords! })
+      ? t("{agent} missed {what}. {service} is connected again.", { service: serviceName(server), agent: cap(a.name), what: missedWords! })
       : t("{agent} missed {what}.", { agent: cap(a.name), what: missedWords! });
     missed.push({ kind: "missed", agent: a.name, runId: last.runId, href: last.href, restored: server, text, brief: t("{agent} missed {what}; it can run again now.", { agent: cap(a.name), what: missedWords! }), canRun: true });
   }

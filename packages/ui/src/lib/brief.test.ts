@@ -21,10 +21,12 @@ describe("the brief", () => {
     expect(s[0]!.parts[0]).toMatchObject({ href: "#/inbox" });
     expect(s[2]!.parts.find((p) => p.text === "+1.0%")).toMatchObject({ strong: true, href: "#/run/bull/1" });
   });
-  it("a missed job that can run again is said, linked to the run", () => {
-    const s = briefOf({ ...none, missed: [{ kind: "missed", agent: "bea", runId: "a", href: "#/run/bea/a", restored: "gmail", text: "Gmail is connected again. Bea missed this morning's inbox check.", brief: "Bea missed this morning's inbox check; it can run again now.", canRun: true }], runs: [run("bull", "NVDA moved most, +1.0%.")] });
-    expect(s.map(text)).toEqual(["Bea missed this morning's inbox check; it can run again now.", "NVDA moved most, +1.0%."]);
-    expect(s[0]).toMatchObject({ kind: "missed", parts: [{ href: "#/run/bea/a" }] });
+  it("a missed job is the recovery card's to say; a stopped request gets one sentence", () => {
+    const runs = [run("bull", "NVDA moved most, +1.0%.")];
+    const missed = { kind: "missed" as const, agent: "bea", runId: "a", href: "#/run/bea/a", restored: "gmail", text: "Bea missed this morning's inbox check. Gmail is connected again.", brief: "Bea missed this morning's inbox check; it can run again now.", canRun: true };
+    expect(briefOf({ ...none, missed: [missed], runs }).map(text)).toEqual(["NVDA moved most, +1.0%."]);
+    const stopped = { ...missed, kind: "stopped" as const, brief: "Bea couldn't finish what you asked this afternoon.", canRun: false };
+    expect(briefOf({ ...none, missed: [stopped], runs }).map(text)).toEqual(["Bea couldn't finish what you asked this afternoon.", "NVDA moved most, +1.0%."]);
   });
   it("one sentence of news by default, the best one; more on request; a sentence gets its period", () => {
     const runs = [run("bull", "NVDA moved most, +1.0%"), run("bea", "22 emails sorted", { attention: ["Lena Ortiz asked for the deck by Friday"] })];

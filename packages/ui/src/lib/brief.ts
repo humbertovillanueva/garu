@@ -60,8 +60,8 @@ export function briefOf(input: { asks: BriefAsk[]; holds: Hold[]; missed: Missed
     out.push({ kind: "hold", parts: [{ text }] });
   }
   for (const h of holds) if (h.kind !== "signin") out.push({ kind: "hold", parts: [{ text: `${cap(h.text)}.` }] });
-  // 3. Missed: a job that did not finish and can run again now.
-  for (const m of missed.slice(0, 2)) out.push({ kind: "missed", parts: [{ text: m.brief, href: m.href }] });
+  // 3. A missed job is the recovery card's to say, once; the brief only mentions one the owner cannot act on (a stopped request).
+  for (const m of missed.filter((x) => x.kind === "stopped").slice(0, 1)) out.push({ kind: "missed", parts: [{ text: m.brief, href: m.href }] });
   // 4. Worth knowing, from today's outcomes: one sentence, the best (an agent's note for the owner first, then a
   //    reported result with numbers, then the rest, newest first); the highlights carry the others.
   const seen = new Set<string>();

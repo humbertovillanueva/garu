@@ -34,6 +34,12 @@ function onChange(): void {
   }
 }
 
+/** A page changed the address itself (pushState/replaceState, no hashchange): tell the history keeper, so Back still reads right. */
+export function noteAddress(hash: string, pushed: boolean): void {
+  scrolls.set(visited[visited.length - 1]!, scrollY);
+  if (pushed) visited.push(hash); else visited[visited.length - 1] = hash;
+}
+
 export function startRouter(): void {
   parse();
   addEventListener("hashchange", onChange);

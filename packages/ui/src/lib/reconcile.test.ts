@@ -18,7 +18,7 @@ describe("reconcile", () => {
   it("a sign-in restored with no later run is a missed job with Run now", () => {
     const r = reconcile({ t, agents: [{ ...bea, availability: { canRun: true, reasons: [] } }], runs: [run("bea", "a", "2026-12-29T08:00:00", "error", SIGNIN)] });
     expect(r.missed).toHaveLength(1);
-    expect(r.missed[0]).toMatchObject({ agent: "bea", restored: "gmail", canRun: true, text: "Gmail is connected again. Bea missed this morning's inbox check and draft replies.", brief: "Bea missed this morning's inbox check and draft replies; it can run again now." });
+    expect(r.missed[0]).toMatchObject({ agent: "bea", restored: "gmail", canRun: true, text: "Bea missed this morning's inbox check and draft replies. Gmail is connected again.", brief: "Bea missed this morning's inbox check and draft replies; it can run again now." });
     expect(r.historical.size).toBe(0);
   });
   it("a sign-in still gone is a hold that names what it cost today", () => {
