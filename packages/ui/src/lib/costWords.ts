@@ -92,7 +92,8 @@ export function contextLine(month: CostMonth, rows: CostRow[], openaiBase: strin
     const dayLink = (r: CostRow) => ({ href: `#/runs?day=${r.day}&agent=${encodeURIComponent(r.agent)}`, title: t("Opens the runs of {agent} {day}", { agent: cap(r.agent), day: fmt.day(r.day) }) });
     const parts = stopped.map((r) => r.capped ? segs(t("{agent} stopped at its cap {day}"), { agent: cap(r.agent), day: fmt.day(r.day) }, { day: dayLink(r) }) : r.blocked ? segs(t("{agent}'s run was blocked by its rules {day}"), { agent: cap(r.agent), day: fmt.day(r.day) }, { day: dayLink(r) }) : segs(t("{agent}'s run ended in an error {day}"), { agent: cap(r.agent), day: fmt.day(r.day) }, { day: dayLink(r) }));
     const shown = parts.slice(0, 3), more = parts.length - shown.length;
-    const head: Sentence = [{ text: n === 1 ? t("1 run") : t("{n} runs", { n }), strong: true }, { text: n === 1 ? t(" stopped early (one run): ") : t(" stopped early: ") }];
+    // One sentence per number, so the Spanish verb agrees; the count is the bold part.
+    const head: Sentence = n === 1 ? segs(t("{run} stopped early: "), { run: t("1 run") }) : segs(t("{runs} stopped early: "), { runs: t("{n} runs", { n }) });
     const body: Sentence = shown.flatMap((p, i) => (i ? [{ text: ", " }, ...p] : p));
     const tail: Sentence = more ? [{ text: t(" …and {n} more", { n: more }) }, { text: "." }] : [{ text: "." }];
     out.push([...head, ...body, ...tail]);
