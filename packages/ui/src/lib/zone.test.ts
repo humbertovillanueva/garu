@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { elsewhere, needsSeconds, secondsClock, zoneWords, momentIn, wallClock, momentWords, knownZone, instantIn, parseLocal } from "./zone";
+import { elsewhere, needsSeconds, secondsClock, zoneWords, momentIn, wallClock, momentWords, knownZone, instantIn, parseLocal, dayIn } from "./zone";
 
 describe("zoneWords", () => {
   it("names the city", () => {
@@ -83,6 +83,18 @@ describe("a moment on the scheduler's clock", () => {
     expect(instantIn({ year: 2027, month: 3, day: 14, hour: 2, minute: 30 }, "America/Denver").toISOString()).toBe("2027-03-14T09:30:00.000Z");
     expect(instantIn({ year: 2026, month: 6, day: 15, hour: 9, minute: 0 }, "Asia/Kolkata").toISOString()).toBe("2026-06-15T03:30:00.000Z");
     expect(instantIn({ year: 2026, month: 6, day: 15, hour: 9, minute: 0 }, "Asia/Kathmandu").toISOString()).toBe("2026-06-15T03:15:00.000Z");
+  });
+  it("files an instant under the scheduler's calendar day, whichever zone the reader is in", () => {
+    // 11:30 PM in Denver on Dec 24 is already Dec 25 in New York; the run belongs to Denver's Dec 24
+    const late = "2026-12-25T06:30:00Z"; // 23:30 MST
+    expect(dayIn(late, "America/Denver")).toBe("2026-12-24");
+    expect(dayIn(late, "America/New_York")).toBe("2026-12-25");
+    // 12:30 AM in Denver on Jan 1 is still Dec 31 in Los Angeles; the month boundary follows the scheduler
+    expect(dayIn("2027-01-01T07:30:00Z", "America/Denver")).toBe("2027-01-01");
+    expect(dayIn("2027-01-01T07:30:00Z", "America/Los_Angeles")).toBe("2026-12-31");
+    // across the fall-back night the day does not change twice
+    expect(dayIn("2026-11-01T07:30:00Z", "America/Denver")).toBe("2026-11-01"); // 01:30 MDT
+    expect(dayIn("2026-11-01T08:30:00Z", "America/Denver")).toBe("2026-11-01"); // 01:30 MST, the second time
   });
   it("reads a datetime-local value as a wall clock", () => {
     expect(parseLocal("2027-01-15T17:00")).toEqual({ year: 2027, month: 1, day: 15, hour: 17, minute: 0 });

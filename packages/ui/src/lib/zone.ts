@@ -77,6 +77,11 @@ export function momentIn(day: "today" | "tomorrow", time: string, zone: string, 
   const w = wallClock(now, zone);
   return instantIn({ year: w.year, month: w.month, day: w.day + (day === "tomorrow" ? 1 : 0), hour: h, minute: m }, zone);
 }
+/** The calendar day ("2026-12-24") an instant falls on in `zone`: the day the kernel files a run under, whichever zone the reader is in. */
+export function dayIn(at: string | Date, zone: string): string {
+  const w = wallClock(new Date(at), zone);
+  return `${w.year}-${String(w.month).padStart(2, "0")}-${String(w.day).padStart(2, "0")}`;
+}
 /** A datetime-local field's value ("2027-01-15T17:00") as a wall clock, or null when it isn't one. */
 export function parseLocal(value: string): Wall | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value.trim());
