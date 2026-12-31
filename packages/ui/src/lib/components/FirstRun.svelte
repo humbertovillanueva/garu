@@ -13,12 +13,13 @@
   import { clockWords, type Once } from "../newAgent";
   import { momentIn, momentWords, deviceZone, knownZone } from "../zone";
   import { dateLocale } from "../i18n.svelte";
+  import { ticker } from "../clock.svelte";
   import { untrack } from "svelte";
   import type { Agent, RunSummary } from "../types";
 
   let { agent, runs, onRun, onSignIn, signingIn, onRoutine }: { agent: Agent; runs: RunSummary[] | null; onRun: () => Promise<void>; onSignIn: (server: string) => void; signingIn: string | null; /** Opens the page's own Routine form with these words and no date filled in: the date is the person's to pick. */ onRoutine: (message: string) => void } = $props();
   const KEY = "garu.justMade";
-  type Made = { name: string; template?: string; once?: Once | null; runId?: string | null; ran?: boolean };
+  type Made = { name: string; template?: string; once?: Once | null; runId?: string | null; ran?: boolean; /** When Create was pressed: "today" and "tomorrow" are that day's, not the day the page is read. */ madeAt?: string };
   let made = $state<Made | null>(null);
   // Read once per agent, not on every refresh of the agent's record: what the strip has learned since stays.
   $effect(() => { const name = agent.name; untrack(() => { try { const m = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as Made | null; made = m && m.name === name ? m : null; } catch { made = null; } }); });
@@ -62,13 +63,19 @@
   // and only when the sentence named a day Garu can place (today, tomorrow) at a time. A weekday, a date or a delay it
   // couldn't place is quoted back and the date is the person's to set; a time that has passed is said, and tomorrow is
   // proposed in so many words, never slipped in.
-  const schedZone = $derived(live.tz && knownZone(live.tz) ? live.tz : deviceZone());
+  // The scheduler's zone when the server said one Intl knows; otherwise this device's clock, and said so, never as the scheduler's.
+  const zoneKnown = $derived(Boolean(live.tz) && knownZone(live.tz));
+  const schedZone = $derived(zoneKnown ? live.tz : deviceZone());
   const viewerZone = deviceZone();
-  const onceAt = $derived.by(() => { live.tick; const o = made?.once; if (!o?.time || !o.day) return null; return momentIn(o.day, o.time, schedZone, new Date()); });
-  const passed = $derived(onceAt !== null && onceAt.getTime() <= Date.now());
-  const laterAt = $derived.by(() => { live.tick; const o = made?.once; return passed && o?.time ? momentIn("tomorrow", o.time, schedZone, new Date()) : null; });
+  // "today" and "tomorrow" are the day Create was pressed, not the day the strip is read; whether the moment has passed follows the clock.
+  const madeAt = $derived(made?.madeAt ? new Date(made.madeAt) : null);
+  const onceAt = $derived.by(() => { const o = made?.once; if (!o?.time || !o.day) return null; return momentIn(o.day, o.time, schedZone, madeAt ?? new Date(ticker.now)); });
+  const passed = $derived(onceAt !== null && onceAt.getTime() <= ticker.now);
+  const laterAt = $derived.by(() => { const o = made?.once; return passed && o?.time ? momentIn("tomorrow", o.time, schedZone, new Date(ticker.now)) : null; });
   /** The whole date and time on the scheduler's clock, and on the reader's when that differs: what a one-time Routine is confirmed on. */
-  const fullWhen = (d: Date) => viewerZone === schedZone ? t("{when} ({zone} time)", { when: momentWords(d, schedZone, dateLocale()), zone: schedZone }) : t("{when} ({zone} time; {local} where you are)", { when: momentWords(d, schedZone, dateLocale()), zone: schedZone, local: momentWords(d, viewerZone, dateLocale()) });
+  const fullWhen = (d: Date) => !zoneKnown ? t("{when}, on this device's clock", { when: momentWords(d, viewerZone, dateLocale()) })
+    : viewerZone === schedZone ? t("{when} ({zone} time)", { when: momentWords(d, schedZone, dateLocale()), zone: schedZone })
+    : t("{when} ({zone} time; {local} where you are)", { when: momentWords(d, schedZone, dateLocale()), zone: schedZone, local: momentWords(d, viewerZone, dateLocale()) });
   let routineState = $state<"offer" | "setting" | "set" | "error">("offer");
   let routineError = $state("");
   let routineAt = $state<Date | null>(null);
@@ -117,7 +124,7 @@
               {#if routineState === "error"}<span style="color: var(--color-bad)">{routineError}</span>{/if}
             </div>
           {:else}
-            <p class="mt-2 text-[13px]" style="color: var(--color-ask)">{once.phrase ? (once.time ? t("Your sentence said “{phrase}” at {time}. Garu doesn't guess the date: set it yourself, under Routines.", { phrase: once.phrase, time: clockWords(once.time, t) }) : t("Your sentence said “{phrase}”. Garu doesn't guess the date: set it yourself, under Routines.", { phrase: once.phrase })) : t("Your sentence named {time} but no day. Set the date yourself, under Routines.", { time: once.time ? clockWords(once.time, t) : "" })}</p>
+            <p class="mt-2 text-[13px]" style="color: var(--color-ask)">{once.day && once.phrase ? t("Your sentence said “{phrase}” but no time. Set the time yourself, under Routines.", { phrase: once.phrase }) : once.phrase ? (once.time ? t("Your sentence said “{phrase}” at {time}. Garu doesn't guess the date: set it yourself, under Routines.", { phrase: once.phrase, time: clockWords(once.time, t) }) : t("Your sentence said “{phrase}”. Garu doesn't guess the date: set it yourself, under Routines.", { phrase: once.phrase })) : t("Your sentence named {time} but no day. Set the date yourself, under Routines.", { time: once.time ? clockWords(once.time, t) : "" })}</p>
             <div class="mt-1 flex flex-wrap items-center gap-2 text-[13px]"><button type="button" class="btn !py-1.5 !text-[13px]" onclick={() => onRoutine(once.say)}>{t("Set the Routine…")}</button></div>
           {/if}
         {/if}

@@ -1013,6 +1013,8 @@ export const es: Record<string, string> = {
   "Your sentence named {time} but no day. Set the date yourself, under Routines.": "Tu frase nombraba las {time} pero ningún día. Pon la fecha tú, bajo Rutinas.",
   "Set the Routine…": "Crear la Rutina…",
   "{when} ({zone} time)": "{when} (hora de {zone})",
+  "{when}, on this device's clock": "{when}, en el reloj de este dispositivo",
+  "Your sentence said “{phrase}” but no time. Set the time yourself, under Routines.": "Tu frase decía «{phrase}» pero ninguna hora. Pon la hora tú, bajo Rutinas.",
   "{when} ({zone} time; {local} where you are)": "{when} (hora de {zone}; {local} donde estás)",
   "estimated cost capped at ${cap} a run": "costo estimado con tope de ${cap} por ejecución",
   "on this computer, nothing billed": "en esta computadora, sin cobro",
