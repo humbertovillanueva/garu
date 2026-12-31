@@ -22,7 +22,7 @@
     { id: "page:agents", label: t("Agents"), hint: t("every agent at a glance"), keys: "schedule schedules", to: href("agents") },
     { id: "page:runs", label: t("Runs"), hint: t("every run, searchable"), keys: "", to: href("runs") },
     { id: "page:cost", label: t("Cost"), hint: t("what the agents cost"), keys: "", to: href("cost") },
-    { id: "page:new", label: t("New agent"), hint: t("a few questions, then a Garufile"), keys: "", to: href("new") },
+    { id: "page:new", label: t("New agent"), hint: t("say what to delegate; Garu shows the file first"), keys: "", to: href("new") },
     { id: "page:settings", label: t("Settings"), hint: t("the control room's facts"), keys: "", to: href("settings") },
     { id: "page:help", label: t("Help"), hint: t("how Garu works, in plain words"), keys: "", to: href("help") },
   ].map((p) => ({ ...p, keys: p.hint.toLowerCase() })));

@@ -20,6 +20,7 @@
   import Budget from "../lib/components/Budget.svelte";
   import Timeline from "../lib/components/Timeline.svelte";
   import ReviewCard from "../lib/components/ReviewCard.svelte";
+  import FirstRun from "../lib/components/FirstRun.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
   import Empty from "../lib/components/Empty.svelte";
   import Thread from "../lib/components/Thread.svelte";
@@ -620,6 +621,7 @@
     <!-- Conversation: the thread, the live run, the asks, the composer. -->
     {#if view === "talk" || !a.configured}
       <div class="space-y-3" role="tabpanel">
+        <FirstRun agent={a} {runs} onRun={run} onSignIn={(srv) => void signIn(srv)} {signingIn} />
         <div class="thread relative">
         <div bind:this={pane} class="pane space-y-6 overflow-y-auto px-1" onscroll={onPaneScroll}>
         {#if messages === null}

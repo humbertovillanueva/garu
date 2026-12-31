@@ -240,7 +240,7 @@
       <h2 class="heading">{t("What would you like help with?")}</h2>
       <div class="mt-3 divide-y divide-line border-y hairline">
         {#each starters as st (st.name)}
-          <a href={href("new")} class="row flex items-center gap-4 py-3.5">
+          <a href="{href('new')}?pick={st.name}" class="row flex items-center gap-4 py-3.5">
             <Mark name={st.name} kind={st.kind} size={40} />
             <span class="min-w-0 flex-1"><span class="block text-[15px] font-semibold">{st.use}</span><span class="block text-[13px] text-mute">{cap(st.name)}</span></span>
             {#if !isApp}<span class="text-[13px] text-mute">{t("Set up")} ›</span>{/if}
@@ -248,7 +248,7 @@
         {/each}
         <a href={href("new")} class="row flex items-center gap-4 py-3.5">
           <span class="grid h-10 w-10 flex-none place-items-center rounded-full border border-dashed text-mute" style="border-color: var(--color-line-2)">+</span>
-          <span class="min-w-0 flex-1"><span class="block text-[15px] font-semibold">{t("Build my own")}</span><span class="block text-[13px] text-mute">{t("A few questions; Garu writes the file.")}</span></span>
+          <span class="min-w-0 flex-1"><span class="block text-[15px] font-semibold">{t("Build my own")}</span><span class="block text-[13px] text-mute">{t("Describe it; Garu writes the file and shows you what it may do first.")}</span></span>
         </a>
       </div>
       {#if isApp}<p class="mt-3 text-[13px] text-mute">{t("Agents are made on your computer; they show up here the moment one exists.")}</p>{/if}
