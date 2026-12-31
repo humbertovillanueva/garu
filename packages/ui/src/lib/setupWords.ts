@@ -115,13 +115,13 @@ export function ladder(f: SetupFacts, t: T, fmt: Fmt): Rung[] {
 export function statusLine(f: SetupFacts, rungs: Rung[], t: T, fmt: Fmt): Sentence[] {
   const out: Sentence[] = [];
   if (f.app && !f.connected) out.push([s(t("This phone can't reach your computer right now. Check that it's awake and that Tailscale is on, on both ends."))]);
-  else if (f.app) out.push(segs(f.up ? t("Garu is running on your computer and this phone is talking to it. Schedules are {on}.") : t("Garu is running on your computer and this phone is talking to it. Schedules are {off}."), { on: t("on"), off: t("off") }));
+  else if (f.app) out.push(segs(f.up ? t("Garu is running on your computer and this phone is talking to it. Schedules are {running}.") : t("Garu is running on your computer and this phone is talking to it. Schedules are {off}."), { running: t("running"), off: t("off") }));
   else {
     if (f.reachLostAt) out.push(segs(t("Garu {v} is running on this computer, but it left your private network: Tailscale stopped {when}."), { v: f.version, when: fmt.when(f.reachLostAt) }));
     else if (f.reachable === "tailscale") out.push(segs(t("Garu {v} is running on this computer and is on your private network."), { v: f.version }));
     else if (f.reachable === "seen") out.push(segs(t("Garu {v} is running on this computer; another device has reached it before."), { v: f.version }));
     else out.push(segs(t("Garu {v} is running on this computer. Only this computer can reach it so far."), { v: f.version }));
-    out.push(f.up ? segs(t("Schedules are {on}; approvals are managed by {user}."), { on: t("on"), user: f.user }) : segs(t("Schedules are {off}: agents run only when you press Run now. Approvals are managed by {user}."), { off: t("off"), user: f.user }));
+    out.push(f.up ? segs(t("Schedules are {running}; approvals are managed by {user}."), { running: t("running"), user: f.user }) : segs(t("Schedules are {off}: agents run only when you press Run now. Approvals are managed by {user}."), { off: t("off"), user: f.user }));
     if (f.tokenLogin) out.push([s(t("This browser is signed in with the access token."))]);
   }
   const said = rungs.filter((r) => r.clause);

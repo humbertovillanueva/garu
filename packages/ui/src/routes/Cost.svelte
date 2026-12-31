@@ -239,7 +239,7 @@
     <h2 class="label"><Icon name="agents" size={14} />{t("By agent")}</h2>
     <div class="panel rise divide-y divide-line">
       {#each perAgent as p (p.agent)}
-        <a class="row flex items-center gap-3 px-4 py-2.5 text-inherit no-underline" class:dim={focusAgent && focusAgent !== p.agent} href={href("agent", p.agent)} title={t("Opens {agent}'s page, under Limits", { agent: displayName(p.agent) })} aria-label={p.runs ? t("{agent}, {runs} runs, {usd} over {n} days", { agent: displayName(p.agent), runs: p.runs, usd: p.unpriced && p.cost === 0 ? t("no price list") : money(p.cost), n: days }) : t("{agent}, nothing in these {n} days", { agent: displayName(p.agent), n: days })}>
+        <a class="row agent flex items-center gap-3 px-4 py-2.5 text-inherit no-underline" class:dim={focusAgent && focusAgent !== p.agent} href={href("agent", p.agent)} title={t("Opens {agent}'s page, under Limits", { agent: displayName(p.agent) })} aria-label={p.runs ? t("{agent}, {runs} runs, {usd} over {n} days", { agent: displayName(p.agent), runs: p.runs, usd: p.unpriced && p.cost === 0 ? t("no price list") : money(p.cost), n: days }) : t("{agent}, nothing in these {n} days", { agent: displayName(p.agent), n: days })}>
           <Mark name={p.agent} size={26} />
           {#if p.runs}
             <div class="w-24 min-w-0 flex-none sm:w-40">
@@ -251,7 +251,7 @@
                 <span class="min-w-0 flex-1 basis-0 rounded-sm" style="height: {Math.max(r.costUsd > 0 ? 8 : 3, Math.round((r.costUsd / p.max) * 100))}%; background: {r.costUsd > 0 ? barColor(p.agent) : r.runs > r.unpriced ? 'var(--color-line)' : 'var(--color-line-2)'}"></span>
               {/each}
             </div>
-            <div class="w-16 flex-none text-right text-[13.5px] font-medium tabular-nums">{p.unpriced && p.cost === 0 ? "—" : money(p.cost)}</div>
+            <div class="total w-16 flex-none text-right text-[13.5px] font-medium tabular-nums">{p.unpriced && p.cost === 0 ? "—" : money(p.cost)}</div>
           {:else}
             <div class="min-w-0 flex-1 text-[13.5px]"><span class="font-medium">{displayName(p.agent)}</span> <span class="text-mute">· {t("nothing in these {n} days", { n: days })} · {p.cron ? t("runs {when}", { when: lc(cronLabel(p.cron)) }) : t("runs when you ask")}</span></div>
           {/if}
@@ -278,7 +278,7 @@
       <summary class="cursor-pointer"><h2 class="label inline-flex"><span class="chev" aria-hidden="true">›</span><Icon name="table" size={14} />{t("Daily breakdown")}{#if focusAgent}{" · "}{displayName(focusAgent)}{/if}</h2></summary>
       <div class="panel mt-2 overflow-hidden">
         {#if tableRows.length}
-          <table class="w-full text-[13px]">
+          <div class="overflow-x-auto"><table class="w-full text-[13px]">
             <thead class="text-left text-[11px] uppercase tracking-wide text-mute">
               <tr class="border-b hairline"><th scope="col" class="px-4 py-2.5 font-medium">{t("Day")}</th><th scope="col" class="px-3 py-2.5 font-medium">{t("Agent")}</th><th scope="col" class="px-3 py-2.5 text-right font-medium">{t("Runs")}</th><th scope="col" class="px-3 py-2.5 text-right font-medium">{t("Estimated")}</th></tr>
             </thead>
@@ -292,7 +292,7 @@
                 </tr>
               {/each}
             </tbody>
-          </table>
+          </table></div>
         {:else}
           <p class="px-4 py-3 text-[13px] text-mute">{t("Nothing in these days.")}</p>
         {/if}
@@ -327,7 +327,7 @@
   details > summary::-webkit-details-marker { display: none; }
   details > summary .chev { display: inline-block; transition: transform .18s ease; }
   details[open] > summary .chev { transform: rotate(90deg); }
-  @media (max-width: 320px) { .spark { display: none; } }
+  @media (max-width: 320px) { .spark { display: none; } .row.agent { flex-wrap: wrap; } .row.agent .total { width: 100%; text-align: left; padding-left: 38px; } }
   @media (max-width: 640px) { .chartbox { padding-left: 40px; } .chartbox > div:first-child { left: 40px; } .chartbox span.-left-\[52px\] { left: -40px; width: 34px; font-size: 10px; } }
   @media (max-width: 320px) { .chartbox { padding-left: 0; } .chartbox > div:first-child { display: none; } }
   @media (prefers-reduced-motion: reduce) { .seg-bar { transition: none; } }

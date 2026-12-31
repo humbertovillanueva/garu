@@ -125,7 +125,7 @@
       <div class="panel rise divide-y divide-line text-[14px]">
         <div class="flex flex-wrap items-center gap-3 px-4 py-3">
           <span class="flex-1">{t("Theme")}</span>
-          <div class="flex gap-1" role="radiogroup" aria-label={t("Theme")}>
+          <div class="flex flex-wrap gap-1" role="radiogroup" aria-label={t("Theme")}>
             {#each [["auto", isApp ? t("Phone") : t("System")], ["dark", t("Dark")], ["light", t("Light")]] as const as [value, label] (value)}
               <button class="btn py-1 text-[12.5px]" class:btn-dim={prefs.theme !== value} role="radio" aria-checked={prefs.theme === value} onclick={() => setPref("theme", value)}>{label}</button>
             {/each}
@@ -134,7 +134,7 @@
         <!-- Language names stay in their own language, so a reader can always find theirs. -->
         <div class="flex flex-wrap items-center gap-3 px-4 py-3">
           <span class="flex-1">{t("Language")}</span>
-          <div class="flex gap-1" role="radiogroup" aria-label={t("Language")}>
+          <div class="flex flex-wrap gap-1" role="radiogroup" aria-label={t("Language")}>
             {#each [["auto", isApp ? t("Phone") : t("System")], ["en", "English"], ["es", "Español"]] as const as [value, label] (value)}
               <button class="btn py-1 text-[12.5px]" class:btn-dim={prefs.language !== value} role="radio" aria-checked={prefs.language === value} onclick={() => setPref("language", value)}>{label}</button>
             {/each}
@@ -227,7 +227,7 @@
         <div class="px-4 py-3">
           <div class="flex flex-wrap items-start gap-x-4 gap-y-2">
             <div class="min-w-0 flex-1">
-              <p>{#if s.weekly}{t("Weekly note: ")}<strong>{t("Sundays at 6 PM")}</strong>{t(", to your channel.")} · <button class="tap underline decoration-mute underline-offset-2 hover:text-fg" onclick={previewWeekly}>{weekly === null ? t("Read this week's") : t("Hide")}</button>{:else}{t("Weekly note: ")}<strong>{t("off")}</strong>.{/if}</p>
+              <p>{#if s.weekly}{t("Weekly note: ")}<strong>{t("Sundays at 6 PM")}</strong>{t(", to your channel.")} · <button class="tap underline decoration-mute underline-offset-2 hover:text-fg" onclick={previewWeekly}>{weekly === null ? t("Read this week's") : t("Hide")}</button>{:else}{t("Weekly note: ")}<strong>{t("not set up")}</strong>.{/if}</p>
               {#if weekly !== null}<pre class="mt-2 whitespace-pre-wrap rounded-lg border hairline bg-bg/60 px-3 py-2 font-sans text-[13px] text-fg-2">{weekly}</pre>{/if}
               {#if !isApp}{@render setupCmd("weekly", "GARU_WEEKLY_WEBHOOK_URL=…   (.env)", false)}{/if}
             </div>

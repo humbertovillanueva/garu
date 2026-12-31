@@ -17,7 +17,7 @@ const line = (f: SetupFacts) => statusLine(f, ladder(f, t, fmt), t, fmt).map(pla
 
 describe("the status line", () => {
   it("says where Garu runs and how it can be reached, never that the phone was reached", () => {
-    expect(line(base)).toBe("Garu 0.1.0 is running on this computer and is on your private network. Schedules are on; approvals are managed by Humberto.");
+    expect(line(base)).toBe("Garu 0.1.0 is running on this computer and is on your private network. Schedules are running; approvals are managed by Humberto.");
     expect(line({ ...base, reachable: "seen" })).toContain("another device has reached it before");
     expect(line({ ...base, reachable: "none" })).toContain("Only this computer can reach it so far.");
     expect(line({ ...base, reachLostAt: iso(1) })).toContain("left your private network: Tailscale stopped @1d");
@@ -25,7 +25,7 @@ describe("the status line", () => {
     expect(line({ ...base, tokenLogin: true })).toContain("signed in with the access token");
   });
   it("on the phone speaks of this phone, and says when it cannot reach the computer", () => {
-    expect(line({ ...base, app: true })).toBe("Garu is running on your computer and this phone is talking to it. Schedules are on.");
+    expect(line({ ...base, app: true })).toBe("Garu is running on your computer and this phone is talking to it. Schedules are running.");
     expect(line({ ...base, app: true, connected: false, reachLostAt: iso(1) })).toBe("This phone can't reach your computer right now. Check that it's awake and that Tailscale is on, on both ends.");
   });
   it("adds the worst thing that needs attention, then how many more, counting only what it has not said", () => {
