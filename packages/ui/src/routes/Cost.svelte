@@ -137,8 +137,18 @@
     else if (e.key === "Escape") { e.preventDefault(); selectedDay = null; return; }
     if (next) { e.preventDefault(); selectDay(next.dataset.day!); next.focus(); }
   }
-  // Back from a run lands here with the day in the address: the focus returns to that day's bar.
-  $effect(() => { if (rows && selectedDay && chartEl && document.activeElement === document.body) { void tick().then(() => { const b = segmentsIn(chartEl!).find((x) => x.dataset.day === selectedDay); b?.focus({ preventScroll: true }); }); } });
+  // Back from a run lands here with the day in the address: the focus returns to that day's bar. The app puts the focus on
+  // <main> on every change and the router on the link that was followed (the readout's "View runs"); neither is the reader's
+  // own, so the bar takes it. A box or button the reader is on keeps it.
+  $effect(() => {
+    if (!rows || !selectedDay || !chartEl) return;
+    void tick().then(() => {
+      const a = document.activeElement;
+      const pageMade = !a || a === document.body || a.tagName === "MAIN" || a.closest(".readout") !== null;
+      if (!pageMade) return;
+      segmentsIn(chartEl!).find((x) => x.dataset.day === selectedDay)?.focus({ preventScroll: true });
+    });
+  });
   // One row per agent: its spend and runs over the window, and a small bar per day, scaled to that agent's busiest day.
   const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
   const allAgents = $derived([...agentOrder, ...live.agents.map((a) => a.name).filter((n) => !agentOrder.includes(n)).sort()]);
