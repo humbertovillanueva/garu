@@ -57,20 +57,30 @@ export function wallClock(at: Date, zone: string): Wall {
 }
 
 /**
- * The instant at which `zone`'s wall clock reads `day` (today or tomorrow by that zone's calendar at `now`) at `time`
- * ("17:00"). Over a daylight-saving edge the clock is read back twice so the result lands on the hour named; an hour
- * that doesn't exist that day (the skipped one) lands an hour later, as the clock itself does.
+ * The instant at which `zone`'s wall clock reads `w`. Over a daylight-saving edge the clock is read back twice so the
+ * result lands on the hour named; an hour the clock skips that day lands an hour later, as the clock itself does.
  */
-export function momentIn(day: "today" | "tomorrow", time: string, zone: string, now: Date): Date {
-  const [h = 0, m = 0] = time.split(":").map(Number);
-  const w = wallClock(now, zone);
-  const want = Date.UTC(w.year, w.month - 1, w.day + (day === "tomorrow" ? 1 : 0), h, m);
+export function instantIn(w: Wall, zone: string): Date {
+  const want = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute);
   let guess = want;
   for (let i = 0; i < 2; i++) {
     const g = wallClock(new Date(guess), zone);
     guess += want - Date.UTC(g.year, g.month - 1, g.day, g.hour, g.minute);
   }
+  const g = wallClock(new Date(guess), zone);
+  if (g.hour * 60 + g.minute !== w.hour * 60 + w.minute) guess += 3_600_000; // the skipped hour: the clock jumps forward, so does the moment
   return new Date(guess);
+}
+/** The instant at which `zone`'s wall clock reads `day` (today or tomorrow by that zone's calendar at `now`) at `time` ("17:00"). */
+export function momentIn(day: "today" | "tomorrow", time: string, zone: string, now: Date): Date {
+  const [h = 0, m = 0] = time.split(":").map(Number);
+  const w = wallClock(now, zone);
+  return instantIn({ year: w.year, month: w.month, day: w.day + (day === "tomorrow" ? 1 : 0), hour: h, minute: m }, zone);
+}
+/** A datetime-local field's value ("2027-01-15T17:00") as a wall clock, or null when it isn't one. */
+export function parseLocal(value: string): Wall | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value.trim());
+  return m ? { year: +m[1]!, month: +m[2]!, day: +m[3]!, hour: +m[4]!, minute: +m[5]! } : null;
 }
 
 /** "Thu, Jan 1, 5:00 PM": the full day and time on `zone`'s clock, in the reader's language. The whole date, so a one-time Routine is confirmed on what it really says. */

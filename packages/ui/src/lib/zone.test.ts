@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { elsewhere, needsSeconds, secondsClock, zoneWords, momentIn, wallClock, momentWords, knownZone } from "./zone";
+import { elsewhere, needsSeconds, secondsClock, zoneWords, momentIn, wallClock, momentWords, knownZone, instantIn, parseLocal } from "./zone";
 
 describe("zoneWords", () => {
   it("names the city", () => {
@@ -73,6 +73,22 @@ describe("a moment on the scheduler's clock", () => {
     // and falls back on 2026-11-01: 9 AM that day is MST again (UTC-7)
     const fall = momentIn("tomorrow", "09:00", "America/Denver", new Date("2026-11-01T01:00:00Z"));
     expect(fall.toISOString()).toBe("2026-11-01T16:00:00.000Z");
+  });
+  it("an hour the clock skips lands an hour later, as the clock itself does", () => {
+    // Denver has no 2:30 AM on 2026-03-08: the clock jumps from 2:00 to 3:00, so 2:30 lands on 3:30 MDT (09:30Z), never 1:30 MST
+    const at = momentIn("tomorrow", "02:30", "America/Denver", new Date("2026-03-08T01:00:00Z"));
+    expect(at.toISOString()).toBe("2026-03-08T09:30:00.000Z");
+    expect(wallClock(at, "America/Denver")).toEqual({ year: 2026, month: 3, day: 8, hour: 3, minute: 30 });
+    // the same through a full wall clock, and in a zone off the hour
+    expect(instantIn({ year: 2027, month: 3, day: 14, hour: 2, minute: 30 }, "America/Denver").toISOString()).toBe("2027-03-14T09:30:00.000Z");
+    expect(instantIn({ year: 2026, month: 6, day: 15, hour: 9, minute: 0 }, "Asia/Kolkata").toISOString()).toBe("2026-06-15T03:30:00.000Z");
+    expect(instantIn({ year: 2026, month: 6, day: 15, hour: 9, minute: 0 }, "Asia/Kathmandu").toISOString()).toBe("2026-06-15T03:15:00.000Z");
+  });
+  it("reads a datetime-local value as a wall clock", () => {
+    expect(parseLocal("2027-01-15T17:00")).toEqual({ year: 2027, month: 1, day: 15, hour: 17, minute: 0 });
+    expect(parseLocal("2027-01-15T17:00:30")).toEqual({ year: 2027, month: 1, day: 15, hour: 17, minute: 0 });
+    expect(parseLocal("")).toBeNull();
+    expect(parseLocal("tomorrow")).toBeNull();
   });
   it("says the whole date and time on the zone's clock, and knows a zone from a typo", () => {
     const at = new Date("2027-01-01T16:00:00.000Z");
