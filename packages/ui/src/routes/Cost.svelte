@@ -9,7 +9,7 @@
   import LoadError from "../lib/components/LoadError.svelte";
   import Icon from "../lib/components/Icon.svelte";
   import { localDay } from "../lib/format";
-  import { money } from "../lib/money";
+  import { money, gridMoney } from "../lib/money";
   import { headline, contextLine, budgetWords, agentLine, segmentWords, providerWord, isLocal } from "../lib/costWords";
   import type { Sentence } from "../lib/setupWords";
   import { KIND_COLOR, NO_FACE_COLOR } from "../lib/colors";
@@ -18,12 +18,33 @@
   import type { CostRow } from "../lib/types";
   import { isApp } from "../lib/server.svelte";
   import { t, dateLocale } from "../lib/i18n.svelte";
+  import { route, noteAddress } from "../lib/router.svelte";
+  import { tick, untrack } from "svelte";
 
   let rows = $state<CostRow[] | null>(null);
   // This month so far, and where it's heading: the number that says whether the free tier is still free for you.
   let month = $state<import("../lib/types").CostMonth | null>(null);
   $effect(() => { live.tick; void api.costMonth().then((m) => (month = m)).catch(() => (month = null)); });
-  let days = $state(14);
+  // The address says what the page shows (the period, a highlighted agent, a selected day, the table unfolded), so a
+  // reload or Back from a run lands on the same view. No history entry per press, as on Runs.
+  const periodOf = (v: string | undefined) => (v === "7" || v === "30" ? Number(v) : 14);
+  let days = $state(periodOf(route.query["days"]));
+  let focusAgent = $state<string | null>(/^[A-Za-z0-9._-]+$/.test(route.query["agent"] ?? "") ? route.query["agent"]! : null);
+  let selectedDay = $state<string | null>(/^\d{4}-\d{2}-\d{2}$/.test(route.query["day"] ?? "") ? route.query["day"]! : null);
+  let dailyOpen = $state(route.query["daily"] === "1");
+  function syncAddress() {
+    const p = new URLSearchParams();
+    if (days !== 14) p.set("days", String(days));
+    if (focusAgent) p.set("agent", focusAgent);
+    if (selectedDay) p.set("day", selectedDay);
+    if (dailyOpen) p.set("daily", "1");
+    const s = p.toString();
+    const hash = `#/cost${s ? `?${s}` : ""}`;
+    history.replaceState(null, "", hash);
+    route.query = Object.fromEntries(p);
+    noteAddress(hash, false);
+  }
+  $effect(() => { days; focusAgent; selectedDay; dailyOpen; untrack(syncAddress); });
   let error = $state<string | null>(null);
   const load = loader();
   $effect(() => {
@@ -77,6 +98,44 @@
   // first six) and a faceless agent are grey, never a color a creature wears.
   const colorFor = (agent: string) => { const k = agent === "other" ? undefined : live.agents.find((a) => a.name === agent)?.persona?.kind; return k ? KIND_COLOR[k] : NO_FACE_COLOR; };
   let hover = $state<string | null>(null);
+  // The chart's readout: what the pointer or the keyboard is on; a selected day stays, with the way into its runs.
+  const selectedRows = $derived(selectedDay ? (byDay.get(selectedDay) ?? []) : []);
+  const readout = $derived.by(() => {
+    if (!rows?.length) return t("Nothing to read yet.");
+    if (hover) return hover;
+    if (selectedDay) { const r = focusAgent ? selectedRows.find((x) => x.agent === focusAgent) : null; return r ? segmentWords(r, dayShort(selectedDay), t) : t("{day} · {usd} · {runs}", { day: dayShort(selectedDay), usd: money(selectedRows.reduce((s, x) => s + x.costUsd, 0)), runs: selectedRows.reduce((s, x) => s + x.runs, 0) === 1 ? t("1 run") : t("{n} runs", { n: selectedRows.reduce((s, x) => s + x.runs, 0) }) }); }
+    return isApp ? t("Tap a day to read it.") : t("Hover or use the arrow keys to read a day; press a day to select it.");
+  });
+  const viewRunsHref = $derived(selectedDay ? `#/runs?day=${selectedDay}${focusAgent ? `&agent=${encodeURIComponent(focusAgent)}` : ""}` : null);
+  // Three dashed gridlines with their values, two significant digits each, so no two read the same.
+  const gridLines = $derived([1, 2 / 3, 1 / 3].map((f) => ({ top: (1 - f) * 100, label: gridMoney(maxDay * f) })));
+  // The six biggest agents keep their color; the rest fold into "other", grey.
+  const topAgents = $derived(agentOrder.slice(0, 6));
+  const barColor = (agent: string) => (topAgents.includes(agent) ? colorFor(agent) : NO_FACE_COLOR);
+  function toggleAgent(agent: string) { focusAgent = focusAgent === agent ? null : agent; }
+  function selectDay(day: string) { selectedDay = day; hover = null; }
+  // Roving focus: one bar carries the tab stop (the selected day's, else today's); the arrows walk days and agents, Home and End jump, Enter opens the day's runs, Escape clears the selection.
+  let chartEl = $state<HTMLElement | null>(null);
+  const segmentsIn = (el: Element) => [...el.querySelectorAll<HTMLButtonElement>("button[data-day]")];
+  function onChartKey(e: KeyboardEvent) {
+    if (!chartEl) return;
+    const all = segmentsIn(chartEl); if (!all.length) return;
+    const cur = all.find((b) => b === document.activeElement) ?? all.find((b) => b.dataset.day === selectedDay) ?? all[all.length - 1]!;
+    const col = cur.parentElement!; const inCol = segmentsIn(col); const j = inCol.indexOf(cur);
+    const cols = [...chartEl.querySelectorAll<HTMLElement>("[data-col]")].filter((c) => segmentsIn(c).length); const ci = cols.indexOf(col);
+    let next: HTMLButtonElement | null = null;
+    if (e.key === "ArrowRight" && ci < cols.length - 1) next = segmentsIn(cols[ci + 1]!)[0]!;
+    else if (e.key === "ArrowLeft" && ci > 0) next = segmentsIn(cols[ci - 1]!)[0]!;
+    else if (e.key === "ArrowUp" && j > 0) next = inCol[j - 1]!;
+    else if (e.key === "ArrowDown" && j < inCol.length - 1) next = inCol[j + 1]!;
+    else if (e.key === "Home") next = segmentsIn(cols[0]!)[0]!;
+    else if (e.key === "End") next = segmentsIn(cols[cols.length - 1]!)[0]!;
+    else if (e.key === "Enter" && viewRunsHref) { e.preventDefault(); location.hash = viewRunsHref; return; }
+    else if (e.key === "Escape") { e.preventDefault(); selectedDay = null; return; }
+    if (next) { e.preventDefault(); selectDay(next.dataset.day!); next.focus(); }
+  }
+  // Back from a run lands here with the day in the address: the focus returns to that day's bar.
+  $effect(() => { if (rows && selectedDay && chartEl && document.activeElement === document.body) { void tick().then(() => { const b = segmentsIn(chartEl!).find((x) => x.dataset.day === selectedDay); b?.focus({ preventScroll: true }); }); } });
   // One row per agent: its spend and runs over the window, and a small bar per day, scaled to that agent's busiest day.
   const perAgent = $derived(agentOrder.map((agent) => {
     const mine = (rows ?? []).filter((r) => r.agent === agent);
@@ -95,7 +154,7 @@
     <h1 class="title">{t("Cost")}</h1>
     <div class="seg" role="tablist" aria-label={t("Period")}>
       {#each [7, 14, 30] as d (d)}
-        <button role="tab" aria-selected={days === d} onclick={() => (days = d)}>{t("{n} days", { n: d })}</button>
+        <button role="tab" aria-selected={days === d} onclick={() => { days = d; selectedDay = null; }}>{t("{n} days", { n: d })}</button>
       {/each}
     </div>
   </div>
@@ -125,36 +184,54 @@
       </div>
     {/if}
 
-    {#if rows.length}
+    <!-- The days: the agents' faces are the legend and the filter; a pressed day stays selected and offers its runs. -->
+    <h2 class="label"><Icon name="chart" size={14} />{t("The last {n} days, by day", { n: chartDays.length })}</h2>
     <div class="panel p-4">
-      <div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
-        {#each legend as a (a)}
-          <span class="inline-flex items-center gap-1.5"><span class="dot" style="background: {colorFor(a)}"></span><span class="text-fg-2">{a === "other" ? t("other") : displayName(a)}</span></span>
+      <div class="legend flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px]" role="group" aria-label={t("Agents in the chart; press one to highlight it")}>
+        {#each topAgents as a (a)}
+          <button type="button" class="who" aria-pressed={focusAgent === a} style="color: color-mix(in oklab, {colorFor(a)} 48%, var(--color-fg))" onclick={() => toggleAgent(a)}><Mark name={a} size={20} />{displayName(a)}</button>
         {/each}
-        {#if hover}<span class="ml-auto text-mute">{hover}</span>{/if}
+        {#if agentOrder.length > 6}<span class="inline-flex items-center gap-1.5 px-1.5 text-mute"><span class="dot" style="background: {NO_FACE_COLOR}"></span>{t("other ({n})", { n: agentOrder.length - 6 })}</span>{/if}
       </div>
-      <!-- Each bar can take focus and says its value, so the chart reads without a mouse. -->
-      <div class="flex h-44 items-end gap-[3px]" role="group" aria-label={t("Daily estimated spend by agent")}>
-        {#each chartDays as day (day)}
-          {@const items = byDay.get(day) ?? []}
-          {@const sum = items.reduce((s, r) => s + r.costUsd, 0)}
-          <div class="group flex h-full flex-1 flex-col justify-end" title="{dayShort(day)} · {money(sum)}">
-            {#each items.slice().sort((a, b) => agentOrder.indexOf(a.agent) - agentOrder.indexOf(b.agent)).reverse() as r (r.agent)}
-              {@const label = segmentWords(r, dayShort(day), t)}
-              <button type="button" class="block w-full border-0 p-0 outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                   style="height: {(r.costUsd / maxDay) * 100}%; min-height: {r.costUsd > 0 ? 3 : 0}px; background: {colorFor(r.agent)}; margin-top: 2px; border-radius: 4px 4px 0 0"
-                   onmouseenter={() => (hover = label)} onmouseleave={() => (hover = null)} onfocus={() => (hover = label)} onblur={() => (hover = null)}
-                   aria-label={label} title={label}></button>
+      <div class="readout mt-2 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px] text-fg-2" role="status" aria-live="polite">
+        <span class:text-fg={selectedDay && !hover}>{readout}</span>
+        {#if selectedDay && viewRunsHref}<a class="link-accent text-[13.5px]" href={viewRunsHref}>{t("View runs")} ›</a>{/if}
+      </div>
+      {#if rows.length}
+        <div class="chartbox relative mt-3 pl-[52px]">
+          <div class="pointer-events-none absolute inset-x-0 top-0 h-44 left-[52px]" aria-hidden="true">
+            {#each gridLines as g (g.top)}<div class="absolute inset-x-0 border-t border-dashed" style="top: {g.top}%; border-color: color-mix(in oklab, var(--color-line-2) 70%, transparent)"><span class="absolute -top-2 -left-[52px] w-11 text-right text-[11px] tabular-nums text-mute">{g.label}</span></div>{/each}
+          </div>
+          <!-- Each bar can take focus and says its value, so the chart reads without a mouse; the group is one tab stop. -->
+          <div class="bars flex h-44 items-end gap-[3px]" class:focused={Boolean(focusAgent)} role="group" aria-label={t("Daily estimated spend by agent")} bind:this={chartEl}>
+            {#each chartDays as day (day)}
+              {@const items = byDay.get(day) ?? []}
+              {@const sum = items.reduce((s, r) => s + r.costUsd, 0)}
+              {@const flag = items.some((r) => r.capped || r.blocked || r.failed)}
+              <div class="col group relative flex h-full flex-1 flex-col justify-end rounded-t-md" class:selected={selectedDay === day} data-col title="{dayShort(day)} · {money(sum)}">
+                {#each items.slice().sort((a, b) => agentOrder.indexOf(a.agent) - agentOrder.indexOf(b.agent)).reverse() as r (r.agent)}
+                  {@const label = segmentWords(r, dayShort(day), t)}
+                  <button type="button" class="seg-bar block w-full border-0 p-0 outline-none" class:hit={focusAgent === r.agent} tabindex={selectedDay === day || (!selectedDay && day === chartDays[chartDays.length - 1]) ? 0 : -1} data-day={day} data-agent={r.agent}
+                       style="height: {(r.costUsd / maxDay) * 100}%; min-height: {r.costUsd > 0 ? 3 : 0}px; background: {barColor(r.agent)}; margin-top: 2px; border-radius: 4px 4px 0 0"
+                       onmouseenter={() => (hover = label)} onmouseleave={() => (hover = null)} onclick={() => selectDay(day)} onkeydown={onChartKey}
+                       aria-label={label} aria-pressed={selectedDay === day}></button>
+                {/each}
+                {#if flag}<span class="ring absolute left-1/2 -bottom-3.5 h-1.5 w-1.5 -translate-x-1/2 rounded-full border" style="border-color: var(--color-mute)" aria-hidden="true"></span>{/if}
+              </div>
             {/each}
           </div>
-        {/each}
-      </div>
-      <div class="mt-2 flex justify-between text-[11px] text-mute">
-        <span>{dayShort(chartDays[0]!)}</span><span>{t("Today")}</span>
-      </div>
-      {#if chartDays.length < daysList.length}<p class="mt-2 text-[12px] text-mute">{t("The last {shown} of {total} days; the table below has them all.", { shown: chartDays.length, total: daysList.length })}</p>{/if}
+        </div>
+        <div class="mt-[18px] flex justify-between pl-[52px] text-[11px] text-mute">
+          <span>{dayShort(chartDays[0]!)}</span>{#if selectedDay && chartDays.includes(selectedDay)}<span class="font-semibold text-fg">{dayShort(selectedDay)}</span>{/if}<span>{t("Today")}</span>
+        </div>
+        {#if chartDays.length < daysList.length}<p class="mt-2 text-[12px] text-mute">{t("The last {shown} of {total} days; the table below has them all.", { shown: chartDays.length, total: daysList.length })}</p>{/if}
+      {:else}
+        <div class="mt-3 flex h-44 items-end gap-[3px]" aria-hidden="true">{#each chartDays as day (day)}<div class="flex-1 rounded-t-md" style="height: 3px; background: var(--color-line)"></div>{/each}</div>
+        <div class="mt-[18px] flex justify-between text-[11px] text-mute"><span>{dayShort(chartDays[0]!)}</span><span>{t("Today")}</span></div>
+      {/if}
     </div>
 
+    {#if rows.length}
     <div class="panel rise divide-y divide-line">
       <h2 class="label px-4 pt-3 pb-2">{t("By agent")}</h2>
       {#each perAgent as p (p.agent)}
@@ -220,5 +297,19 @@
   .context strong { color: var(--color-fg); font-weight: 600; }
   .context a { text-decoration: underline dotted; text-decoration-color: color-mix(in oklab, var(--color-accent) 55%, transparent); text-underline-offset: 3px; }
   .context a:hover { text-decoration-style: solid; text-decoration-color: var(--color-accent); color: var(--color-fg); }
+  .link-accent { color: color-mix(in oklab, var(--color-accent) 62%, var(--color-fg)); }
+  .link-accent:hover { color: var(--color-fg); text-decoration: underline; text-underline-offset: 3px; }
+  .legend .who { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 10px 0 4px; border-radius: 999px; border: 1px solid transparent; font-weight: 500; }
+  .legend .who:hover { border-color: var(--color-line-2); }
+  .legend .who[aria-pressed="true"] { border-color: var(--color-accent); background: color-mix(in oklab, var(--color-accent) 14%, transparent); }
+  .bars:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 6px; border-radius: 8px; }
+  .col.selected { background: color-mix(in oklab, var(--color-accent) 14%, transparent); outline: 1px solid color-mix(in oklab, var(--color-accent) 50%, transparent); }
+  .seg-bar { transition: opacity .18s ease; }
+  .seg-bar:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 1px; }
+  .bars.focused .seg-bar { opacity: .22; }
+  .bars.focused .seg-bar.hit { opacity: 1; }
+  @media (max-width: 640px) { .chartbox { padding-left: 40px; } .chartbox > div:first-child { left: 40px; } .chartbox span.-left-\[52px\] { left: -40px; width: 34px; font-size: 10px; } }
+  @media (max-width: 320px) { .chartbox { padding-left: 0; } .chartbox > div:first-child { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .seg-bar { transition: none; } }
   @media (max-width: 640px) { .metrics { gap: 10px 28px; } .metrics .v { font-size: 24px; } }
 </style>
