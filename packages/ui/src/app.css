@@ -21,6 +21,7 @@
   /* Text on the accent: white in both themes. */
   --color-accent-fg: #ffffff;
   --color-ok: #43c979;
+  --color-ok-text: #43c979;       /* ok as text: the same green in the dark; darker in the light, where the dot's green is too pale to read */
   --color-ask: #e6c45a;
   --color-bad: #ff8a87;
   /* Ink on paper: the creatures' lines and eyes, and the pairing code. The light theme leaves these two
@@ -55,6 +56,7 @@
   --color-accent: #5847d6;
   --color-accent-fg: #ffffff;
   --color-ok: #1f9a52;
+  --color-ok-text: #17703c;
   --color-ask: #8a6a10;
   --color-bad: #c62828;
   --color-s-other: #6b7280;
