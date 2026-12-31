@@ -82,6 +82,13 @@ export function dayIn(at: string | Date, zone: string): string {
   const w = wallClock(new Date(at), zone);
   return `${w.year}-${String(w.month).padStart(2, "0")}-${String(w.day).padStart(2, "0")}`;
 }
+/** The last `n` calendar days in `zone`, oldest first, ending on the day `now` falls on there. Calendar steps, not 24-hour ones: a step over a daylight-saving change never lands on the wrong day. */
+export function lastDays(n: number, zone: string, now: Date = new Date()): string[] {
+  const [y, m, d] = dayIn(now, zone).split("-").map(Number) as [number, number, number];
+  const out: string[] = [];
+  for (let i = n - 1; i >= 0; i--) out.push(new Date(Date.UTC(y, m - 1, d - i)).toISOString().slice(0, 10));
+  return out;
+}
 /** A datetime-local field's value ("2027-01-15T17:00") as a wall clock, or null when it isn't one. */
 export function parseLocal(value: string): Wall | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value.trim());

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { elsewhere, needsSeconds, secondsClock, zoneWords, momentIn, wallClock, momentWords, knownZone, instantIn, parseLocal, dayIn } from "./zone";
+import { elsewhere, needsSeconds, secondsClock, zoneWords, momentIn, wallClock, momentWords, knownZone, instantIn, parseLocal, dayIn, lastDays } from "./zone";
 
 describe("zoneWords", () => {
   it("names the city", () => {
@@ -95,6 +95,13 @@ describe("a moment on the scheduler's clock", () => {
     // across the fall-back night the day does not change twice
     expect(dayIn("2026-11-01T07:30:00Z", "America/Denver")).toBe("2026-11-01"); // 01:30 MDT
     expect(dayIn("2026-11-01T08:30:00Z", "America/Denver")).toBe("2026-11-01"); // 01:30 MST, the second time
+  });
+  it("lists the window's days in the scheduler's zone, ending on its today", () => {
+    const now = new Date("2027-01-01T05:30:00Z"); // 22:30 Dec 31 in Denver, 00:30 Jan 1 in New York
+    expect(lastDays(3, "America/Denver", now)).toEqual(["2026-12-29", "2026-12-30", "2026-12-31"]);
+    expect(lastDays(3, "America/New_York", now)).toEqual(["2026-12-30", "2026-12-31", "2027-01-01"]);
+    // seven calendar days across the fall-back night, none doubled or skipped
+    expect(lastDays(7, "America/Denver", new Date("2026-11-04T18:00:00Z"))).toEqual(["2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"]);
   });
   it("reads a datetime-local value as a wall clock", () => {
     expect(parseLocal("2027-01-15T17:00")).toEqual({ year: 2027, month: 1, day: 15, hour: 17, minute: 0 });
