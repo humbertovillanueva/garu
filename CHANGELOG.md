@@ -29,6 +29,30 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - new agent: "tomorrow" stays in a repeat's message
 - changelog
 - store test: the zero-day search window no longer depends on the clock
+- changelog
+- api: /api/settings says when each sign-in happened and how this Garu can be reached
+- store: a day's cost row counts the runs that stopped early, and the month says whether its pushes go out
+- settings: the words of the page as pure functions, and money for the two pages
+- settings: one status line at the top, and rows for what needs attention
+- settings: Preferences first, Device access with the pairing code in its own component, the actions that sign devices out apart
+- settings: Backups on both devices, the Advanced panels become Setup instructions, Help last
+- cost: the words of the page, as pure functions
+- cost: three numbers replace the tiles and the paragraph; the budget is its own row; the models carry their provider
+- spanish: one "today", not two
+- cost: the chart reads from the keyboard, highlights an agent and opens the day
+- cost: every agent has a row, and the daily table folds under "Daily breakdown"
+- settings and cost: the narrow phone, and one word for the schedules
+- money: a gridline and an average never read as zero
+- zone: the calendar day an instant falls on in the scheduler's zone
+- store: the month counts the runs with no price list
+- cost words: nothing, zero, no price list, partly priced are four different things
+- zone: the window's last days in the scheduler's zone
+- cost and runs: the kernel's days, one tab stop into the chart, and a day read in four kinds
+- cost: no gridlines when nothing in the window has a price
+- cost: Back returns the keyboard to the day's bar
+- spanish: one run "se detuvo", not "se detuvieron"
+- money test: a gridline at twelve and a half dollars reads "$13.00"
+- cost words: the stopped-early head is one sentence per number
 
 ## 2026-12-30
 
