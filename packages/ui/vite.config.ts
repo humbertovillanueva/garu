@@ -23,5 +23,7 @@ export default defineConfig({
   define: { "import.meta.env.VITE_GARU_APP": JSON.stringify(app ? "1" : "0"), "import.meta.env.VITE_GARU_BUILD": JSON.stringify(stamp) },
   build: { outDir: app ? "dist-app" : "dist", emptyOutDir: true, target: "es2022" },
   // The dev page talks to the control room on :4000; GARU_UI_PROXY points it at another one (a seeded demo, say).
-  server: { proxy: { "/api": process.env["GARU_UI_PROXY"] ?? "http://127.0.0.1:4000" } },
+  // changeOrigin stays off: the control room trusts a local page only when the request's Host is the page's own, and Vite
+  // would otherwise rewrite it to the target, so every POST from a page without a cookie came back 401 and the dev page sat on its sign-in screen.
+  server: { proxy: { "/api": { target: process.env["GARU_UI_PROXY"] ?? "http://127.0.0.1:4000", changeOrigin: false } } },
 });
