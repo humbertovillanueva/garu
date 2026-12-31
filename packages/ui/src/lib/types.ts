@@ -119,8 +119,10 @@ export interface CostMonth {
   daysGone: number;
   daysInMonth: number;
   runs: number;
+  /** Runs this month on a model with no price list: in `runs`, not in `spentUsd`. */
+  unpricedRuns: number;
   priced: boolean;
-  byModel: { model: string; costUsd: number; runs: number }[];
+  byModel: { model: string; costUsd: number; runs: number; unpriced: number }[];
   /** GARU_MONTHLY_BUDGET_USD, or null when none is set. */
   budgetUsd: number | null;
   /** A push URL is set, so the budget's 80% and 100% pings go out. */

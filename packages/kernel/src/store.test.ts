@@ -290,7 +290,19 @@ describe("this month's cost", () => {
     expect(m).toMatchObject({ month: "2026-11", daysGone: 15, daysInMonth: 30, runs: 3 });
     expect(m.spentUsd).toBeCloseTo(0.6, 6);
     expect(m.projectedUsd).toBeCloseTo(1.2, 6);
-    expect(m.byModel).toEqual([{ model: "gemini/x", costUsd: expect.closeTo(0.6, 6), runs: 3 }]);
+    expect(m.byModel).toEqual([{ model: "gemini/x", costUsd: expect.closeTo(0.6, 6), runs: 3, unpriced: 0 }]);
+    expect(m.unpricedRuns).toBe(0);
+  });
+
+  it("the month counts the runs with no price list, in runs but not in the spend", () => {
+    const root = mkdtempSync(join(tmpdir(), "store-"));
+    const run = (model: string, priced: boolean, costUsd: number) => { const r = new Recorder({ root, agent: "a" }); r.record({ type: "run.start", agent: "a", model, trigger: "manual" }); r.record({ type: "run.end", status: "ok", costUsd, priced } as never); };
+    run("gemini/x", true, 0.2); run("openai/groq-llama", false, 0); run("openai/groq-llama", false, 0);
+    const m = new RunStore(root).costThisMonth();
+    expect(m).toMatchObject({ runs: 3, unpricedRuns: 2, priced: false });
+    expect(m.spentUsd).toBeCloseTo(0.2, 6);
+    expect(m.byModel.find((x) => x.model === "openai/groq-llama")).toMatchObject({ runs: 2, unpriced: 2, costUsd: 0 });
+    expect(m.byModel.find((x) => x.model === "gemini/x")).toMatchObject({ runs: 1, unpriced: 0 });
   });
 });
 
