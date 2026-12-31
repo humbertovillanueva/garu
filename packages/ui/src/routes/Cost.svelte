@@ -8,10 +8,11 @@
   import { api, live, loader } from "../lib/api.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
   import Icon from "../lib/components/Icon.svelte";
-  import { localDay, cronLabel } from "../lib/format";
+  import { cronLabel } from "../lib/format";
+  import { lastDays } from "../lib/zone";
   import { href } from "../lib/router.svelte";
   import { money, gridMoney } from "../lib/money";
-  import { headline, contextLine, budgetWords, agentLine, segmentWords, providerWord, isLocal } from "../lib/costWords";
+  import { headline, contextLine, budgetWords, agentLine, segmentWords, dayWords, pricing, providerWord, isLocal } from "../lib/costWords";
   import type { Sentence } from "../lib/setupWords";
   import { KIND_COLOR, NO_FACE_COLOR } from "../lib/colors";
   import Mark from "../lib/components/Mark.svelte";
@@ -76,12 +77,9 @@
   const legend = $derived(agentOrder.slice(0, 6).concat(agentOrder.length > 6 ? ["other"] : []));
 
   // One stacked bar per day over the window, including days with nothing.
-  const daysList = $derived.by(() => {
-    const out: string[] = [];
-    // Calendar days, not 24-hour steps: a step over a daylight-saving change would land on the wrong day.
-    const today = new Date(); for (let i = days - 1; i >= 0; i--) out.push(localDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - i)));
-    return out;
-  });
+  // The kernel files a run under the day it fell on in its own zone; the chart's days are those, whichever zone the page is read from.
+  const zone = $derived(live.tz || Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const daysList = $derived(lastDays(days, zone));
   const byDay = $derived.by(() => {
     const m = new Map<string, CostRow[]>();
     for (const r of rows ?? []) m.set(r.day, [...(m.get(r.day) ?? []), r]);
@@ -104,10 +102,12 @@
   const readout = $derived.by(() => {
     if (!rows?.length) return t("Nothing to read yet.");
     if (hover) return hover;
-    if (selectedDay) { const r = focusAgent ? selectedRows.find((x) => x.agent === focusAgent) : null; return r ? segmentWords(r, dayShort(selectedDay), t) : t("{day} · {usd} · {runs}", { day: dayShort(selectedDay), usd: money(selectedRows.reduce((s, x) => s + x.costUsd, 0)), runs: selectedRows.reduce((s, x) => s + x.runs, 0) === 1 ? t("1 run") : t("{n} runs", { n: selectedRows.reduce((s, x) => s + x.runs, 0) }) }); }
+    if (selectedDay) return dayWords(selectedRows, dayShort(selectedDay), focusAgent, focusAgent ? displayName(focusAgent) : null, t);
     return isApp ? t("Tap a day to read it.") : t("Hover or use the arrow keys to read a day; press a day to select it.");
   });
   const tableRows = $derived((rows ?? []).filter((r) => !focusAgent || r.agent === focusAgent).slice().sort((a, b) => b.day.localeCompare(a.day) || agentOrder.indexOf(a.agent) - agentOrder.indexOf(b.agent)));
+  // One tab stop into the chart: the selected day when it is drawn and has something, else the latest day that has.
+  const tabDay = $derived(selectedDay && chartDays.includes(selectedDay) && (byDay.get(selectedDay) ?? []).length ? selectedDay : [...chartDays].reverse().find((d) => (byDay.get(d) ?? []).length) ?? null);
   const viewRunsHref = $derived(selectedDay ? `#/runs?day=${selectedDay}${focusAgent ? `&agent=${encodeURIComponent(focusAgent)}` : ""}` : null);
   // Three dashed gridlines with their values, two significant digits each, so no two read the same.
   const gridLines = $derived([1, 2 / 3, 1 / 3].map((f) => ({ top: (1 - f) * 100, label: gridMoney(maxDay * f) })));
@@ -147,7 +147,7 @@
     const series = daysList.map((d) => byD.get(d) ?? { day: d, agent, costUsd: 0, runs: 0, unpriced: 0, capped: 0, blocked: 0, failed: 0 });
     const max = Math.max(1e-9, ...series.map((r) => r.costUsd));
     const a = live.agents.find((x) => x.name === agent);
-    return { agent, cron: a?.cron ?? null, cost: mine.reduce((s, r) => s + r.costUsd, 0), runs: mine.reduce((s, r) => s + r.runs, 0), unpriced: mine.some((r) => r.unpriced > 0), stopped: mine.reduce((s, r) => s + r.capped + r.blocked + r.failed, 0), perDay: a?.budget?.maxRunsPerDay ?? null, series, max };
+    return { agent, cron: a?.cron ?? null, cost: mine.reduce((s, r) => s + r.costUsd, 0), runs: mine.reduce((s, r) => s + r.runs, 0), unpriced: mine.reduce((s, r) => s + r.unpriced, 0), stopped: mine.reduce((s, r) => s + r.capped + r.blocked + r.failed, 0), perDay: a?.budget?.maxRunsPerDay ?? null, series, max };
   }));
 </script>
 
@@ -181,7 +181,7 @@
       <div class="rise rounded-2xl border hairline bg-panel-2 px-4 py-3.5">
         <div class="flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px] text-mute"><span>{budget.head}</span><span>{budget.spent}</span></div>
         <div class="relative mt-2.5 h-1.5 overflow-hidden rounded-full bg-line" role="meter" aria-valuemin="0" aria-valuemax={month.budgetUsd ?? 0} aria-valuenow={month.spentUsd} aria-label={t("Estimated spend against the month's budget")}>
-          <div class="h-full rounded-full" style="width: {Math.min(100, budget.pct)}%; background: var(--color-{budget.tone})"></div>
+          {#if budget.pct !== null && budget.tone !== "none"}<div class="h-full rounded-full" style="width: {Math.min(100, budget.pct)}%; background: var(--color-{budget.tone})"></div>{/if}
           <div class="absolute inset-y-0 w-px bg-mute" style="left: 80%"></div>
         </div>
         <p class="mt-2 text-[13px] text-fg-2">{budget.line}</p>
@@ -210,13 +210,13 @@
           <div class="bars flex h-44 items-end gap-[3px]" class:focused={Boolean(focusAgent)} role="group" aria-label={t("Daily estimated spend by agent")} bind:this={chartEl}>
             {#each chartDays as day (day)}
               {@const items = byDay.get(day) ?? []}
-              {@const sum = items.reduce((s, r) => s + r.costUsd, 0)}
               {@const flag = items.some((r) => r.capped || r.blocked || r.failed)}
-              <div class="col group relative flex h-full flex-1 flex-col justify-end rounded-t-md" class:selected={selectedDay === day} data-col title="{dayShort(day)} · {money(sum)}">
-                {#each items.slice().sort((a, b) => agentOrder.indexOf(a.agent) - agentOrder.indexOf(b.agent)).reverse() as r (r.agent)}
+              <div class="col group relative flex h-full flex-1 flex-col justify-end rounded-t-md" class:selected={selectedDay === day} data-col title={dayWords(items, dayShort(day), null, null, t)}>
+                {#each items.slice().sort((a, b) => agentOrder.indexOf(a.agent) - agentOrder.indexOf(b.agent)).reverse() as r, i (r.agent)}
                   {@const label = segmentWords(r, dayShort(day), t)}
-                  <button type="button" class="seg-bar block w-full border-0 p-0 outline-none" class:hit={focusAgent === r.agent} tabindex={selectedDay === day || (!selectedDay && day === chartDays[chartDays.length - 1]) ? 0 : -1} data-day={day} data-agent={r.agent}
-                       style="height: {(r.costUsd / maxDay) * 100}%; min-height: {r.costUsd > 0 ? 3 : 0}px; background: {barColor(r.agent)}; margin-top: 2px; border-radius: 4px 4px 0 0"
+                  <!-- A run with no price list or no cost still draws a sliver, so a day that had activity never looks empty. -->
+                  <button type="button" class="seg-bar block w-full border-0 p-0 outline-none" class:hit={focusAgent === r.agent} class:unpriced={r.unpriced > 0 && r.costUsd === 0} tabindex={day === tabDay && i === 0 ? 0 : -1} data-day={day} data-agent={r.agent}
+                       style="height: {(r.costUsd / maxDay) * 100}%; min-height: {r.runs > 0 ? 3 : 0}px; background: {barColor(r.agent)}; margin-top: 2px; border-radius: 4px 4px 0 0"
                        onmouseenter={() => (hover = label)} onmouseleave={() => (hover = null)} onclick={() => selectDay(day)} onkeydown={onChartKey}
                        aria-label={label} aria-pressed={selectedDay === day}></button>
                 {/each}
@@ -244,14 +244,14 @@
           {#if p.runs}
             <div class="w-24 min-w-0 flex-none sm:w-40">
               <div class="truncate text-[13.5px] font-medium">{displayName(p.agent)}</div>
-              <div class="text-[12px] text-mute">{agentLine(p.runs, p.perDay, p.stopped, p.unpriced, t)}</div>
+              <div class="text-[12px] text-mute">{agentLine(p.runs, p.perDay, p.stopped, p.unpriced > 0, t)}</div>
             </div>
             <div class="spark flex h-8 min-w-0 flex-1 items-end gap-px sm:gap-[3px]" aria-hidden="true">
               {#each p.series as r (r.day)}
                 <span class="min-w-0 flex-1 basis-0 rounded-sm" style="height: {Math.max(r.costUsd > 0 ? 8 : 3, Math.round((r.costUsd / p.max) * 100))}%; background: {r.costUsd > 0 ? barColor(p.agent) : r.runs > r.unpriced ? 'var(--color-line)' : 'var(--color-line-2)'}"></span>
               {/each}
             </div>
-            <div class="total w-16 flex-none text-right text-[13.5px] font-medium tabular-nums">{p.unpriced && p.cost === 0 ? "—" : money(p.cost)}</div>
+            <div class="total w-16 flex-none text-right text-[13.5px] font-medium tabular-nums">{p.runs && p.unpriced >= p.runs ? "—" : money(p.cost)}</div>
           {:else}
             <div class="min-w-0 flex-1 text-[13.5px]"><span class="font-medium">{displayName(p.agent)}</span> <span class="text-mute">· {t("nothing in these {n} days", { n: days })} · {p.cron ? t("runs {when}", { when: lc(cronLabel(p.cron)) }) : t("runs when you ask")}</span></div>
           {/if}
@@ -265,9 +265,10 @@
       <div class="panel rise divide-y divide-line">
         <h2 class="label px-4 pt-3 pb-2"><Icon name="key" size={14} />{t("By model, this month")}</h2>
         {#each month.byModel as m (m.model)}
+          {@const mp = pricing(m.runs, m.unpriced, m.costUsd)}
           <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-2.5 text-[13px]">
             <div class="min-w-0 flex-1"><div class="text-[11.5px] text-mute">{isLocal(m.model) ? t("this computer") : providerWord(m.model, openaiBase, t)}</div><div class="mono truncate">{m.model}</div></div>
-            <span class="tabular-nums font-medium">{month.priced || m.costUsd > 0 ? money(m.costUsd, { detail: true }) : t("no price list")}</span>
+            <span class="tabular-nums font-medium">{mp === "unpriced" ? t("no price list") : mp === "partial" ? t("at least {usd}", { usd: money(m.costUsd, { detail: true }) }) : money(m.costUsd, { detail: true })}</span>
             <span class="text-mute">{m.runs === 1 ? t("1 run") : t("{n} runs", { n: m.runs })}</span>
           </div>
         {/each}
@@ -320,6 +321,7 @@
   .col.selected { background: color-mix(in oklab, var(--color-accent) 14%, transparent); outline: 1px solid color-mix(in oklab, var(--color-accent) 50%, transparent); }
   .seg-bar { transition: opacity .18s ease; }
   .seg-bar:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 1px; }
+  .seg-bar.unpriced { opacity: .45; }
   .bars.focused .seg-bar { opacity: .22; }
   .bars.focused .seg-bar.hit { opacity: 1; }
   .row.dim { opacity: .45; }

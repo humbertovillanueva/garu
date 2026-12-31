@@ -14,7 +14,8 @@
   import { runState, stateOf, STATE_FILTERS, type StateFilter } from "../lib/runfilter";
   import { debounced } from "../lib/debounce";
   import { onDestroy } from "svelte";
-  import { usd, clock, dayLabel, duration, statusLabel, runStatus, triggerLabel, plainTimes, localDay } from "../lib/format";
+  import { usd, clock, dayLabel, duration, statusLabel, runStatus, triggerLabel, plainTimes } from "../lib/format";
+  import { dayIn } from "../lib/zone";
   import Status from "../lib/components/Status.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
   import Empty from "../lib/components/Empty.svelte";
@@ -106,12 +107,14 @@
 
   // One day only, from the address (#/runs?day=2026-12-24): Home's week bars land here.
   const dayFilter = $derived(/^\d{4}-\d{2}-\d{2}$/.test(route.query["day"] ?? "") ? route.query["day"]! : "");
-  const inView = $derived((runs ?? []).filter((r) => (!dayFilter || localDay(r.startedAt) === dayFilter) && passesStatus(r)));
+  // The Cost page's days are the kernel's: a run belongs to the day it fell on in the scheduler's zone, so "View runs" from a day shows exactly that day's runs.
+  const zone = $derived(live.tz || Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const inView = $derived((runs ?? []).filter((r) => (!dayFilter || dayIn(r.startedAt, zone) === dayFilter) && passesStatus(r)));
   type Row = { agent: string; status: string; runs: RunSummary[] };
   const days = $derived.by(() => {
     const out: { day: string; rows: Row[]; cost: number; count: number }[] = [];
     for (const r of inView) {
-      const day = dayLabel(r.startedAt);
+      const day = dayLabel(dayIn(r.startedAt, zone) + "T12:00:00");
       let d = out.at(-1);
       if (!d || d.day !== day) { d = { day, rows: [], cost: 0, count: 0 }; out.push(d); }
       d.cost += r.costUsd; d.count++;
