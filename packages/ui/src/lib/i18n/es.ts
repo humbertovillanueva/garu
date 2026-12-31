@@ -1589,6 +1589,7 @@ export const es: Record<string, string> = {
   "{agent} stopped at its cap {day}": "{agent} se detuvo en su tope {day}",
   "{agent}'s run was blocked by its rules {day}": "sus reglas bloquearon la ejecución de {agent} {day}",
   "{agent}'s run ended in an error {day}": "la ejecución de {agent} terminó en error {day}",
+  " stopped early (one run): ": " se detuvo antes de tiempo: ",
   " stopped early: ": " se detuvieron antes de tiempo: ",
   " …and {n} more": " …y {n} más",
   "no push is set up for it": "no hay avisos configurados para él",
