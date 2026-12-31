@@ -1432,7 +1432,8 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
       }
       if (path === "/api/feed") return json(res, feed(store, inbox, Number(url.searchParams.get("limit") ?? 80)));
       if (path === "/api/cost") return json(res, store.costByDay(Number(url.searchParams.get("days") ?? 14)));
-      if (path === "/api/cost/month") return json(res, { ...store.costThisMonth(), budgetUsd: monthlyBudget() });
+      // The budget's pushes only go out with a push URL: the page says so from `notify`, never from the budget alone.
+      if (path === "/api/cost/month") return json(res, { ...store.costThisMonth(), budgetUsd: monthlyBudget(), notify: Boolean(opts.notify) });
       // A month's runs as a spreadsheet: agent, when, trigger, status, turns, cost, model, id.
       if (path === "/api/runs.csv") {
         const month = url.searchParams.get("month") ?? localDay(new Date()).slice(0, 7);

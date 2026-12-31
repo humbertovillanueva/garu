@@ -241,9 +241,28 @@ describe("RunStore", () => {
     const byDay = store.costByDay();
     const today = localDay(new Date());
     expect(byDay).toEqual([
-      { day: today, agent: "a", costUsd: expect.closeTo(0.03, 6), runs: 2 },
-      { day: today, agent: "b", costUsd: expect.closeTo(0.5, 6), runs: 1 },
+      { day: today, agent: "a", costUsd: expect.closeTo(0.03, 6), runs: 2, unpriced: 0, capped: 0, blocked: 0, failed: 0 },
+      { day: today, agent: "b", costUsd: expect.closeTo(0.5, 6), runs: 1, unpriced: 0, capped: 0, blocked: 0, failed: 0 },
     ]);
+  });
+
+  it("a day's cost row counts the runs that stopped early, by how, and the ones with no price list", () => {
+    const root = mkdtempSync(join(tmpdir(), "store-"));
+    const run = (agent: string, end: Record<string, unknown>, priced = true) => {
+      const r = new Recorder({ root, agent });
+      r.record({ type: "run.start", agent, model: "gemini/x", trigger: "manual" });
+      r.record({ type: "run.end", costUsd: 0.01, priced, ...end } as never);
+    };
+    run("a", { status: "ok" });
+    run("a", { status: "budget_exceeded" });
+    run("a", { status: "max_turns" });
+    run("a", { status: "blocked" });
+    run("a", { status: "error" });
+    run("a", { status: "error", offline: true }); // the network went: Garu retries it, so it is not a stop
+    run("b", { status: "ok" }, false);
+    const rows = new RunStore(root).costByDay();
+    expect(rows.find((r) => r.agent === "a")).toMatchObject({ runs: 6, unpriced: 0, capped: 2, blocked: 1, failed: 1 });
+    expect(rows.find((r) => r.agent === "b")).toMatchObject({ runs: 1, unpriced: 1, capped: 0, blocked: 0, failed: 0 });
   });
 
   it("puts a run on the owner's calendar day, not UTC's", () => {

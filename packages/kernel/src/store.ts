@@ -12,6 +12,8 @@ import { readRun, type Envelope } from "./recorder.js";
 import { deriveOutcome, firstSentence, type RunOutcome } from "./outcome.js";
 import type { Garufile } from "./garufile.js";
 
+export interface CostDayRow { day: string; agent: string; costUsd: number; runs: number; unpriced: number; capped: number; blocked: number; failed: number }
+
 export interface RunSummary {
   agent: string;
   runId: string;
@@ -439,17 +441,28 @@ export class RunStore {
     };
   }
 
-  costByDay(days = 14, now = new Date()): { day: string; agent: string; costUsd: number; runs: number }[] {
+  /**
+   * One row per agent per calendar day: its estimated cost, its runs, how many had no price list, and how many stopped
+   * before they finished: capped (the cost or turn cap), blocked (its rules), failed (an error, or the machine slept
+   * through it). Offline and model-busy runs are not counted as stopped: Garu retries those itself.
+   */
+  costByDay(days = 14, now = new Date()): CostDayRow[] {
     // `days` calendar days ending today: the chart draws exactly these, so the table and the headline agree with it.
     const since = localDay(new Date(dayStart(now, days - 1)));
-    const buckets = new Map<string, { day: string; agent: string; costUsd: number; runs: number }>();
+    const buckets = new Map<string, CostDayRow>();
     for (const r of this.allRuns()) {
       const day = localDay(r.startedAt);
       if (day < since) continue;
       const key = `${day}|${r.agent}`;
-      const b = buckets.get(key) ?? { day, agent: r.agent, costUsd: 0, runs: 0 };
+      const b = buckets.get(key) ?? { day, agent: r.agent, costUsd: 0, runs: 0, unpriced: 0, capped: 0, blocked: 0, failed: 0 };
       b.costUsd += r.costUsd;
       b.runs++;
+      if (!r.priced) b.unpriced++;
+      if (!r.offline) {
+        if (r.status === "budget_exceeded" || r.status === "max_turns") b.capped++;
+        else if (r.status === "blocked") b.blocked++;
+        else if (r.status === "error" || r.status === "interrupted") b.failed++;
+      }
       buckets.set(key, b);
     }
     return [...buckets.values()].sort((a, b) => a.day.localeCompare(b.day) || a.agent.localeCompare(b.agent));

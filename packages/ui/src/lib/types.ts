@@ -123,6 +123,8 @@ export interface CostMonth {
   byModel: { model: string; costUsd: number; runs: number }[];
   /** GARU_MONTHLY_BUDGET_USD, or null when none is set. */
   budgetUsd: number | null;
+  /** A push URL is set, so the budget's 80% and 100% pings go out. */
+  notify: boolean;
 }
 
 export interface AgentsResponse {
@@ -175,6 +177,12 @@ export interface CostRow {
   agent: string;
   costUsd: number;
   runs: number;
+  /** Runs on a model with no price list: counted in runs, not in costUsd. */
+  unpriced: number;
+  /** Runs that stopped before they finished: at the cost or turn cap, by their rules, or in an error (or the machine slept through them). Offline and busy runs are not counted. */
+  capped: number;
+  blocked: number;
+  failed: number;
 }
 
 export interface ChatMessage {
