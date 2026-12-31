@@ -445,8 +445,14 @@
   let routineBusy = $state(false);
   let routineError = $state("");
   const ROUTINE_CRONS: Record<string, string> = { "weekday-morning": "0 7 * * 1-5", daily: "0 9 * * *", hourly: "0 * * * *", "friday-evening": "0 17 * * 5" };
-  function openRoutine() {
+  /** With `message` (from the first-run strip): the words filled in, once, and no date at all; the date is the person's to pick, so nothing stands in for the day the sentence named. */
+  function openRoutine(message?: string) {
     routineOpen = true; routineError = "";
+    if (message !== undefined) {
+      routineMessage = message; routineWhen = "once"; routineAt = "";
+      requestAnimationFrame(() => document.getElementById("routines")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      return;
+    }
     // Tomorrow at this hour, as a starting point for a one-off.
     const d = new Date(Date.now() + 86_400_000); d.setMinutes(0, 0, 0);
     routineAt = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:00`;
@@ -621,7 +627,7 @@
     <!-- Conversation: the thread, the live run, the asks, the composer. -->
     {#if view === "talk" || !a.configured}
       <div class="space-y-3" role="tabpanel">
-        <FirstRun agent={a} {runs} onRun={run} onSignIn={(srv) => void signIn(srv)} {signingIn} />
+        <FirstRun agent={a} {runs} onRun={run} onSignIn={(srv) => void signIn(srv)} {signingIn} onRoutine={(message) => openRoutine(message)} />
         <div class="thread relative">
         <div bind:this={pane} class="pane space-y-6 overflow-y-auto px-1" onscroll={onPaneScroll}>
         {#if messages === null}
@@ -813,7 +819,7 @@
         </div>
 
         {#if routines.length || routineOpen || !live.demo}
-          <div class="panel rise p-4">
+          <div class="panel rise p-4" id="routines">
             <h3 class="label mb-1">{t("Routines")}</h3>
             <p class="mb-3 text-[12.5px] text-mute">{t("Something to tell {name} at a time you pick, once or on a schedule, without touching its file.", { name: displayName(a.name) })}</p>
             {#if routines.length && !routinesUp}<p class="mb-3 text-[12.5px]" style="color: var(--color-ask)">{t("Routines run when the schedules run on your computer; right now they are off.")}</p>{/if}
@@ -866,7 +872,7 @@
                 <p class="text-[12px] text-mute">{t("It runs through {name}'s rules like any run, with the same caps; a one-off goes away once it ran.", { name: displayName(a.name) })}</p>
               </form>
             {:else if !live.demo}
-              <button class="btn mt-3 !py-1.5 !text-[13px]" onclick={openRoutine}>{t("New routine")}</button>
+              <button class="btn mt-3 !py-1.5 !text-[13px]" onclick={() => openRoutine()}>{t("New routine")}</button>
             {/if}
           </div>
         {/if}

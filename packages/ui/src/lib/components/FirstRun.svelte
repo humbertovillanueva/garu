@@ -10,13 +10,15 @@
   import { describeAsk } from "../asks";
   import { headline } from "../text";
   import { runLine } from "../runwords";
-  import { clockWords } from "../newAgent";
+  import { clockWords, type Once } from "../newAgent";
+  import { momentIn, momentWords, deviceZone, knownZone } from "../zone";
+  import { dateLocale } from "../i18n.svelte";
   import { untrack } from "svelte";
   import type { Agent, RunSummary } from "../types";
 
-  let { agent, runs, onRun, onSignIn, signingIn }: { agent: Agent; runs: RunSummary[] | null; onRun: () => Promise<void>; onSignIn: (server: string) => void; signingIn: string | null } = $props();
+  let { agent, runs, onRun, onSignIn, signingIn, onRoutine }: { agent: Agent; runs: RunSummary[] | null; onRun: () => Promise<void>; onSignIn: (server: string) => void; signingIn: string | null; /** Opens the page's own Routine form with these words and no date filled in: the date is the person's to pick. */ onRoutine: (message: string) => void } = $props();
   const KEY = "garu.justMade";
-  type Made = { name: string; template?: string; once?: { say: string; time: string; day?: "today" | "tomorrow" | null } | null; runId?: string | null; ran?: boolean };
+  type Made = { name: string; template?: string; once?: Once | null; runId?: string | null; ran?: boolean };
   let made = $state<Made | null>(null);
   // Read once per agent, not on every refresh of the agent's record: what the strip has learned since stays.
   $effect(() => { const name = agent.name; untrack(() => { try { const m = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as Made | null; made = m && m.name === name ? m : null; } catch { made = null; } }); });
@@ -56,14 +58,24 @@
     } finally { starting = false; }
   }
   $effect(() => { if (made?.ran && !made.runId) { const id = agent.inFlight?.runId; if (id) { made.runId = id; save(); } } });
-  // A one-time wish from the sentence: offer the Routine the page already knows how to keep.
-  const onceAt = $derived.by(() => { if (!made?.once?.time) return null; const [h = 9, m = 0] = made.once.time.split(":").map(Number); const d = new Date(); d.setHours(h, m, 0, 0); if (made.once.day === "tomorrow" || d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); return d; });
+  // A one-time wish from the sentence: offer the Routine the page already knows how to keep, on the scheduler's clock,
+  // and only when the sentence named a day Garu can place (today, tomorrow) at a time. A weekday, a date or a delay it
+  // couldn't place is quoted back and the date is the person's to set; a time that has passed is said, and tomorrow is
+  // proposed in so many words, never slipped in.
+  const schedZone = $derived(live.tz && knownZone(live.tz) ? live.tz : deviceZone());
+  const viewerZone = deviceZone();
+  const onceAt = $derived.by(() => { live.tick; const o = made?.once; if (!o?.time || !o.day) return null; return momentIn(o.day, o.time, schedZone, new Date()); });
+  const passed = $derived(onceAt !== null && onceAt.getTime() <= Date.now());
+  const laterAt = $derived.by(() => { live.tick; const o = made?.once; return passed && o?.time ? momentIn("tomorrow", o.time, schedZone, new Date()) : null; });
+  /** The whole date and time on the scheduler's clock, and on the reader's when that differs: what a one-time Routine is confirmed on. */
+  const fullWhen = (d: Date) => viewerZone === schedZone ? t("{when} ({zone} time)", { when: momentWords(d, schedZone, dateLocale()), zone: schedZone }) : t("{when} ({zone} time; {local} where you are)", { when: momentWords(d, schedZone, dateLocale()), zone: schedZone, local: momentWords(d, viewerZone, dateLocale()) });
   let routineState = $state<"offer" | "setting" | "set" | "error">("offer");
   let routineError = $state("");
-  async function setRoutine() {
-    if (!made?.once || !onceAt) return;
+  let routineAt = $state<Date | null>(null);
+  async function setRoutine(at: Date) {
+    if (!made?.once || routineState === "setting") return;
     routineState = "setting";
-    try { await api.addRoutine({ agent: agent.name, message: made.once.say, at: onceAt.toISOString() }); routineState = "set"; live.tick++; } catch (e) { routineError = errorText(e); routineState = "error"; }
+    try { await api.addRoutine({ agent: agent.name, message: made.once.say, at: at.toISOString() }); routineAt = at; routineState = "set"; live.tick++; } catch (e) { routineError = errorText(e); routineState = "error"; }
   }
   const outcome = $derived.by(() => {
     if (!followed || followed.status === "running" || followed.status === "parked") return null;
@@ -86,13 +98,28 @@
         <div class="mt-3 flex flex-wrap gap-2"><button type="button" class="btn btn-primary" disabled={signingIn !== null} onclick={() => onSignIn(needsSignIn!)}>{signingIn === needsSignIn ? t("Waiting for the other tab…") : t("Sign in to {service}", { service: serviceName(needsSignIn) })}</button><button type="button" class="btn" onclick={dismiss}>{t("Not yet")}</button></div>
       {:else}
         <p>{sawSignIn ? t("Signed in. Run now when you're ready.") : t("{name} is here.", { name: Name })} <span class="text-fg-2">{next}</span></p>
-        {#if made.once && onceAt}
-          <p class="mt-2 text-[13px]" style="color: var(--color-ask)">{t("Your sentence asked for one time, at {time}. This agent repeats on its schedule; a Routine does the one time.", { time: clockWords(made.once.time, t) })}</p>
-          <div class="mt-1 flex flex-wrap items-center gap-2 text-[13px]">
-            {#if routineState === "set"}<span class="text-fg-2">{t("Routine set for {when}.", { when: humanTime(onceAt.toISOString()) })}</span>
-            {:else}<button type="button" class="btn !py-1.5 !text-[13px]" disabled={routineState === "setting"} onclick={() => void setRoutine()}>{routineState === "setting" ? t("Setting…") : t("Set a Routine for {when}", { when: humanTime(onceAt.toISOString()) })}</button>{/if}
-            {#if routineState === "error"}<span style="color: var(--color-bad)">{routineError}</span>{/if}
-          </div>
+        {#if made.once}
+          {@const once = made.once}
+          {#if routineState === "set" && routineAt}
+            <p class="mt-2 text-[13px] text-fg-2">{t("Routine set for {when}.", { when: fullWhen(routineAt) })}</p>
+          {:else if onceAt && !passed}
+            <p class="mt-2 text-[13px]" style="color: var(--color-ask)">{t("Your sentence asked for one time, {day} at {time}. {name} runs when you ask; a Routine does the one time.", { day: once.day === "tomorrow" ? t("tomorrow") : t("today"), time: clockWords(once.time!, t), name: Name })}</p>
+            <div class="mt-1 flex flex-wrap items-center gap-2 text-[13px]">
+              <button type="button" class="btn !py-1.5 !text-[13px]" disabled={routineState === "setting"} onclick={() => void setRoutine(onceAt!)}>{routineState === "setting" ? t("Setting…") : t("Set a Routine for {when}", { when: fullWhen(onceAt) })}</button>
+              <button type="button" class="btn !py-1.5 !text-[13px]" onclick={() => onRoutine(once.say)}>{t("Another time…")}</button>
+              {#if routineState === "error"}<span style="color: var(--color-bad)">{routineError}</span>{/if}
+            </div>
+          {:else if onceAt && laterAt}
+            <p class="mt-2 text-[13px]" style="color: var(--color-ask)">{t("Your sentence asked for {time} today, and that time has passed on this computer's clock.", { time: clockWords(once.time!, t) })}</p>
+            <div class="mt-1 flex flex-wrap items-center gap-2 text-[13px]">
+              <button type="button" class="btn !py-1.5 !text-[13px]" disabled={routineState === "setting"} onclick={() => void setRoutine(laterAt!)}>{routineState === "setting" ? t("Setting…") : t("Set it for tomorrow instead: {when}", { when: fullWhen(laterAt) })}</button>
+              <button type="button" class="btn !py-1.5 !text-[13px]" onclick={() => onRoutine(once.say)}>{t("Another time…")}</button>
+              {#if routineState === "error"}<span style="color: var(--color-bad)">{routineError}</span>{/if}
+            </div>
+          {:else}
+            <p class="mt-2 text-[13px]" style="color: var(--color-ask)">{once.phrase ? (once.time ? t("Your sentence said “{phrase}” at {time}. Garu doesn't guess the date: set it yourself, under Routines.", { phrase: once.phrase, time: clockWords(once.time, t) }) : t("Your sentence said “{phrase}”. Garu doesn't guess the date: set it yourself, under Routines.", { phrase: once.phrase })) : t("Your sentence named {time} but no day. Set the date yourself, under Routines.", { time: once.time ? clockWords(once.time, t) : "" })}</p>
+            <div class="mt-1 flex flex-wrap items-center gap-2 text-[13px]"><button type="button" class="btn !py-1.5 !text-[13px]" onclick={() => onRoutine(once.say)}>{t("Set the Routine…")}</button></div>
+          {/if}
         {/if}
         {#if agent.status !== "paused" && agent.configured}
           <div class="mt-3 flex flex-wrap items-center gap-2">
