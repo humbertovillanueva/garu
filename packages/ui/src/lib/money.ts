@@ -12,13 +12,23 @@ export function money(n: number, opts: { detail?: boolean } = {}): string {
   if (opts.detail) return `$${n.toFixed(4)}`;
   return n >= 0.01 ? `$${n.toFixed(2)}` : `$${trim(n.toFixed(4))}`;
 }
-/** A gridline's label: two significant digits, so three lines never read the same. */
+/** Two significant digits of a positive amount, as many decimals as that takes and never fewer than two: "0.50", "0.025", "0.00003". */
+function twoSignificant(n: number): string {
+  const s = Number(n.toPrecision(2));
+  const decimals = Math.max(2, -Math.floor(Math.log10(s)) + 1);
+  return s.toFixed(decimals).replace(/(\.\d\d\d*?[1-9])0+$/, "$1").replace(/(\.\d\d)0+$/, "$1");
+}
+/** A gridline's label: two significant digits, so three lines never read the same and a small amount never reads as $0. */
 export function gridMoney(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return "$0";
-  return `$${trim(Number(n.toPrecision(2)).toFixed(4))}`;
+  return `$${twoSignificant(n)}`;
 }
-/** An average under a cent, as cents with one decimal ("0.2"), whole cents from ten up ("12"). */
+/** An average in cents: whole cents from ten up ("12"), one decimal from a tenth ("0.4"), two under that ("0.02"), and "< 0.01" below a hundredth of a cent; never "0.0" for a positive amount. */
 export function centsWord(n: number): string {
   const c = n * 100;
-  return c >= 10 ? String(Math.round(c)) : c.toFixed(1);
+  if (c <= 0) return "0";
+  if (c >= 10) return String(Math.round(c));
+  if (c >= 0.1) return c.toFixed(1);
+  if (c >= 0.01) return c.toFixed(2);
+  return "< 0.01";
 }
