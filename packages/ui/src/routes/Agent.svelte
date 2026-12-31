@@ -450,7 +450,7 @@
     routineOpen = true; routineError = "";
     if (message !== undefined) {
       routineMessage = message; routineWhen = "once"; routineAt = "";
-      requestAnimationFrame(() => document.getElementById("routines")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      show("schedule"); landOn("routines"); // the panel lives under Schedule
       return;
     }
     // Tomorrow at this hour, as a starting point for a one-off.
