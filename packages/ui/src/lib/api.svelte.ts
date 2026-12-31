@@ -110,8 +110,9 @@ export const api = {
   catalog: () => get<{ url: string; agents: import("./types").CatalogAgent[] }>(`/api/catalog?lang=${locale()}`),
   /** A shared agent, looked at before it lands: a name from the catalog or the address of a Garufile. */
   installLook: (source: string) => post<import("./types").InstallPreview>("/api/install", { source, lang: locale() }),
-  install: (source: string) => post<{ name: string; file: string; cron: string | null }>("/api/install", { source, confirm: true, lang: locale() }),
-  createAgent: (body: import("./types").NewAgentBody) => post<{ name: string; file: string; cron: string | null }>("/api/agents", body),
+  install: (source: string, name?: string) => post<{ name: string; file: string; cron: string | null }>("/api/install", { source, confirm: true, lang: locale(), ...(name ? { name } : {}) }),
+  createAgent: (body: import("./types").NewAgentBody) => post<{ name: string; file: string; cron: string | null; fingerprint?: string; already?: boolean }>("/api/agents", body),
+  newPreview: (body: import("./types").NewAgentBody) => post<import("./types").NewPreview>("/api/new/preview", body),
   /** A backup of .garu now, into the backups folder; answers with the newest list. */
   makeBackup: () => post<{ name: string; at: string; bytes: number; backups: import("./types").Settings["backups"] }>("/api/backups"),
   /** What the policy would do with one call: the decision and the rule that made it. */

@@ -286,10 +286,33 @@ export interface SinceResponse {
 
 /** What the New agent page offers (GET /api/new). */
 export interface NewAgentOptions {
-  kinds: { kind: NonNullable<Agent["persona"]>["kind"]; label: string; suggested: string }[];
+  kinds: { kind: NonNullable<Agent["persona"]>["kind"]; label: string; suggested: string; free?: string[] }[];
   schedules: { key: string; cron: string | null; label: string }[];
-  models: { model: string; why: string; cap: number | null }[];
+  models: { model: string; why: string; cap: number | null; kind?: "priced" | "unpriced" | "local" }[];
   taken: string[];
+  up?: boolean;
+  askTimeoutMin?: number;
+  zone?: string;
+}
+/** The file the page would write, unwritten (POST /api/new/preview). */
+export interface NewPreview {
+  text: string;
+  fingerprint: string;
+  name: string;
+  description: string;
+  cron: string | null;
+  nextAt: string | null;
+  zone: string;
+  model: string;
+  kind: "priced" | "unpriced" | "local";
+  cap: number | null;
+  maxRunsPerDay: number | null;
+  memory: boolean;
+  rules: { tool: string; action: "allow" | "ask" | "block"; when?: Record<string, { matches?: string; eq?: unknown; in?: unknown[]; ignoreCase?: boolean }>; reason?: string }[];
+  tools: string[];
+  fs: { path: string; exists: boolean; hasIndex: boolean; madeByGaru: boolean } | null;
+  needs: string[];
+  askTimeoutMin: number;
 }
 /** A scheduled message to an agent (GET /api/routines). */
 export interface Routine {
@@ -339,6 +362,17 @@ export interface InstallPreview {
   lines: string[];
   taken: boolean;
   source: string;
+  kind?: NonNullable<Agent["persona"]>["kind"] | null;
+  tagline?: string | null;
+  cron?: string | null;
+  model?: string;
+  budget?: { maxCostUsd: number | null; maxRunsPerDay: number | null };
+  memory?: boolean;
+  needs?: string[];
+  signIn?: string[];
+  rules?: NewPreview["rules"];
+  tools?: string[];
+  text?: string;
 }
 /** The answers that make an agent (POST /api/agents). */
 export interface NewAgentBody {
@@ -354,6 +388,9 @@ export interface NewAgentBody {
   maxCostUsd: number | null;
   maxRunsPerDay: number | null;
   memory: boolean;
+  memoryWrite?: "ask" | "allow";
+  /** The fingerprint of the preview the person read; the server refuses to write a different file. */
+  fingerprint?: string;
 }
 
 export interface TodayResponse {
