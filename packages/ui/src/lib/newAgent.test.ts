@@ -101,7 +101,9 @@ describe("what a sentence asks for", () => {
   it("a one-time wish keeps its day, and 'every other' is no schedule at all", () => {
     expect(match("Remind me tomorrow at 5 pm to call Dad")).toMatchObject({ schedule: "once", time: "17:00", day: "tomorrow", intent: "understood" });
     expect(match("Recuérdame mañana a las 5")).toMatchObject({ schedule: "once", day: "tomorrow", intent: "understood" });
-    expect(match("Remind me tonight to call Dad")).toMatchObject({ schedule: "once", day: "today", time: "21:00", intent: "understood" });
+    // an hour only implied by "tonight" is not a moment Garu places: the person sets it
+    expect(match("Remind me tonight to call Dad")).toMatchObject({ schedule: "once", day: "today", time: null, intent: "ambiguous", phrase: "tonight" });
+    expect(match("Remind me tonight at 9 to call Dad")).toMatchObject({ schedule: "once", day: "today", time: "21:00", intent: "understood" });
     expect(match("Remind me on Friday to pay rent")).toMatchObject({ schedule: null, day: null, intent: "unsupported", phrase: "on Friday" });
     expect(match("Every other Friday, summarize my repo")).toMatchObject({ picks: ["repo"], schedule: null, intent: "unsupported", phrase: "Every other Friday" });
     expect(match("Léeme las noticias por la mañana").day).toBeNull();
@@ -150,6 +152,62 @@ describe("what a sentence asks for", () => {
     ["en", "Watch https://github.com/sveltejs/svelte", "none", null, null],
     // a URL's numbers are not a date
     ["en", "Read https://example.com/2026/12/31/post every morning", "understood", "daily", "09:00"],
+    // the review's second round: phrasings that fell through to "none" and took the template's daily 9 AM
+    ["en", "Remind me every 30 minutes to stand up", "unsupported", null, null, "every 30 minutes"],
+    ["en", "Remind me every half hour to stand up", "unsupported", null, null, "every half hour"],
+    ["en", "Remind me every year to renew the passport", "unsupported", null, null, "every year"],
+    ["en", "Check my repo quarterly", "unsupported", null, null, "quarterly"],
+    ["en", "Remind me twice a week to water the plants", "unsupported", null, null, "twice a week"],
+    ["en", "Remind me 3 times a day to drink water", "unsupported", null, null, "3 times a day"],
+    ["en", "Summarize my repo every few days", "unsupported", null, null, "every few days"],
+    ["en", "Summarize my repo every ten days", "unsupported", null, null, "every ten days"],
+    ["en", "Remind me the 15th of each month to pay rent", "unsupported", null, null, "the 15th of each month"],
+    ["en", "Remind me on the 1st of every month to pay rent", "unsupported", null, null, "on the 1st of every month"],
+    ["en", "Remind me at the end of the month to pay rent", "unsupported", null, null, "at the end of the month"],
+    ["en", "Remind me on Fri to pay rent", "unsupported", null, null, "on Fri"],
+    ["en", "Remind me in a month to renew the passport", "unsupported", null, null, "in a month"],
+    ["en", "Remind me a week from today to call Dad", "unsupported", null, null, "a week from today"],
+    ["en", "Remind me on 2027-01-15 at 5 pm to call Dad", "unsupported", null, "17:00", "2027-01-15"],
+    ["en", "Remind me the day after tomorrow at 5 pm to call Dad", "unsupported", null, "17:00", "the day after tomorrow"],
+    ["es", "Recuérdame pasado mañana a las 5 de la tarde llamar a papá", "unsupported", null, "17:00", "pasado mañana"],
+    ["es", "Recuérdame cada quince días regar las plantas", "unsupported", null, null, "cada quince días"],
+    ["es", "Recuérdame cada tercer día regar las plantas", "unsupported", null, null, "cada tercer día"],
+    ["es", "Recuérdame dos veces por semana regar las plantas", "unsupported", null, null, "dos veces por semana"],
+    ["es", "Recuérdame cada año renovar el pasaporte", "unsupported", null, null, "cada año"],
+    ["es", "Recuérdame cada primero de mes pagar la renta", "unsupported", null, null, "cada primero de mes"],
+    ["es", "Recuérdame a fin de mes pagar la renta", "unsupported", null, null, "a fin de mes"],
+    ["es", "Recuérdame el día 15 pagar la renta", "unsupported", null, null, "el día 15"],
+    ["es", "Recuérdame en un mes renovar el pasaporte", "unsupported", null, null, "en un mes"],
+    ["es", "Recuérdame cada dos viernes a las 5 de la tarde llamar a papá", "unsupported", null, "17:00", "cada dos viernes"],
+    ["es", "Recuérdame un viernes sí y uno no llamar a papá", "unsupported", null, null, "un viernes sí y uno no"],
+    ["es", "Recuérdame este viernes llamar a papá", "unsupported", null, null, "este viernes"],
+    ["es", "Recuérdame el último viernes del mes pagar la renta", "unsupported", null, null, "el último viernes del mes"],
+    ["es", "Recuérdame el lunes y el jueves llamar a papá", "unsupported", null, null, "el lunes, el jueves"],
+    ["en", "Remind me on Monday and Thursday at 9 to call Dad", "unsupported", null, "09:00", "on Monday, Thursday"],
+    // an exclusion is not the schedule it excludes
+    ["en", "Remind me at 5 every day except weekends", "unsupported", null, "17:00", "except weekends"],
+    ["en", "Remind me every weekday except Friday", "unsupported", null, null, "except Friday"],
+    // a repeat the sentence named wins over a stray moment in its job
+    ["en", "Every morning tell me what's on my calendar this week", "understood", "daily", "09:00"],
+    ["en", "Every Monday tell me about next week", "understood", "weekly:1", null],
+    ["en", "Every Friday at 5, remind me what's due next week", "understood", "weekly:5", "17:00"],
+    ["en", "Remind me every day that rent is due on January 15", "understood", "daily", null],
+    ["en", "Remind me on weekdays to check in 5 minutes before the meeting", "understood", "weekday", null],
+    ["en", "Every Friday at 5 pm, summarize this week's commits", "understood", "weekly:5", "17:00"],
+    ["es", "Cada lunes dime qué hay esta semana", "understood", "weekly:1", null],
+    ["es", "Cada mañana dime qué pasó el fin de semana", "understood", "daily", "09:00"],
+    // an hour only implied is not placed
+    ["en", "Remind me tomorrow morning to call Dad", "ambiguous", "once", null, "tomorrow morning"],
+    ["es", "Recuérdame mañana por la mañana llamar a papá", "ambiguous", "once", null, "mañana por la mañana"],
+    ["es", "Recuérdame más tarde llamar a papá", "unsupported", null, null, "más tarde"],
+    ["en", "Remind me once to call Dad", "ambiguous", "once", null, "once"],
+    ["es", "Léeme las noticias por la mañana", "ambiguous", null, "09:00", "por la mañana"],
+    // and these still read as they did
+    ["en", "Tidy my downloads on weekends", "understood", "weekend", null],
+    ["en", "Watch https://github.com/sveltejs/svelte once a week", "understood", "weekly:1", null],
+    ["en", "Remind me every day at 17:30 to stand up", "understood", "daily", "17:30"],
+    ["en", "Check the news every hour", "understood", "hourly", null],
+    ["es", "Vigila los issues de mi repositorio los lunes", "understood", "weekly:1", null],
   ];
   describe("what the sentence said about when", () => {
     for (const [lang, sentence, intent, schedule, time, phrase] of WHEN) {

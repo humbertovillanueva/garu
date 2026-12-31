@@ -94,44 +94,60 @@ const DAY = [["sundays?", "domingos?"], ["mondays?", "lunes"], ["tuesdays?", "ma
 const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12 };
 const EVERY = "every(?: single)?|each|cada|todos los|todas las";
 const NAMES = DAY.map((w) => w.join("|")).join("|");
+const ABBR = "mon|tues?|wed|thur?s?|fri|sat|sun";
 const MONTHS = "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre";
-const COUNT = "\\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty|forty-five|fifty|half an|a couple of|a few|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte|treinta|cuarenta|cincuenta|media|un par de|unos|unas";
+const COUNT = "\\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty|forty-five|fifty|half an|a couple of|a few|few|several|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte|treinta|cuarenta|cincuenta|media|un par de|unos|unas|pocos|varios|tercer";
+const UNITS = "minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|minutos?|min|horas?|dias?|semanas?|mes(?:es)?|anos?";
 /**
- * When said in a way Garu can't set up from the page: every other, every N; monthly or an ordinal weekday of the month;
- * a particular coming day ("next Monday", "this weekend", "el lunes que viene"); a delay ("in 30 minutes"); a calendar
- * date. Each is quoted back and the person chooses; none is ever read as the nearest schedule Garu does write.
+ * Words that conflict with every schedule Garu writes (every other, every N, N times a, monthly, yearly, "except
+ * weekends"): read before the schedule tables, quoted back, and the person chooses.
  */
-const UNSUPPORTED = [
-  `every (?:other|second|third|\\d+|two|three|four|five|six) (?:days?|weeks?|months?|hours?|${NAMES})|cada (?:dos|tres|cuatro|\\d+) (?:dias|semanas|meses|horas|${NAMES})|bi-?weekly|fortnightly|every fortnight|quincenal(?:mente)?|cada quincena|un(?:a|o) (?:semana|dia) si y (?:una|uno) no`,
-  `(?:the )?(?:first|second|third|fourth|last|1st|2nd|3rd|4th) (?:${NAMES}|day) of (?:each|every|the) month|(?:el )?(?:primer|segundo|tercer|cuarto|ultimo) (?:${NAMES}|dia) de cada mes|monthly|every month|once a month|cada mes|mensual(?:mente)?|una vez al mes`,
-  `(?:next|this coming|this) (?:${NAMES}|week|weekend|month)|(?:el|la|este|esta) (?:proxim[oa]|siguiente) (?:${NAMES}|semana|fin de semana|mes)|(?:el |la )?(?:${NAMES}|semana|fin de semana|mes) que viene|(?:el |la )?proxim[oa] (?:${NAMES}|semana|fin de semana|mes)|este fin de semana|esta semana|este mes`,
-  `in (?:${COUNT}) (?:minutes?|mins?|hours?|hrs?|days?|weeks?)|(?:en|dentro de) (?:${COUNT}) (?:minutos?|min|horas?|dias?|semanas?)`,
-  `(?:on )?(?:the )?(?:${MONTHS})\\.? \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?|(?:on )?(?:the )?\\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:${MONTHS})(?:,? \\d{4})?|on the \\d{1,2}(?:st|nd|rd|th)|(?:el )?(?:dia )?\\d{1,2} de (?:${MONTHS})(?: de \\d{4})?|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?`,
-  // one day, named without "every": a coming Friday, not Fridays
-  `(?:on |el |the )?(?:${NAMES})`,
+const CONFLICTS = [
+  `every (?:other|second|third|${COUNT}) (?:${UNITS}|${NAMES})|every (?:half|quarter) (?:an )?hour|cada (?:${COUNT}) (?:${UNITS}|${NAMES})|cada (?:media hora|cuarto de hora)|bi-?weekly|fortnightly|every fortnight|quincenal(?:mente)?|cada quincena|un(?:a|o)? (?:semana|dia|${NAMES}) si y (?:una|uno|otr[oa]) no|(?:twice|thrice|\\d+ times|(?:${COUNT}) times) (?:a|per|every) (?:day|week|month|year|hour)|once (?:a|per|every) (?:fortnight|month|year|quarter)|(?:dos|tres|\\d+|varias) veces (?:al|por|a la|cada) (?:dia|semana|mes|ano|hora)|una vez (?:al|por|cada) (?:mes|ano|quincena)`,
+  `(?:on )?(?:the )?(?:first|second|third|fourth|last|1st|2nd|3rd|4th|\\d{1,2}(?:st|nd|rd|th)) (?:${NAMES}|day)? ?of (?:each|every|the) month|every \\d{1,2}(?:st|nd|rd|th)(?: of the month)?|(?:el )?(?:primer|segundo|tercer|cuarto|ultimo) (?:${NAMES}|dia) de(?:l| cada) mes|(?:el )?(?:dia )?\\d{1,2} de cada mes|cada (?:dia )?(?:\\d{1,2}|primero) de(?:l)? mes|(?:at the )?end of (?:the|each|every) month|a fin(?:al(?:es)?)? de mes|monthly|every month|once a month|cada mes|mensual(?:mente)?|una vez al mes|yearly|annually|every year|quarterly|every quarter|anual(?:mente)?|cada ano|todos los anos|trimestral(?:mente)?|cada trimestre`,
+  `(?:except|except for|but not|excepto|salvo|menos) (?:on |los |el |the )?(?:weekends?|weekdays?|fin(?:es)? de semana|${NAMES})`,
 ].map((src) => re(src));
-const ONCE = "tomorrow|today(?!'s)|tonight|this (?:morning|afternoon|evening)|just once|one time|manana|hoy|esta (?:manana|tarde|noche)|una sola vez";
+/**
+ * Words that name one moment Garu can't place from here: a coming day ("next Monday", "this weekend", "el lunes que
+ * viene"), a delay ("in 30 minutes"), a calendar date. Read after the schedule tables, so a repeat the sentence named
+ * wins over a stray "this week" in its job; quoted back, and the person chooses.
+ */
+const MOMENTS = [
+  `(?:the )?(?:day|morning|afternoon|evening|night) after tomorrow|pasado manana|dentro de dos dias`,
+  `(?:next|this coming|this) (?:${NAMES}|${ABBR}|week|weekend|month)|(?:el|la|este|esta) (?:proxim[oa]|siguiente) (?:${NAMES}|semana|fin de semana|mes)|(?:el |la )?(?:${NAMES}|semana|fin de semana|mes) que viene|(?:el |la )?proxim[oa] (?:${NAMES}|semana|fin de semana|mes)|(?:este|el) fin de semana|esta semana|este mes|a (?:week|month|year) from (?:today|tomorrow|now)|de hoy en (?:ocho|quince)`,
+  `in (?:${COUNT}) (?:${UNITS})|(?:en|dentro de) (?:${COUNT}) (?:${UNITS})`,
+  `(?:on )?(?:the )?(?:${MONTHS})\\.? \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?|(?:on )?(?:the )?\\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:${MONTHS})(?:,? \\d{4})?|on the \\d{1,2}(?:st|nd|rd|th)|the \\d{1,2}(?:st|nd|rd|th)(?![\\w])|(?:el )?(?:dia )?\\d{1,2} de (?:${MONTHS})(?: de \\d{4})?|el (?:dia )?\\d{1,2}(?![\\w:./-])(?! de )|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?`,
+  `(?:on|next|this) (?:${ABBR})\\.?(?![\\w])|later today|later on|later|mas tarde`,
+].map((src) => re(src));
+/** One day named without "every": "on Friday", "el lunes", "este viernes". All of them, for the quote. */
+const SINGLE_DAY = new RegExp(`(?<![\\w-])(?:on |el |the |este |esta |next |this )?(?:${NAMES})(?![\\w-])`, "g");
+const ONCE = "tomorrow (?:morning|afternoon|evening|night)|tomorrow|today(?!'s)|tonight|this (?:morning|afternoon|evening)|just once|one time|once(?! (?:a|an|per|every)(?![\\w-]))|manana (?:por|en) la (?:manana|tarde|noche)|manana|hoy|esta (?:manana|tarde|noche)|una sola vez";
 const NO_URLS = (s: string) => s.replace(/https?:\/\/\S+/g, (u) => " ".repeat(u.length));
 
-type Sched = { said: Said | null; unsupported: boolean; /** The words that said it, in the text handed in. */ phrase: string | null };
+type Sched = { said: Said | null; unsupported: boolean; /** The words that said it, in the text handed in; several joined with ", ". */ phrase: string | null };
 function scheduleOf(text: string): Sched {
   const plain = NO_URLS(text);
   const at = (rx: RegExp, s = plain) => rx.exec(s)?.[0] ?? null;
   const said = (said: Said | null, phrase: string | null = null): Sched => ({ said, unsupported: false, phrase });
+  const cant = (phrase: string | null): Sched => ({ said: null, unsupported: true, phrase });
   if (re("hourly|(?:every|each|cada) (?:hour|hora)|once an hour|una vez (?:por|a la) hora").test(plain)) return said("hourly");
   if (re("(?:only )?when(?:ever)? i ask(?: you)?|on demand|cuando (?:yo )?(?:te )?(?:lo )?(?:pida|pregunte)").test(plain)) return said("manual");
-  for (const rx of UNSUPPORTED.slice(0, 5)) { const w = at(rx); if (w) return { said: null, unsupported: true, phrase: w }; }
+  for (const rx of CONFLICTS) { const w = at(rx); if (w) return cant(w); }
   if (re("weekdays?|work(?:ing)? ?days?|monday (?:to|through|thru) friday|entre semana|dias? (?:laborables?|habiles)|(?:de )?lunes a viernes").test(plain)) return said("weekday");
-  if (re("weekends?|fin(?:es)? de semana").test(plain)) return said("weekend");
+  // "on weekends" repeats; "this weekend" and "el fin de semana" name one, and fall through to the moments
+  if (re("(?:every|each|on|cada|los|todos los) (?:weekends?|fin(?:es)? de semana)|weekends|fines de semana").test(plain)) return said("weekend");
   const days = DAY.flatMap((w, i) => (re(w.join("|")).test(plain) ? [i] : []));
   const weekly = re("weekly|once a week|(?:every|each|cada) (?:week|semana)|semanal(?:mente)?|una vez (?:a la|por) semana").test(plain);
   if (days.length) {
     const plural = DAY.map((w) => w[0]!.replace("?", "")).join("|") + "|domingos|sabados";
-    if (weekly || re(`(?:${EVERY}|los) (?:other )?(?:${NAMES})|${plural}`).test(plain)) return said(`weekly:${days.join(",")}`);
-    return { said: null, unsupported: true, phrase: at(UNSUPPORTED[5]!) };
+    if (weekly || re(`(?:${EVERY}|los) (?:${NAMES})|${plural}`).test(plain)) return said(`weekly:${days.join(",")}`);
   }
-  if (re(`(?:${EVERY}) (?:days?|mornings?|afternoons?|evenings?|nights?|dias?|mananas?|tardes?|noches?)|daily|nightly|mornings|evenings|a diario|diari(?:o|a|amente)`).test(plain)) return said("daily");
+  if (re(`(?:${EVERY}) (?:days?|mornings?|afternoons?|evenings?|nights?|dias?|mananas?|tardes?|noches?)|daily|nightly|mornings|evenings|once a day|a diario|diari(?:o|a|amente)|una vez al dia`).test(plain)) return said("daily");
   if (weekly) return said("weekly:1");
+  for (const rx of MOMENTS) { const w = at(rx); if (w) return cant(w); }
+  if (days.length) return cant([...plain.matchAll(SINGLE_DAY)].map((m) => m[0]).join(", ") || null);
+  const morning = at(re("manana (?:por|en) la (?:manana|tarde|noche)"));
+  if (morning) return said("once", morning);
   const rest = plain.replace(/\b(?:por|en|de) la manana\b/g, " ");
   const once = at(re(ONCE), rest);
   if (once) return said("once", once);
@@ -151,18 +167,23 @@ function flatten(sentence: string): string | null {
   }
   return out.length === sentence.length ? out : null;
 }
-/** The words `phrase` (found in the normalized text) as typed in `sentence`, or the phrase itself when they can't be lined up. */
+/** The words `phrase` (found in the normalized text; several joined with ", ") as typed in `sentence`, or the phrase itself where they can't be lined up. */
 function asTyped(sentence: string, phrase: string): string {
   const flat = flatten(sentence);
   if (!flat) return phrase;
-  const rx = new RegExp(`(?<![\\w-])${phrase.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&").replace(/ /g, "\\s+")}(?![\\w-])`);
-  const m = rx.exec(NO_URLS(flat));
-  return m ? sentence.slice(m.index, m.index + m[0].length) : phrase;
+  const plain = NO_URLS(flat);
+  return phrase.split(", ").map((one) => {
+    const rx = new RegExp(`(?<![\\w-])${one.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")}(?![\\w-])`);
+    const m = rx.exec(plain);
+    return m ? sentence.slice(m.index, m.index + m[0].length) : one;
+  }).join(", ");
 }
 
-function timeOf(text: string): string | null {
+/** The time a sentence named; `assumed` when it comes from a part of the day alone ("tonight", "por la mañana"), with those words. */
+function timeOf(text: string): { time: string | null; assumed: boolean; words: string | null } {
   const pad = (n: number) => String(n).padStart(2, "0");
-  const part = re("afternoons?|tardes?").test(text) ? "afternoon" : re("evenings?").test(text) ? "evening" : re("nights?|nightly|tonight|noches?").test(text) ? "night"
+  const partWords = re("afternoons?|(?<!mas )tardes?|evenings?|nights?|nightly|tonight|noches?|mornings?|(?:por|en|de) la manana|(?:cada|esta) manana|(?:las|por las) mananas").exec(text)?.[0] ?? null;
+  const part = re("afternoons?|(?<!mas )tardes?").test(text) ? "afternoon" : re("evenings?").test(text) ? "evening" : re("nights?|nightly|tonight|noches?").test(text) ? "night"
     : re("mornings?").test(text) || re("(?:por|en|de) la manana|(?:cada|esta) manana|(?:las|por las) mananas").test(text) ? "morning" : "";
   const settle = (h: number, m: number, half: string, clock24 = false): string | null => {
     if (h > 23 || m > 59) return null;
@@ -174,15 +195,17 @@ function timeOf(text: string): string | null {
     }
     return `${pad(h)}:${pad(m)}`;
   };
+  const named = (time: string | null) => ({ time, assumed: false, words: null });
   let m = /(?<![\w:$.])(\d{1,2})(?:[:.](\d{2}))?\s?([ap])\.?\s?m\b/.exec(text);
-  if (m) return settle(+m[1]!, +(m[2] || 0), m[3]!);
+  if (m) return named(settle(+m[1]!, +(m[2] || 0), m[3]!));
   m = /(?<![\w:$.])(\d{1,2}):(\d{2})(?![\w:])/.exec(text);
-  if (m) return settle(+m[1]!, +m[2]!, "", m[1]!.length === 2 && (m[1]![0] === "0" || +m[1]! > 12));
+  if (m) return named(settle(+m[1]!, +m[2]!, "", m[1]!.length === 2 && (m[1]![0] === "0" || +m[1]! > 12)));
   m = new RegExp(`(?<![\\w-])(?:at(?: about| around)?|around|a las?|sobre las|(half past)) (\\d{1,2}|${Object.keys(NUM).join("|")})(?: y (media|cuarto))?(?! (?:${ANY}|things?|days?|hours?|minutes?|cosas|dias|horas|minutos)(?![\\w-]))(?![\\w%/-])`).exec(text);
-  if (m) return settle(NUM[m[2]!] ?? +m[2]!, m[1] || m[3] === "media" ? 30 : m[3] === "cuarto" ? 15 : 0, "");
-  if (re("noon|midday|mediodia").test(text)) return "12:00";
-  if (re("midnight|medianoche").test(text)) return "00:00";
-  return ({ morning: "09:00", afternoon: "15:00", evening: "18:00", night: "21:00" } as Record<string, string>)[part] ?? null;
+  if (m) return named(settle(NUM[m[2]!] ?? +m[2]!, m[1] || m[3] === "media" ? 30 : m[3] === "cuarto" ? 15 : 0, ""));
+  if (re("noon|midday|mediodia").test(text)) return named("12:00");
+  if (re("midnight|medianoche").test(text)) return named("00:00");
+  const time = ({ morning: "09:00", afternoon: "15:00", evening: "18:00", night: "21:00" } as Record<string, string>)[part] ?? null;
+  return { time, assumed: time !== null, words: time !== null ? partWords : null };
 }
 
 export function match(sentence: string): Match {
@@ -207,12 +230,17 @@ export function match(sentence: string): Match {
   if ([...text.matchAll(re(REMIND, "g"))].some((m) => !covers(m.index ?? 0))) picks.push("remind");
   picks.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   const said = [...text].map((c, i) => (covers(i) ? " " : c)).join("");
-  const sch = scheduleOf(said), schedule = sch.said, time = schedule === "hourly" || schedule === "manual" ? null : timeOf(said);
+  const sch = scheduleOf(said), schedule = sch.said;
+  const tod = schedule === "hourly" || schedule === "manual" ? { time: null, assumed: false, words: null } : timeOf(said);
+  let time = tod.time;
   const rest = said.replace(/\b(?:por|en|de) la manana\b/g, " ");
   const day = schedule === "once" ? (re("tomorrow|manana").test(rest) && !re("(?:cada|esta|las|por las) manana").test(rest) ? "tomorrow" as const : re("today|tonight|hoy|esta (?:tarde|noche|manana)|this (?:morning|afternoon|evening)").test(rest) ? "today" as const : null) : null;
+  // A one-time wish whose hour is only implied ("tonight", "tomorrow morning") is not placed: the hour is the person's to set.
+  if (schedule === "once" && tod.assumed) time = null;
   // A one-time moment Garu can place is a day it knows (today, tomorrow) at a time; "today" alone or "at 5" alone is half of one.
   const intent: Intent = sch.unsupported ? "unsupported" : schedule === "once" ? (day && time ? "understood" : "ambiguous") : schedule ? "understood" : time ? "ambiguous" : "none";
-  const phrase = intent === "unsupported" || (intent === "ambiguous" && schedule === "once") ? (sch.phrase ? asTyped(sentence, sch.phrase) : null) : null;
+  const raw = intent === "unsupported" ? sch.phrase : intent === "ambiguous" ? (schedule === "once" ? sch.phrase : tod.assumed ? tod.words : null) : null;
+  const phrase = raw ? asTyped(sentence, raw) : null;
   return { picks, schedule, time, negated, day, intent, ...(phrase ? { phrase } : {}) };
 }
 
