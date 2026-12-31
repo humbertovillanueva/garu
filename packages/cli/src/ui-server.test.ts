@@ -570,6 +570,57 @@ describe("a new agent from the page", () => {
     expect(agents.find((a) => a.name === "newt")).toMatchObject({ cron: "0 9 * * *", memory: true });
     expect(logLines.some((l) => /newt: made from the page/.test(l))).toBe(true);
   });
+
+  it("previews the file without writing it, creates exactly what was read, and says so once when asked twice", async () => {
+    const o = (await (await get("/api/new")).json()) as { kinds: { kind: string; suggested: string; free: string[] }[]; models: { model: string; kind: string }[]; up: boolean; askTimeoutMin: number; zone: string };
+    const cat = o.kinds.find((k) => k.kind === "cat")!;
+    expect(cat.free).not.toContain("pip"); // taken here
+    expect(cat.free).not.toContain("nook"); // one of Garu's own
+    expect(o.models.every((m) => ["priced", "unpriced", "local"].includes(m.kind))).toBe(true);
+    expect(o.up).toBe(false);
+    expect(o.askTimeoutMin).toBe(1); // this server's --ask-timeout, not the kernel's fallback
+    expect(typeof o.zone).toBe("string");
+    const body = { name: "pebble", kind: "penguin", task: "Look through ./agents/pebble/workspace and keep INDEX.md up to date.", model: "ollama/qwen3:8b", schedule: { cron: "0 9 * * 1-5" }, web: null, fs: { path: "./agents/pebble/workspace", write: "ask" }, webhook: null, maxCostUsd: null, maxRunsPerDay: 6, memory: true, memoryWrite: "allow" };
+    const p = await post("/api/new/preview", body);
+    expect(p.status).toBe(200);
+    const preview = (await p.json()) as { text: string; fingerprint: string; cron: string; nextAt: string | null; kind: string; fs: { exists: boolean; madeByGaru: boolean; hasIndex: boolean }; rules: { tool: string; action: string }[]; tools: string[]; askTimeoutMin: number; needs: string[] };
+    expect(preview.text).toContain("name: pebble");
+    expect(preview.fingerprint).toMatch(/^[0-9a-f]{12}$/);
+    expect(preview.cron).toBe("0 9 * * 1-5");
+    expect(preview.nextAt).toMatch(/T/);
+    expect(preview.kind).toBe("local");
+    expect(preview.fs).toEqual({ path: "./agents/pebble/workspace", exists: false, hasIndex: false, madeByGaru: true });
+    expect(preview.rules.find((r) => r.tool === "garu.remember")?.action).toBe("allow");
+    expect(preview.tools).toEqual(["fs"]);
+    expect(preview.askTimeoutMin).toBe(1);
+    expect(preview.needs).toEqual([]);
+    // nothing was written, scheduled or granted
+    expect(existsSync(join(root, "agents", "pebble"))).toBe(false);
+    expect(((await (await get("/api/agents")).json()) as { agents: { name: string }[] }).agents.some((a) => a.name === "pebble")).toBe(false);
+    // a stale fingerprint is refused before anything is written
+    const stale = await post("/api/agents", { ...body, fingerprint: "000000000000" });
+    expect(stale.status).toBe(409);
+    expect(((await stale.json()) as { fingerprint: string }).fingerprint).toBe(preview.fingerprint);
+    expect(existsSync(join(root, "agents", "pebble"))).toBe(false);
+    // the file written is the file read
+    const made = await post("/api/agents", { ...body, fingerprint: preview.fingerprint });
+    expect(made.status).toBe(201);
+    expect(readFileSync(join(root, "agents", "pebble", "Garufile.yaml"), "utf8")).toBe(preview.text);
+    expect(existsSync(join(root, "agents", "pebble", "workspace"))).toBe(true);
+    // the same body again (a lost answer, a second tap): already here, not a second agent and not a 409
+    const again = await post("/api/agents", { ...body, fingerprint: preview.fingerprint });
+    expect(again.status).toBe(200);
+    expect((await again.json()) as unknown).toMatchObject({ name: "pebble", already: true });
+    // a different file under the same name is still refused
+    expect((await post("/api/agents", { ...body, task: "Something else." })).status).toBe(409);
+    // the preview now sees the folder Garu made, and an INDEX.md put there
+    writeFileSync(join(root, "agents", "pebble", "workspace", "INDEX.md"), "# Notes\n");
+    const again2 = (await (await post("/api/new/preview", { ...body, name: "pebble2" })).json()) as { fs: { exists: boolean; hasIndex: boolean } };
+    expect(again2.fs).toMatchObject({ exists: true, hasIndex: true });
+    // a bad body is refused by the preview the same way the create refuses it
+    expect((await post("/api/new/preview", { ...body, schedule: { cron: "nope" } })).status).toBe(400);
+    expect((await post("/api/new/preview", { ...body, name: "Bad Name" })).status).toBe(400);
+  });
 });
 
 describe("the month's budget", () => {
@@ -873,10 +924,14 @@ describe("the public demo", () => {
       expect(agents.demo).toBe(true);
       expect(agents.up).toBe(true); // the demo looks alive, though nothing runs
       expect(agents.agents.every((a) => a.status !== "needs-setup")).toBe(true);
-      for (const path of ["/api/agents/pip/run", "/api/agents/pip/chat", "/api/suggestions/x/apply", "/api/suggestions/x/dismiss", "/api/grants/x/revoke", "/api/inbox/batch", "/api/pair"]) {
-        const r = await fetch(`${b}${path}`, { method: "POST", headers: h, body: JSON.stringify({ text: "hi", ids: [], approve: true }) });
+      for (const path of ["/api/agents/pip/run", "/api/agents/pip/chat", "/api/suggestions/x/apply", "/api/suggestions/x/dismiss", "/api/grants/x/revoke", "/api/inbox/batch", "/api/pair", "/api/agents"]) {
+        const r = await fetch(`${b}${path}`, { method: "POST", headers: h, body: JSON.stringify({ text: "hi", ids: [], approve: true, name: "demo-made", task: "x", model: "ollama/x", schedule: "manual" }) });
         expect(r.status, path).toBe(403);
       }
+      // the preview writes nothing, so the demo may show it
+      const pv = await fetch(`${b}/api/new/preview`, { method: "POST", headers: h, body: JSON.stringify({ name: "demo-made", task: "Say hi.", model: "ollama/x", schedule: "manual", web: null, fs: null, webhook: null, maxCostUsd: null, maxRunsPerDay: null, memory: false }) });
+      expect(pv.status).toBe(200);
+      expect(existsSync(join(root, "agents", "demo-made"))).toBe(false);
       // A plain answer to a sample ask is the one write a visitor may make; a 24h approve would leave a grant, so it isn't.
       const plain = pending("fs.write_file", { path: "docs/demo.md", content: "x" });
       const timed = pending("fs.write_file", { path: "docs/demo2.md", content: "x" });
@@ -897,6 +952,14 @@ describe("bringing a shared agent from the page", () => {
     expect(look.status).toBe(200);
     expect(await look.json()).toMatchObject({ name: "pond", description: "", taken: false, source: "pond" });
     expect(((await (await post("/api/install", { source: "pond" })).json()) as { lines: string[] }).lines.join("\n")).toContain("0 7 * * *");
+    // the look carries what the Adjust screen reads: the file itself and its facts
+    const full = (await (await post("/api/install", { source: "pond" })).json()) as { cron: string | null; model: string; memory: boolean; rules: unknown[]; tools: string[]; text: string; needs: string[]; signIn: string[]; budget: { maxCostUsd: number | null } };
+    expect(full.cron).toBe("0 7 * * *");
+    expect(full.text).toContain("name: pond");
+    expect(Array.isArray(full.rules)).toBe(true);
+    expect(Array.isArray(full.tools)).toBe(true);
+    expect(Array.isArray(full.needs)).toBe(true);
+    expect(full.signIn).toEqual([]);
     expect(existsSync(join(root, "agents", "pond"))).toBe(false);
     const r = await post("/api/install", { source: "pond", confirm: true });
     expect(r.status).toBe(201);

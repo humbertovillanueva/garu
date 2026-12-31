@@ -8,6 +8,11 @@
  * see them".
  */
 import { createServer, type ServerResponse } from "node:http";
+import { createHash } from "node:crypto";
+
+/** Garu's own agents, whose names a template never takes even when the catalog can't be read. */
+const GARU_AGENT_NAMES = ["bea", "tomay", "bull", "rook", "nudge", "atlas", "tick", "pip", "nook", "vault"];
+const MODEL_KEYS: Record<string, string> = { gemini: "GEMINI_API_KEY", anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" };
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { basename, dirname, extname, join, normalize, relative, resolve } from "node:path";
 import { Cron } from "croner";
@@ -708,7 +713,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
       }
       // The demo is read-only apart from a plain approve or deny of a sample ask: no runs, no chat, no
       // Garufile edits, no grants (a 24h approve is refused below), no dismissals, no bulk decisions, no new key.
-      if (opts.demo && req.method === "POST" && !/^\/api\/inbox\/[a-z0-9]+\/(approve|deny)$/.test(path)) {
+      if (opts.demo && req.method === "POST" && path !== "/api/new/preview" && !/^\/api\/inbox\/[a-z0-9]+\/(approve|deny)$/.test(path)) {
         return json(res, { error: t("This is the demo: it can't do that. Garu on your own computer can.") }, 403);
       }
       if (path === "/api/pair" && req.method === "POST") {
@@ -729,60 +734,49 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
       // POST /api/agents writes the Garufile (the same scaffold, the same closed policy) and schedules it.
       if (path === "/api/new") {
         const taken = new Set(discover().agents.map((a) => a.garufile.name));
+        // A template's name never takes one of Garu's own agents' names: "Watch a repo" is never a second Rook.
+        const reserved = new Set([...GARU_AGENT_NAMES, ...[...catalogCache.values()].flatMap((k) => k.c.agents.map((a) => a.name))]);
+        const free = (kind: Kind) => KINDS[kind].names.filter((n) => !taken.has(n) && !reserved.has(n));
         return json(res, {
-          kinds: (Object.keys(KINDS) as Kind[]).map((kind) => ({ kind, label: KINDS[kind].label, suggested: KINDS[kind].names.find((n) => !taken.has(n)) ?? kind })),
+          kinds: (Object.keys(KINDS) as Kind[]).map((kind) => ({ kind, label: KINDS[kind].label, suggested: free(kind)[0] ?? KINDS[kind].names.find((n) => !taken.has(n)) ?? kind, free: free(kind) })),
           schedules: (Object.keys(SCHEDULES) as Exclude<Schedule, { cron: string }>[]).map((key) => ({ key, cron: SCHEDULES[key].cron, label: SCHEDULES[key].label })),
-          models: suggestModel(process.env).map((m) => ({ ...m, cap: isFreeModel(m.model) || !priceFor(m.model) ? null : 0.05 })),
+          models: suggestModel(process.env).map((m) => ({ ...m, cap: isFreeModel(m.model) || !priceFor(m.model) ? null : 0.05, kind: modelKind(m.model) })),
           taken: [...taken].sort(),
+          up: Boolean(opts.up || opts.demo),
+          askTimeoutMin: Math.round((opts.askTimeoutMs ?? 24 * 60 * 60_000) / 60_000),
+          zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         });
+      }
+      // The file the page would write, rendered and parsed but never written, with the facts the summary needs: the
+      // first fire, the folder as it stands, the keys it would need, and a fingerprint the create must match.
+      if (path === "/api/new/preview" && req.method === "POST") {
+        const got = answersFrom((await readBody(req)) as Record<string, unknown>);
+        if ("error" in got) return json(res, { error: got.error }, got.status);
+        return json(res, previewOf(got.answers, got.text, got.cron));
       }
       if (path === "/api/agents" && req.method === "POST") {
         if (opts.demo) return json(res, { error: t("This is the demo: it can't do that. Garu on your own computer can.") }, 403);
-        const b = (await readBody(req)) as { name?: unknown; kind?: unknown; tagline?: unknown; task?: unknown; model?: unknown; schedule?: unknown; web?: unknown; fs?: unknown; webhook?: unknown; maxCostUsd?: unknown; maxRunsPerDay?: unknown; memory?: unknown };
-        const name = typeof b.name === "string" ? b.name.trim().toLowerCase() : "";
-        if (!/^[a-z][a-z0-9-]*$/.test(name)) return json(res, { error: t("name must be lowercase letters, digits and hyphens, starting with a letter") }, 400);
-        const task = typeof b.task === "string" ? b.task.trim() : "";
-        if (!task) return json(res, { error: t("say what it should do") }, 400);
-        const model = typeof b.model === "string" ? b.model.trim() : "";
-        if (!/^[a-z0-9-]+\/.+$/.test(model)) return json(res, { error: t("model must look like provider/model-id (got \"{model}\")", { model }) }, 400);
-        const kind = typeof b.kind === "string" && b.kind in KINDS ? (b.kind as Kind) : undefined;
-        let schedule: Schedule;
-        if (typeof b.schedule === "string" && b.schedule in SCHEDULES) schedule = b.schedule as Schedule;
-        else if (b.schedule && typeof b.schedule === "object" && typeof (b.schedule as { cron?: unknown }).cron === "string") schedule = { cron: (b.schedule as { cron: string }).cron.trim() };
-        else return json(res, { error: t("schedule must be one of {keys}, or {cron}", { keys: Object.keys(SCHEDULES).join(", "), cron: '{"cron": "…"}' }) }, 400);
-        const cron = cronFor(schedule);
-        try { if (cron) assertValidCron(cron); } catch { return json(res, { error: t("{cron} is not a schedule: minute hour day month weekday, each in its range", { cron: cron ?? "" }) }, 400); }
+        const body = (await readBody(req)) as Record<string, unknown>;
+        const got = answersFrom(body);
+        if ("error" in got) return json(res, { error: got.error }, got.status);
+        const { answers, text, cron } = got;
+        const name = answers.name;
         const dir = join(opts.root, "agents", name);
         const file = join(dir, "Garufile.yaml");
+        // The same body sent twice (a lost answer, a second tap) finds its file already written and says so, once.
+        if (existsSync(file) && readFileSync(file, "utf8") === text) return json(res, { name, file: relative(opts.root, file), cron, already: true });
         if (existsSync(file) || discover().agents.some((a) => a.garufile.name === name)) return json(res, { error: t("There is already an agent called {name}.", { name }) }, 409);
-        const hosts = b.web && typeof b.web === "object" && Array.isArray((b.web as { hosts?: unknown }).hosts) ? ((b.web as { hosts: unknown[] }).hosts.filter((h): h is string => typeof h === "string").map((h) => h.trim()).filter(Boolean)) : null;
-        const fsIn = b.fs && typeof b.fs === "object" ? (b.fs as { path?: unknown; write?: unknown }) : null;
-        const fsPath = fsIn && typeof fsIn.path === "string" && fsIn.path.trim() ? fsIn.path.trim() : fsIn ? `./agents/${name}/workspace` : null;
-        const hook = b.webhook && typeof b.webhook === "object" && typeof (b.webhook as { envVar?: unknown }).envVar === "string" ? (b.webhook as { envVar: string }).envVar.trim() : null;
-        if (hook !== null && !/^[A-Z_][A-Z0-9_]*$/.test(hook)) return json(res, { error: t("the webhook's .env variable is UPPER_CASE letters, digits and underscores") }, 400);
-        const num = (v: unknown, whole: boolean): number | null | false => { if (v === null || v === undefined || v === "") return null; const n = Number(v); return Number.isFinite(n) && n >= (whole ? 1 : 0) && (!whole || Number.isInteger(n)) ? n : false; };
-        const maxCostUsd = isFreeModel(model) || !priceFor(model) ? null : num(b.maxCostUsd, false);
-        if (maxCostUsd === false) return json(res, { error: t("budget must be a non-negative number") }, 400);
-        const maxRunsPerDay = num(b.maxRunsPerDay, true);
-        if (maxRunsPerDay === false) return json(res, { error: t("runs a day must be a whole number") }, 400);
-        const answers: ScaffoldAnswers = {
-          name, task, model, schedule,
-          web: hosts ? { hosts } : null,
-          fs: fsPath ? { path: fsPath, write: fsIn?.write === "allow" ? "allow" : "ask" } : null,
-          webhook: hook ? { envVar: hook } : null,
-          maxCostUsd, maxRunsPerDay, memory: Boolean(b.memory), fetchServerPath: fetchServerPath(opts.root),
-          ...(kind ? { kind } : {}), ...(typeof b.tagline === "string" && b.tagline.trim() ? { tagline: b.tagline.trim() } : {}),
-        };
-        const text = renderGarufile(answers);
-        try { parseGarufile(text, file); } catch (e) { return json(res, { error: (e as Error).message }, 400); } // never write a file the kernel would reject
+        // The page sends the fingerprint of the file it showed; a different one here means the file would not be the file read.
+        const fp = fingerprintOf(text);
+        if (typeof body["fingerprint"] === "string" && body["fingerprint"] !== fp) return json(res, { error: t("The file changed since you read it; look again before creating it."), fingerprint: fp }, 409);
         mkdirSync(dir, { recursive: true });
-        if (fsPath && fsPath.startsWith("./")) mkdirSync(resolve(opts.root, fsPath), { recursive: true });
+        if (answers.fs?.path.startsWith("./")) mkdirSync(resolve(opts.root, answers.fs.path), { recursive: true });
         writeFileSync(file, text);
         const fresh = discover().agents.find((x) => x.garufile.name === name);
         if (fresh && cron && scheduler) scheduler.reschedule(fresh);
         opts.log(`✚ ${t("{agent}: made from the page ({file})", { agent: name, file: relative(opts.root, file) })}`);
         ping();
-        return json(res, { name, file: relative(opts.root, file), cron }, 201);
+        return json(res, { name, file: relative(opts.root, file), cron, fingerprint: fp }, 201);
       }
       // Routines: GET lists them with when each fires next; POST /api/routines makes one; POST /api/routines/<id> changes
       // the words, the time or the pause; POST /api/routines/<id>/delete removes it. All read-only in the demo (the guard above).
@@ -854,7 +848,15 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         const rename = typeof b.name === "string" && b.name.trim() ? b.name.trim().toLowerCase() : undefined;
         const name = rename ?? g.name;
         const taken = existsSync(join(opts.root, "agents", name, "Garufile.yaml")) || discover().agents.some((a) => a.garufile.name === name);
-        if (b.confirm !== true) return json(res, { name, description: g.description, lines: describeForInstall(g, process.env), taken, source });
+        if (b.confirm !== true) {
+          const cron = g.triggers.find((tr) => tr.cron)?.cron ?? null;
+          return json(res, {
+            name, description: g.description, lines: describeForInstall(g, process.env), taken, source,
+            kind: g.persona?.kind ?? null, tagline: g.persona?.tagline ?? null, cron, model: g.model,
+            budget: { maxCostUsd: g.budget?.maxCostUsd ?? null, maxRunsPerDay: g.budget?.maxRunsPerDay ?? null }, memory: Boolean(g.memory),
+            needs: envNeeds(text), signIn: g.tools.filter((tl) => tl.auth === "oauth").map((tl) => tl.name), rules: g.policy, tools: g.tools.map((tl) => tl.name), text,
+          });
+        }
         if (taken) return json(res, { error: t("There is already an agent called {name}.", { name }) }, 409);
         let r;
         try { r = installGarufile(text, opts.root, { from, ...(rename ? { name: rename } : {}) }); } catch (e) { return json(res, { error: (e as Error).message }, 400); }
@@ -1206,7 +1208,80 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         return events ? json(res, events) : json(res, { error: t("no such run") }, 404);
       }
       /** Why a yes cannot go for this request right now, in a sentence; null when it can. The one gate for single, bulk and 24-hour approvals. */
-      function approvalBlocker(id: string): string | null {
+    /** How a model is paid for: a price list to estimate against, none, or a local one that bills nothing. */
+  function modelKind(model: string): "priced" | "unpriced" | "local" {
+  return isFreeModel(model) ? "local" : priceFor(model) ? "priced" : "unpriced";
+}
+  /** The .env variables a Garufile's text references (and the model's key) that are not set here. */
+  function envNeeds(text: string, model?: string): string[] {
+  const vars = new Set<string>();
+  for (const m of text.matchAll(/\$\{([A-Z_][A-Z0-9_]*)\}/g)) vars.add(m[1]!);
+  const key = model ? MODEL_KEYS[model.split("/")[0] ?? ""] : undefined;
+  if (key) vars.add(key);
+  return [...vars].filter((v) => !process.env[v]).sort();
+}
+  function fingerprintOf(text: string): string { return createHash("sha256").update(text).digest("hex").slice(0, 12); }
+  type Answered = { answers: ScaffoldAnswers; text: string; cron: string | null } | { error: string; status: number };
+  /** The page's answers checked and rendered, one way for the preview and the create, so the file written is the file read. */
+  function answersFrom(b: Record<string, unknown>): Answered {
+  const name = typeof b["name"] === "string" ? b["name"].trim().toLowerCase() : "";
+  if (!/^[a-z][a-z0-9-]*$/.test(name)) return { error: t("name must be lowercase letters, digits and hyphens, starting with a letter"), status: 400 };
+  const task = typeof b["task"] === "string" ? b["task"].trim() : "";
+  if (!task) return { error: t("say what it should do"), status: 400 };
+  const model = typeof b["model"] === "string" ? b["model"].trim() : "";
+  if (!/^[a-z0-9-]+\/.+$/.test(model)) return { error: t("model must look like provider/model-id (got \"{model}\")", { model }), status: 400 };
+  const kind = typeof b["kind"] === "string" && b["kind"] in KINDS ? (b["kind"] as Kind) : undefined;
+  let schedule: Schedule;
+  const sch = b["schedule"];
+  if (typeof sch === "string" && sch in SCHEDULES) schedule = sch as Schedule;
+  else if (sch && typeof sch === "object" && typeof (sch as { cron?: unknown }).cron === "string") schedule = { cron: (sch as { cron: string }).cron.trim() };
+  else return { error: t("schedule must be one of {keys}, or {cron}", { keys: Object.keys(SCHEDULES).join(", "), cron: '{"cron": "…"}' }), status: 400 };
+  const cron = cronFor(schedule);
+  try { if (cron) assertValidCron(cron); } catch { return { error: t("{cron} is not a schedule: minute hour day month weekday, each in its range", { cron: cron ?? "" }), status: 400 }; }
+  const web = b["web"];
+  const hosts = web && typeof web === "object" && Array.isArray((web as { hosts?: unknown }).hosts) ? ((web as { hosts: unknown[] }).hosts.filter((h): h is string => typeof h === "string").map((h) => h.trim()).filter(Boolean)) : null;
+  const fsIn = b["fs"] && typeof b["fs"] === "object" ? (b["fs"] as { path?: unknown; write?: unknown }) : null;
+  const fsPath = fsIn && typeof fsIn.path === "string" && fsIn.path.trim() ? fsIn.path.trim() : fsIn ? `./agents/${name}/workspace` : null;
+  const hook = b["webhook"] && typeof b["webhook"] === "object" && typeof (b["webhook"] as { envVar?: unknown }).envVar === "string" ? (b["webhook"] as { envVar: string }).envVar.trim() : null;
+  if (hook !== null && !/^[A-Z_][A-Z0-9_]*$/.test(hook)) return { error: t("the webhook's .env variable is UPPER_CASE letters, digits and underscores"), status: 400 };
+  const num = (v: unknown, whole: boolean): number | null | false => { if (v === null || v === undefined || v === "") return null; const n = Number(v); return Number.isFinite(n) && n >= (whole ? 1 : 0) && (!whole || Number.isInteger(n)) ? n : false; };
+  const maxCostUsd = isFreeModel(model) || !priceFor(model) ? null : num(b["maxCostUsd"], false);
+  if (maxCostUsd === false) return { error: t("budget must be a non-negative number"), status: 400 };
+  const maxRunsPerDay = num(b["maxRunsPerDay"], true);
+  if (maxRunsPerDay === false) return { error: t("runs a day must be a whole number"), status: 400 };
+  const memory = Boolean(b["memory"]);
+  const answers: ScaffoldAnswers = {
+    name, task, model, schedule,
+    web: hosts ? { hosts } : null,
+    fs: fsPath ? { path: fsPath, write: fsIn?.write === "allow" ? "allow" : "ask" } : null,
+    webhook: hook ? { envVar: hook } : null,
+    maxCostUsd, maxRunsPerDay, memory, fetchServerPath: fetchServerPath(opts.root),
+    ...(memory && b["memoryWrite"] === "allow" ? { memoryWrite: "allow" as const } : {}),
+    ...(kind ? { kind } : {}), ...(typeof b["tagline"] === "string" && b["tagline"].trim() ? { tagline: b["tagline"].trim() } : {}),
+  };
+  const text = renderGarufile(answers);
+  try { parseGarufile(text, `agents/${name}/Garufile.yaml`); } catch (e) { return { error: (e as Error).message, status: 400 }; } // never offer a file the kernel would reject
+  return { answers, text, cron };
+}
+  /** What the summary needs about the file it has not written yet. */
+  function previewOf(a: ScaffoldAnswers, text: string, cron: string | null) {
+  const g = parseGarufile(text, `agents/${a.name}/Garufile.yaml`);
+  let nextAt: string | null = null;
+  if (cron) { try { nextAt = new Cron(cron, { paused: true }).nextRun()?.toISOString() ?? null; } catch { nextAt = null; } }
+  let fs: { path: string; exists: boolean; hasIndex: boolean; madeByGaru: boolean } | null = null;
+  if (a.fs) {
+    const abs = resolve(opts.root, a.fs.path);
+    const exists = existsSync(abs) && statSync(abs).isDirectory();
+    fs = { path: a.fs.path, exists, hasIndex: exists && existsSync(join(abs, "INDEX.md")), madeByGaru: !exists && a.fs.path.startsWith("./") };
+  }
+  return {
+    text, fingerprint: fingerprintOf(text), name: a.name, description: g.description, cron, nextAt, zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    model: a.model, kind: modelKind(a.model), cap: a.maxCostUsd, maxRunsPerDay: a.maxRunsPerDay ?? null, memory: Boolean(a.memory),
+    rules: g.policy, tools: g.tools.map((tl) => tl.name), fs, needs: envNeeds(text, a.model),
+    askTimeoutMin: Math.round((opts.askTimeoutMs ?? 24 * 60 * 60_000) / 60_000),
+  };
+}
+  function approvalBlocker(id: string): string | null {
         const r = inbox.get(id);
         if (!r) return t("There is no request \"{id}\".", { id });
         if (r.decision) return t("This request was already decided.");
