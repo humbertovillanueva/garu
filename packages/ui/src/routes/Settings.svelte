@@ -3,16 +3,15 @@
   import { api, live, loader, errorText, agentByName } from "../lib/api.svelte";
   import { href } from "../lib/router.svelte";
   import Icon from "../lib/components/Icon.svelte";
+  import Pairing from "../lib/components/Pairing.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
   import type { Settings } from "../lib/types";
-  import QRCode from "qrcode";
   import { build, forget, isApp, markIntroSeen, server } from "../lib/server.svelte";
   import { prefs, setPref } from "../lib/prefs.svelte";
   import { usd, buildText, humanTime } from "../lib/format";
   import { displayName } from "../lib/text";
   import { latest } from "../lib/whatsnew";
   import { haptic } from "../lib/native";
-  import { appPairLink } from "../lib/pairlink";
   import { t, parts } from "../lib/i18n.svelte";
   import { ladder, statusLine, type SetupFacts, type Sentence } from "../lib/setupWords";
   import { ticker } from "../lib/clock.svelte";
@@ -22,7 +21,6 @@
   function unpair() {
     forget(); location.reload();
   }
-  let confirmRotate = $state(false);
 
   let s = $state<Settings | null>(null);
   // "Make a backup now": .garu in one file, into the backups folder; the list below refreshes with it.
@@ -54,12 +52,6 @@
   let openCmds = $state<Record<string, boolean>>({});
   const toggleCmd = (id: string) => { openCmds = { ...openCmds, [id]: !openCmds[id] }; };
 
-  // Pairing: a sign-in link for this same address, as a QR code. Shown only when asked, since it is a key.
-  let pairOpen = $state(false);
-  let pairSvg = $state<string | null>(null);
-  let pairError = $state<string | null>(null);
-  let pairLink = $state<string | null>(null);
-  let showToken = $state(false);
   /** The doctor's checks, on request; null while hidden. */
   let checks = $state<{ verdict: "ok" | "warn" | "bad"; text: string }[] | null>(null);
   let checking = $state(false);
@@ -73,59 +65,6 @@
   async function previewWeekly() {
     if (weekly !== null) { weekly = null; return; }
     try { weekly = (await api.weekly()).text; } catch (e) { weekly = errorText(e); }
-  }
-  let copied = $state(false);
-  const isLocalhost = $derived(/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname));
-  let rotated = $state(false);
-  let pairToken = $state<string | null>(null);
-  // Where the code points. Tailscale's address first when it is serving us; this page's own address is always an option.
-  let options = $state<{ url: string; label: string }[]>([]);
-  let chosen = $state<string>("");
-  // What the code is for. The sign-in link opens in any phone's browser and the Android app scans it; the
-  // iPhone app can't scan, and its camera would send the https link to Safari, so the code can carry the
-  // app's own link (garu://pair) instead, which the camera hands to the app. Copy link always copies the
-  // sign-in link: pasted, it works in the app and in a browser alike.
-  let forApp = $state(false);
-  function setOptions(p: import("../lib/types").Pair) {
-    const here = `${location.origin}/`;
-    const list = p.addresses.map((a) => ({ url: a.url, label: a.via === "tailscale" ? "Tailscale" : new URL(a.url).host }));
-    if (!list.some((o) => o.url === here)) list.push({ url: here, label: isLocalhost ? t("this computer only") : t("this address") });
-    options = list;
-    if (!options.some((o) => o.url === chosen)) chosen = options[0]!.url;
-  }
-  async function render() {
-    if (!pairToken) return;
-    pairLink = `${chosen}?token=${pairToken}`;
-    const payload = forApp ? appPairLink(chosen, pairToken) : pairLink;
-    // A camera needs fixed contrast, so the code is always ink on paper whatever the theme; the two values come from the tokens.
-    const css = getComputedStyle(document.documentElement);
-    pairSvg = await QRCode.toString(payload, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: css.getPropertyValue("--color-ink").trim(), light: css.getPropertyValue("--color-paper").trim() } });
-  }
-  async function chooseFor(app: boolean) { forApp = app; await render(); }
-  async function openPair() {
-    pairOpen = true; pairError = null;
-    if (pairSvg) return;
-    try {
-      const p = await api.pair();
-      pairToken = p.token; setOptions(p);
-      await render();
-    } catch (e) { pairError = t("Couldn't make a pairing code: {error}", { error: errorText(e) }); pairOpen = false; }
-  }
-  async function choose(url: string) { chosen = url; await render(); }
-  async function rotate() {
-    confirmRotate = false;
-    showToken = false; pairError = null;
-    try {
-      const p = await api.rotateToken();
-      pairToken = p.token; setOptions(p);
-      await render();
-      rotated = true; setTimeout(() => (rotated = false), 4000);
-    } catch (e) { pairError = t("Couldn't make a new token: {error}. The old one still works.", { error: errorText(e) }); }
-  }
-  const chosenIsLocal = $derived(/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/.test(chosen));
-  async function copyLink() {
-    if (!pairLink) return;
-    try { await navigator.clipboard.writeText(pairLink); copied = true; setTimeout(() => (copied = false), 1500); } catch { showToken = true; }
   }
 </script>
 
@@ -179,41 +118,10 @@
     </div>
   {/if}
 
-  <!-- This device, preferences and help render without the computer: a phone paired to an address that
-       no longer answers must still be able to forget it, read Help or report the problem. -->
-    <!-- This device: how it reaches Garu -->
+    <!-- Preferences and help render without the computer: a phone paired to an address that no longer answers must
+         still be able to change its own, forget it, read Help or report the problem. -->
     <div>
-      <h2 class="mb-2 text-[11px] uppercase tracking-wider text-mute">{isApp ? t("This phone") : t("This browser")}</h2>
-      <div class="panel rise divide-y divide-line text-[14px]">
-        {#if isApp}
-          <div class="flex items-center gap-3 px-4 py-3"><span class="text-mute">{t("Paired with")}</span><span class="min-w-0 flex-1 truncate text-right">{server.base.replace(/^https?:\/\//, "")}</span></div>
-        {:else if s?.login.direct}
-          <div class="px-4 py-3 text-fg-2">{t("On the same computer as Garu, so it's signed in automatically. Anything else needs the pairing code.")}</div>
-        {:else if s}
-          <div class="flex items-center gap-3 px-4 py-3"><span class="text-mute">{t("Signed in")}</span><span class="flex-1 text-right">{t("with the pairing token")}</span></div>
-        {/if}
-        <div class="flex items-center gap-3 px-4 py-3"><span class="text-mute">{t("Connection")}</span><span class="flex flex-1 items-center justify-end gap-2"><span class="dot" style="background: {live.connected ? 'var(--color-ok)' : live.disconnectedAt ? 'var(--color-ask)' : 'var(--color-mute)'}"></span>{live.connected ? t("live") : live.disconnectedAt ? t("offline") : t("connecting")}</span></div>
-        <div class="flex items-center gap-3 px-4 py-3"><span class="text-mute">{t("Schedules")}</span>{#if s}<span class="flex flex-1 items-center justify-end gap-2"><span class="dot" style="background: {s.up ? 'var(--color-ok)' : 'var(--color-mute)'}"></span>{s.up ? t("running") : t("off")}</span>{:else}<span class="flex-1 text-right text-mute">{error ? t("can't check right now") : t("checking…")}</span>{/if}</div>
-        {#if isApp}
-          {#if confirmForget}
-            <div class="space-y-3 px-4 py-3">
-              <p class="text-fg-2">{t("Forget this control room? You'll pair again by scanning a code on your computer.")}</p>
-              <div class="flex flex-wrap gap-2">
-                <button class="btn btn-bad" onclick={unpair}>{t("Forget it")}</button>
-                <button class="btn" onclick={() => (confirmForget = false)}>{t("Cancel")}</button>
-              </div>
-            </div>
-          {:else}
-            <button class="card-hover w-full px-4 py-3 text-left" onclick={() => (confirmForget = true)}>{t("Forget this computer")}<span class="block text-[12.5px] text-mute">{t("You'll pair again by scanning a code there.")}</span></button>
-          {/if}
-        {:else if s && !s.login.direct}
-          <button class="card-hover w-full px-4 py-3 text-left" onclick={() => api.logout()}>{t("Sign out")}</button>
-        {/if}
-      </div>
-    </div>
-
-    <div>
-      <h2 class="mb-2 text-[11px] uppercase tracking-wider text-mute">{t("Appearance")}</h2>
+      <h2 class="label mb-2"><Icon name="sliders" size={14} />{t("Preferences")}</h2>
       <div class="panel rise divide-y divide-line text-[14px]">
         <div class="flex flex-wrap items-center gap-3 px-4 py-3">
           <span class="flex-1">{t("Theme")}</span>
@@ -232,13 +140,7 @@
             {/each}
           </div>
         </div>
-      </div>
-    </div>
-
-    {#if isApp}
-      <div>
-        <h2 class="mb-2 text-[11px] uppercase tracking-wider text-mute">{t("Preferences")}</h2>
-        <div class="panel rise divide-y divide-line text-[14px]">
+        {#if isApp}
           <label class="flex items-center gap-3 px-4 py-3">
             <span class="flex-1">{t("Vibrate on approve, decline and send")}</span>
             <input type="checkbox" class="toggle" checked={prefs.haptics} onchange={(e) => { setPref("haptics", e.currentTarget.checked); void haptic("light"); }} />
@@ -248,9 +150,34 @@
             <input type="checkbox" class="toggle" checked={prefs.landOnInbox} onchange={(e) => setPref("landOnInbox", e.currentTarget.checked)} />
           </label>
           <button class="card-hover w-full px-4 py-3 text-left" onclick={() => { markIntroSeen(false); location.hash = ""; location.reload(); }}>{t("Show the introduction again")}</button>
-        </div>
+        {/if}
       </div>
-    {/if}
+    </div>
+
+    <!-- Device access: on the computer, the pairing code and the actions that sign devices out; on the phone, this phone and forgetting it. -->
+    <div>
+      <h2 class="label mb-2"><Icon name="phone" size={14} />{t("Device access")}</h2>
+      {#if isApp}
+        <div class="panel rise text-[14px]">
+          <div class="flex items-center gap-2 px-4 py-3"><span class="dot" style="background: {live.connected ? 'var(--color-ok)' : 'var(--color-line-2)'}"></span><span>{live.connected ? t("This phone · paired with your computer · live") : t("This phone · paired with your computer · offline")}</span></div>
+          <div class="danger flex flex-wrap items-center gap-3 border-t hairline px-4 py-3">
+            <span class="min-w-[160px] flex-1 text-[12px] text-mute">{t("Signs this phone out")}</span>
+            <button class="btn btn-bad py-1 text-[13px]" onclick={() => (confirmForget = true)} aria-expanded={confirmForget}>{t("Forget this computer")}</button>
+          </div>
+          {#if confirmForget}
+            <div class="px-4 pb-4 text-[13px]">
+              <p class="text-fg-2">{t("Forget this control room? You'll pair again by scanning a code on your computer.")}</p>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <button class="btn btn-bad" onclick={unpair}>{t("Forget it")}</button>
+                <button class="btn" onclick={() => (confirmForget = false)}>{t("Cancel")}</button>
+              </div>
+            </div>
+          {/if}
+        </div>
+      {:else}
+        <Pairing tokenLogin={s ? !s.login.direct : false} />
+      {/if}
+    </div>
 
     <div>
       <div class="panel rise divide-y divide-line text-[14px]">
@@ -259,68 +186,6 @@
         <a class="card-hover flex items-center gap-3 px-4 py-3" href={href("report")}><span class="text-mute"><Icon name="flag" size={18} /></span><span class="flex-1">{t("Report a problem")}</span><span class="text-mute"><Icon name="chevron" size={16} /></span></a>
       </div>
     </div>
-
-    {#if !isApp}
-      <!-- Pairing a phone happens from the computer -->
-      <div>
-        <h2 class="mb-2 text-[11px] uppercase tracking-wider text-mute">{t("Your phone & other devices")}</h2>
-        <div class="panel rise p-5">
-          {#if !pairOpen}
-            <p class="mb-3 text-[13.5px] text-fg-2">{t("Install the Garu app on your phone and scan a code here to pair it.")}</p>
-            <button class="btn" onclick={openPair}>{t("Show pairing code")}</button>
-            {#if pairError}<p class="mt-2 text-[12.5px]" role="alert" style="color: var(--color-bad)">{pairError}</p>{/if}
-          {:else if !pairSvg}
-            <Skeleton rows={1} h={180} />
-          {:else}
-            {#if options.length > 1}
-              <div class="mb-2 flex flex-wrap items-center gap-1.5 text-[12px]">
-                <span class="text-mute">{t("Code points to")}</span>
-                {#each options as o (o.url)}
-                  <button class="rounded-full border px-2.5 py-0.5 transition-colors" class:border-accent={chosen === o.url} class:text-fg={chosen === o.url} class:hairline={chosen !== o.url} class:text-mute={chosen !== o.url} aria-pressed={chosen === o.url} onclick={() => choose(o.url)} title={o.url}>{o.label}</button>
-                {/each}
-              </div>
-            {/if}
-            <div class="mb-3 flex flex-wrap items-center gap-1.5 text-[12px]">
-              <span class="text-mute">{t("Code is for")}</span>
-              {#each [{ app: false, label: t("a browser or the Android app") }, { app: true, label: t("the iPhone app") }] as o (o.app)}
-                <button class="rounded-full border px-2.5 py-0.5 transition-colors" class:border-accent={forApp === o.app} class:text-fg={forApp === o.app} class:hairline={forApp !== o.app} class:text-mute={forApp !== o.app} aria-pressed={forApp === o.app} onclick={() => chooseFor(o.app)}>{o.label}</button>
-              {/each}
-            </div>
-            <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
-              <div class="qr w-[180px] flex-none rounded-xl p-2" style="background: var(--color-paper)" role="img" aria-label={t("Pairing code")}>{@html pairSvg}</div>
-              <div class="min-w-0 flex-1 text-[13px] text-fg-2">
-                {#if chosenIsLocal}
-                  <p style="color: var(--color-ask)">{#each parts("This code points at {host}, which a phone can't reach. Put the control room on your private network first: {command} on this computer, then come back here and the code will point there by itself.", { host: new URL(chosen).host, command: `tailscale serve --bg ${s?.port ?? 4000}` }) as p}{#if p.name}<span class="mono">{p.text}</span>{:else}{p.text}{/if}{/each}</p>
-                {:else}
-                  {#if forApp}
-                    <p>{#each parts("Point the iPhone's camera at it: the Garu app opens, paired with {host}. The Android app can scan this one too.", { host: new URL(chosen).host }) as p}{#if p.name}<span class="mono">{p.text}</span>{:else}{p.text}{/if}{/each}</p>
-                  {:else}
-                    <p>{#each parts("Scan it with the Garu app on Android, or with any phone's camera to open {host} in its browser, signed in.", { host: new URL(chosen).host }) as p}{#if p.name}<span class="mono">{p.text}</span>{:else}{p.text}{/if}{/each} {t("For the iPhone app, switch the code above: its camera then opens the app instead of Safari.")}</p>
-                  {/if}
-                {/if}
-                <p class="mt-2 text-[12px] text-mute">{t("This code is a key. Anyone who scans it can approve actions as you.")}</p>
-                <div class="mt-3 flex flex-wrap gap-2">
-                  <button class="btn" onclick={copyLink}>{copied ? t("Copied") : t("Copy link")}</button>
-                  <span class="sr-only" role="status">{copied ? t("Link copied to the clipboard") : ""}</span>
-                  <button class="btn" onclick={() => (showToken = !showToken)}>{showToken ? t("Hide token") : t("Show token")}</button>
-                </div>
-                {#if showToken}<div class="mono mt-2 break-all rounded-lg border hairline bg-bg px-2.5 py-2 text-[12px] select-all">{pairToken}</div>{/if}
-                <p class="mt-2 text-[12px] text-mute">{t("Someone else saw it?")} <button class="tap underline hover:text-fg" onclick={() => (confirmRotate = true)} aria-expanded={confirmRotate}>{t("Make a new token")}</button>{#if rotated}<span class="ml-2" style="color: var(--color-ok)">{t("done — other devices are signed out")}</span>{/if}{#if pairError}<span class="ml-2" style="color: var(--color-bad)">{pairError}</span>{/if} {#if s}{#each parts("It lives in {path}.", { path: shortRoot(s.login.tokenPath) }) as p}{#if p.name}<span class="mono">{p.text}</span>{:else}{p.text}{/if}{/each}{/if}</p>
-                {#if confirmRotate}
-                  <div class="mt-3 rounded-lg border hairline bg-bg/40 p-3 text-[13px]">
-                    <p class="text-fg-2">{t("Make a new token? Every phone or computer signed in with the current one will have to scan again.")}</p>
-                    <div class="mt-2 flex flex-wrap gap-2">
-                      <button class="btn btn-bad" onclick={rotate}>{t("Make a new token")}</button>
-                      <button class="btn" onclick={() => (confirmRotate = false)}>{t("Cancel")}</button>
-                    </div>
-                  </div>
-                {/if}
-              </div>
-            </div>
-          {/if}
-        </div>
-      </div>
-    {/if}
 
     <!-- Advanced: the control room's own facts. Open on the desktop, folded on the phone. -->
     {#if !s}
@@ -444,7 +309,7 @@
   .cmd { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--color-panel-2); font-family: var(--font-mono); font-size: 12.5px; color: var(--color-fg-2); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
   .cmd.sans { font-family: inherit; font-size: 13px; }
   @media (prefers-reduced-motion: reduce) { .disc .chev { transition: none; } }
-  .qr :global(svg) { display: block; width: 100%; height: auto; }
+  .danger { background: color-mix(in oklab, var(--color-bad) 5%, transparent); border-bottom-left-radius: 18px; border-bottom-right-radius: 18px; }
   details > summary { list-style: none; }
   details > summary::-webkit-details-marker { display: none; }
   details > summary::before { content: "▸ " / ""; }
