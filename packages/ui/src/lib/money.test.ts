@@ -24,7 +24,7 @@ describe("money on the Settings and Cost pages", () => {
   it("labels gridlines so three never read the same, and never as $0 for a positive amount", () => {
     expect([0.025, 0.0167, 0.0083].map(gridMoney)).toEqual(["$0.025", "$0.017", "$0.0083"]);
     expect([0.00003, 0.00002, 0.00001].map(gridMoney)).toEqual(["$0.00003", "$0.00002", "$0.00001"]);
-    expect([0.5, 1, 12.5].map(gridMoney)).toEqual(["$0.50", "$1.00", "$13"]);
+    expect([0.5, 1, 12.5].map(gridMoney)).toEqual(["$0.50", "$1.00", "$13.00"]);
     expect(gridMoney(0)).toBe("$0");
   });
   it("says an average in cents with the precision it needs, never 0.0 for a positive amount", () => {
