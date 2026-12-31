@@ -26,6 +26,8 @@ export interface Match {
   intent: Intent;
   /** The words that said when, as typed, when Garu has to ask about them: "next Monday", "every other Friday", "today". */
   phrase?: string | null;
+  /** The sentence named more than one schedule ("tomorrow at 5 and every Friday at 9", "at 8 am and 6 pm"): this setup takes one at a time, so the choice is the person's. */
+  multiple?: boolean;
 }
 
 export const ORDER: Pick[] = ["bea", "tomay", "bull", "nudge", "atlas", "repo", "folder", "page", "remind"];
@@ -154,6 +156,64 @@ function scheduleOf(text: string): Sched {
   return said(null);
 }
 
+/** A match's span in the text, for telling two schedules apart. */
+type Span = { at: number; end: number; words: string };
+const spans = (rx: RegExp, s: string): Span[] => [...s.matchAll(new RegExp(rx.source, rx.flags.includes("g") ? rx.flags : rx.flags + "g"))].map((m) => ({ at: m.index ?? 0, end: (m.index ?? 0) + m[0].length, words: m[0] }));
+const overlaps = (a: Span, b: Span) => a.at < b.end && b.at < a.end;
+/** Every clock time in the text ("5 pm", "17:30", "at 5", "a las nueve y media", "noon"), overlapping forms counted once. */
+function clockSpans(text: string): Span[] {
+  const all = [
+    ...spans(/(?<![\w:$.])\d{1,2}(?:[:.]\d{2})?\s?[ap]\.?\s?m\b/g, text),
+    ...spans(/(?<![\w:$.])\d{1,2}:\d{2}(?![\w:])/g, text),
+    ...spans(new RegExp(`(?<![\\w-])(?:at(?: about| around)?|around|a las?|sobre las|half past) (?:\\d{1,2}|${Object.keys(NUM).join("|")})(?: y (?:media|cuarto))?(?! (?:${ANY}|things?|days?|hours?|minutes?|cosas|dias|horas|minutos)(?![\\w-]))(?![\\w%/-])`, "g"), text),
+    ...spans(re("noon|midday|mediodia|midnight|medianoche", "g"), text),
+  ].sort((a, b) => a.at - b.at);
+  const out: Span[] = [];
+  for (const s of all) { const last = out.at(-1); if (last && overlaps(last, s)) { last.end = Math.max(last.end, s.end); last.words = text.slice(last.at, last.end); } else out.push({ ...s }); }
+  return out;
+}
+/** The schedule words of each kind Garu knows, with their spans, so a second kind in the same sentence can be seen. */
+const KINDS: [string, RegExp][] = [
+  ["hourly", re("hourly|(?:every|each|cada) (?:hour|hora)|once an hour|una vez (?:por|a la) hora", "g")],
+  ["weekday", re("weekdays?|work(?:ing)? ?days?|monday (?:to|through|thru) friday|entre semana|dias? (?:laborables?|habiles)|(?:de )?lunes a viernes", "g")],
+  ["weekend", re("(?:every|each|on|cada|los|todos los) (?:weekends?|fin(?:es)? de semana)|weekends|fines de semana", "g")],
+  ["weekly", re(`(?:${EVERY}|los) (?:${NAMES})|${DAY.map((w) => w[0]!.replace("?", "")).join("|")}|domingos|sabados|weekly|once a week|(?:every|each|cada) (?:week|semana)|semanal(?:mente)?|una vez (?:a la|por) semana`, "g")],
+  ["daily", re(`(?:${EVERY}) (?:days?|mornings?|afternoons?|evenings?|nights?|dias?|mananas?|tardes?|noches?)|daily|nightly|mornings|evenings|once a day|a diario|diari(?:o|a|amente)|una vez al dia`, "g")],
+];
+/** Between two schedule phrases, only a time, a conjunction or punctuation: they are two requests, not a schedule and a mention. */
+const JOINED = (between: string) => between.replace(/(?<![\w:$.])\d{1,2}(?:[:.]\d{2})?\s?[ap]\.?\s?m\b|(?<![\w:$.])\d{1,2}:\d{2}(?![\w:])|\b(?:at(?: about| around)?|around|a las?|sobre las|half past) (?:\d{1,2}|[a-z]+)(?: y (?:media|cuarto))?|\b(?:noon|midday|mediodia|midnight|medianoche|and|y|e|or|o|then|luego|also|tambien|de la (?:tarde|manana|noche)|in the (?:morning|afternoon|evening)|at night)\b|[,;]/g, " ").trim() === "";
+/**
+ * More than one schedule in the sentence: two clock times ("at 8 am and 6 pm"), or a second kind of schedule joined to
+ * the first by no more than a time and a conjunction ("tomorrow at 5 and every Friday", "every hour next Monday").
+ * A mention inside the job ("every Friday, remind me what's due tomorrow") has words between and is not one.
+ * Returns the phrases to quote, in order, or null.
+ */
+function manySchedules(text: string, sch: Sched): string[] | null {
+  if (!sch.said || sch.said === "manual") return null;
+  const plain = NO_URLS(text);
+  const clocks = clockSpans(plain);
+  if (clocks.length >= 2) return clocks.map((c) => c.words);
+  const primaryKind = sch.said.startsWith("weekly:") ? "weekly" : sch.said;
+  const rest = plain.replace(/\b(?:por|en|de) la manana\b/g, " ");
+  const found: [string, Span][] = [];
+  for (const [kind, rx] of KINDS) for (const s of spans(rx, plain)) found.push([kind, s]);
+  for (const s of spans(re(ONCE, "g"), rest)) found.push(["once", s]);
+  for (const s of spans(re("manana (?:por|en) la (?:manana|tarde|noche)", "g"), plain)) found.push(["once", s]);
+  for (const rx of MOMENTS) for (const s of spans(rx, plain)) found.push(["moment", s]);
+  for (const s of spans(SINGLE_DAY, plain)) found.push(["day", s]);
+  const primary = found.filter(([k]) => k === primaryKind).map(([, s]) => s);
+  if (!primary.length) return null;
+  // a shorter match inside a primary one ("friday" inside "every friday") is the same words, not a second schedule
+  const others = found.filter(([k, s]) => k !== primaryKind && !primary.some((p) => overlaps(p, s)));
+  for (const [, o] of others) {
+    for (const p of primary) {
+      const between = o.at < p.at ? plain.slice(o.end, p.at) : plain.slice(p.end, o.at);
+      if (JOINED(between)) return (o.at < p.at ? [o, p] : [p, o]).map((s) => s.words);
+    }
+  }
+  return null;
+}
+
 /**
  * The sentence lowered and stripped of accents character for character, the same length as typed, so the words a
  * pattern found can be quoted back as the person wrote them ("el próximo lunes", not "el proximo lunes"). Null when
@@ -237,6 +297,9 @@ export function match(sentence: string): Match {
   const day = schedule === "once" ? (re("tomorrow|manana").test(rest) && !re("(?:cada|esta|las|por las) manana").test(rest) ? "tomorrow" as const : re("today|tonight|hoy|esta (?:tarde|noche|manana)|this (?:morning|afternoon|evening)").test(rest) ? "today" as const : null) : null;
   // A one-time wish whose hour is only implied ("tonight", "tomorrow morning") is not placed: the hour is the person's to set.
   if (schedule === "once" && tod.assumed) time = null;
+  // Two schedules in one sentence: this setup takes one at a time, so nothing is chosen and both are quoted.
+  const many = sch.unsupported ? null : manySchedules(said, sch);
+  if (many) return { picks, schedule: null, time: null, negated, day: null, intent: "ambiguous", phrase: asTyped(sentence, many.join(", ")), multiple: true };
   // A one-time moment Garu can place is a day it knows (today, tomorrow) at a time; "today" alone or "at 5" alone is half of one.
   const intent: Intent = sch.unsupported ? "unsupported" : schedule === "once" ? (day && time ? "understood" : "ambiguous") : schedule ? "understood" : time ? "ambiguous" : "none";
   const raw = intent === "unsupported" ? sch.phrase : intent === "ambiguous" ? (schedule === "once" ? sch.phrase : tod.assumed ? tod.words : null) : null;
@@ -269,7 +332,8 @@ export function heardWords(m: Match, t: T): string {
   const what = m.picks.length ? `${list(m.picks.map((p) => WHAT[p]), t("or"))}${tail}` : sched ? sched.charAt(0).toUpperCase() + sched.slice(1) : "";
   const wont = m.negated.length ? t("It won't touch {things}.", { things: list(m.negated.map((n) => THING[n]), t("or")) }) : "";
   // Said when Garu can't set it up from here: the words are quoted, and the choice is the person's on the next screen.
-  const cant = m.intent === "unsupported" && m.phrase ? t("Garu can't set up “{phrase}” from here yet; you pick when on the next screen.", { phrase: m.phrase }) : "";
+  const cant = m.multiple ? t("More than one schedule in there ({phrase}); you choose which to set up first on the next screen.", { phrase: m.phrase ?? "" })
+    : m.intent === "unsupported" && m.phrase ? t("Garu can't set up “{phrase}” from here yet; you pick when on the next screen.", { phrase: m.phrase }) : "";
   return [what && (what.endsWith(".") ? what : `${what}.`), wont, cant].filter(Boolean).join(" ");
 }
 

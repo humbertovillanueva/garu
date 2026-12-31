@@ -202,6 +202,26 @@ describe("what a sentence asks for", () => {
     ["es", "Recuérdame más tarde llamar a papá", "unsupported", null, null, "más tarde"],
     ["en", "Remind me once to call Dad", "ambiguous", "once", null, "once"],
     ["es", "Léeme las noticias por la mañana", "ambiguous", null, "09:00", "por la mañana"],
+    // more than one schedule: nothing chosen, both quoted, the person picks one first
+    ["en", "Remind me tomorrow at 5 pm and every Friday at 9 am to call Dad", "ambiguous", null, null, "at 5 pm, at 9 am"],
+    ["en", "Remind me every Friday at 9 am and tomorrow at 5 pm to call Dad", "ambiguous", null, null, "at 9 am, at 5 pm"],
+    ["en", "Remind me every day at 8 am and 6 pm to take a walk", "ambiguous", null, null, "at 8 am, 6 pm"],
+    ["en", "Remind me tomorrow and every Friday to call Dad", "ambiguous", null, null, "tomorrow, every Friday"],
+    ["en", "Remind me every Friday and tomorrow to call Dad", "ambiguous", null, null, "every Friday, tomorrow"],
+    ["en", "Remind me every hour next Monday to stretch", "ambiguous", null, null, "every hour, next Monday"],
+    ["en", "Every weekday at 7 and on weekends at 9, read my page", "ambiguous", null, null, "at 7, at 9"],
+    ["es", "Recuérdame mañana a las 5 y cada viernes a las 9 llamar a papá", "ambiguous", null, null, "a las 5, a las 9"],
+    ["es", "Recuérdame cada viernes a las 9 y mañana a las 5 llamar a papá", "ambiguous", null, null, "a las 9, a las 5"],
+    ["es", "Recuérdame cada día a las 8 y a las 6 de la tarde dar un paseo", "ambiguous", null, null, "a las 8, a las 6"],
+    ["es", "Recuérdame mañana y cada viernes llamar a papá", "ambiguous", null, null, "mañana, cada viernes"],
+    // one schedule with a mention of another time in the job stays one
+    ["en", "Every Friday, remind me what's due tomorrow", "understood", "weekly:5", null],
+    ["en", "Every Monday tell me what's on this week and what was due yesterday", "understood", "weekly:1", null],
+    ["en", "Remind me every day at 5 to call Dad before dinner", "understood", "daily", "17:00"],
+    ["en", "New issues and pull requests on Mondays and Thursdays at 9:15", "understood", "weekly:1,4", "09:15"],
+    ["en", "Remind me at half past nine every morning", "understood", "daily", "09:30"],
+    ["es", "Cada viernes recuérdame lo que vence mañana", "understood", "weekly:5", null],
+    ["es", "Recuérdame todas las noches a las nueve y media tomar la pastilla", "understood", "daily", "21:30"],
     // and these still read as they did
     ["en", "Tidy my downloads on weekends", "understood", "weekend", null],
     ["en", "Watch https://github.com/sveltejs/svelte once a week", "understood", "weekly:1", null],
@@ -218,11 +238,21 @@ describe("what a sentence asks for", () => {
         expect(m.time).toBe(time);
         if (phrase !== undefined) expect(m.phrase).toBe(phrase);
         if (intent === "unsupported") expect(m.phrase).toBeTruthy();
+        if (intent !== "ambiguous" || schedule !== null) expect(m.multiple).toBeUndefined();
         if (intent === "unsupported" || intent === "ambiguous") expect(mustChoose(m)).toBe(true);
         if (intent === "none") expect(mustChoose(m)).toBe(false);
         if (intent === "understood") expect(mustChoose(m)).toBe(schedule === "once");
       });
     }
+    it("more than one schedule is said so on the first screen", () => {
+      for (const s of ["Remind me tomorrow at 5 pm and every Friday at 9 am to call Dad", "Remind me every day at 8 am and 6 pm to take a walk", "Remind me every hour next Monday to stretch", "Recuérdame mañana y cada viernes llamar a papá", "Every weekday at 7 and on weekends at 9, read my page"])
+        expect(match(s).multiple, s).toBe(true);
+      for (const s of ["Every Friday, remind me what's due tomorrow", "Remind me every day at 5 to call Dad before dinner", "Remind me tomorrow at 5 pm to call Dad", "Remind me at 5 to call Dad", "Remind me next Monday at 5 pm to call Dad"])
+        expect(match(s).multiple, s).toBeUndefined();
+      expect(heardWords(match("Remind me tomorrow at 5 pm and every Friday at 9 am to call Dad"), t)).toBe("a reminder. More than one schedule in there (at 5 pm, at 9 am); you choose which to set up first on the next screen.");
+      expect(mustChoose(match("Remind me every day at 8 am and 6 pm to take a walk"))).toBe(true);
+      expect(firstRunOnce(match("Remind me tomorrow and every Friday to call Dad"), "manual", "call Dad")).toEqual({ say: "call Dad", time: null, day: null, phrase: "tomorrow, every Friday" });
+    });
     it("the words are quoted as typed, accents and case kept, and the heard line says they can't be set up", () => {
       const m = match("Recuérdame el PRÓXIMO lunes a las 5 de la tarde");
       expect(m.phrase).toBe("el PRÓXIMO lunes");
@@ -302,6 +332,9 @@ describe("the words of a reminder", () => {
     for (const s of ["Recuérdame el lunes a las 5 de la tarde llamar a papá", "Recuérdame el 15 de enero a las 5 de la tarde llamar a papá", "Recuérdame mañana a las 5 llamar a papá", "Recuérdame el lunes y el jueves llamar a papá", "Recuérdame pasado mañana a las 5 de la tarde llamar a papá", "Recuérdame cada dos viernes a las 5 de la tarde llamar a papá"])
       expect(say(s), s).toBe("llamar a papá");
     expect(say("Remind me every day at 17:30 to stand up")).toBe("stand up");
+    expect(say("Remind me tomorrow at 5 pm and every Friday at 9 am to call Dad")).toBe("call Dad");
+    expect(say("Remind me every day at 8 am and 6 pm to take a walk")).toBe("take a walk");
+    expect(say("Recuérdame mañana a las 5 y cada viernes a las 9 llamar a papá")).toBe("llamar a papá");
   });
   it("is empty when nothing was taken out, so the page keeps the sentence", () => {
     expect(say("call Dad")).toBe("");
