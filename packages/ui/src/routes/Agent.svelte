@@ -16,7 +16,7 @@
   import { KIND_COLOR } from "../lib/colors";
   import Status from "../lib/components/Status.svelte";
   import Decision from "../lib/components/Decision.svelte";
-  import { policyWords } from "@garu/kernel/words";
+  import { contractWords, otherwiseWords } from "../lib/contract";
   import Budget from "../lib/components/Budget.svelte";
   import Timeline from "../lib/components/Timeline.svelte";
   import ReviewCard from "../lib/components/ReviewCard.svelte";
@@ -102,15 +102,16 @@
   // The message box keeps its draft for this agent while you look at a run or another view and come back.
   const noteKey = $derived(`garu.draft.${name}`);
   // The policy in plain words: what it does on its own, what it asks about, what it never does, how the file ends.
+  // The same sentences the New Agent page showed before the file was written (lib/contract.ts), so nothing reads differently once it exists.
   const words = $derived.by(() => {
     if (!a?.policy) return null;
-    const w = policyWords(a.policy.list);
-    const list = (xs: { tool: string; when?: string }[]) => xs.map((x) => (x.when ? t("{tool} when {condition}", { tool: x.tool, condition: x.when }) : x.tool)).join(", ");
+    const c = contractWords(a.policy.list as Parameters<typeof contractWords>[0], {}, t);
+    const list = (xs: { text: string }[]) => xs.map((x) => x.text).join(", ");
     const parts: string[] = [];
-    if (w.allows.length) parts.push(t("On its own: {list}", { list: list(w.allows) }));
-    if (w.asks.length) parts.push(t("Asks you first: {list}", { list: list(w.asks) }));
-    if (w.blocks.length) parts.push(t("Never: {list}", { list: list(w.blocks) }));
-    parts.push(w.otherwise === "block" ? t("Anything else: blocked") : w.otherwise === "allow" ? t("Anything else: allowed without asking") : t("Anything else: asks you"));
+    if (c.own.length) parts.push(t("On its own: {list}", { list: list(c.own) }));
+    if (c.approval.length) parts.push(t("Asks you first: {list}", { list: list(c.approval) }));
+    if (c.blocked.length) parts.push(t("Never: {list}", { list: list(c.blocked) }));
+    parts.push(otherwiseWords(c.otherwise, t));
     return parts;
   });
   // "Sign in again": the tab is opened on the click (a browser only allows that), then pointed at the
