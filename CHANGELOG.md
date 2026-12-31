@@ -2,6 +2,32 @@
 
 Every change to Garu, by day, newest first: each line is one commit's title, as the history has it. Written by `node scripts/changelog.mjs`.
 
+## 2026-12-31
+
+- agent page: the rules in three groups of sentences, shared with the page that writes them
+- control room: a preview of the file before it exists, and a create that writes exactly what was read
+- new agent: describe the task first, then one screen that says what it will do before anything is written
+- agent page: the first minute after Create, and the doors to the new page
+- first minute: a run the page's list has moved past, and one tool call
+- new agent: what the review found
+- new agent: a schedule the sentence names but Garu can't set up is quoted back, never swapped for the template's default
+- control room: a moment named on the scheduler's clock
+- zone: the four helpers the agent page and format.ts already had, back beside the new ones
+- new agent: the When section leaves the choice open when the sentence's words can't be set up, and says why in them
+- first minute: the one-time Routine is offered on the scheduler's clock, with the whole date, and never on a guessed day
+- new agent: the reminder's words leave out the when that Garu quoted back, and the time of day
+- first minute: "Set the Routine…" lands on the Routines panel
+- control room: a spare name when every name of a face is taken
+- new agent: a repeat the sentence named wins over a stray moment in its job, and the phrasings that still fell through are quoted back
+- zone: an hour the clock skips lands an hour later, and a wall clock typed in a field becomes an instant
+- new agent: the reminder's words are one tested function, and the record carries when Create was pressed
+- first minute: the clock moves on its own, "tomorrow" is the day it was typed, and an unknown zone is called this device's clock
+- agent page: a one-off Routine is typed on the scheduler's clock
+- dev page: the proxy keeps the page's own Host, so the control room still sees it as local
+- new agent: two schedules in one sentence are said so, and neither is chosen
+- new agent: the When section says it found more than one schedule, and that this setup takes one at a time
+- new agent: "tomorrow" stays in a repeat's message
+
 ## 2026-12-30
 
 - run page: the headline follows the record, a named call is selected but not opened, the keyboard lands where it looks
@@ -17,6 +43,9 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - inbox: the wider permission in full view and in plain words, one gate for every yes, and a bulk decision you read before it happens
 - inbox: a bulk plan goes stale on an edit, a permission waits for one, and a grant says its own length
 - inbox: a permission's length is said exactly as it was given
+- changelog: the inbox
+- scaffold: a watcher may keep its notebook on its own, and the cap's comment tells the truth
+- new agent: what a sentence asks for, how a schedule is said, and one value for each thing you edit
 
 ## 2026-12-29
 
