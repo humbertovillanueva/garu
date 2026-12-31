@@ -8,7 +8,8 @@
   import { api, live, loader } from "../lib/api.svelte";
   import LoadError from "../lib/components/LoadError.svelte";
   import Icon from "../lib/components/Icon.svelte";
-  import { localDay } from "../lib/format";
+  import { localDay, cronLabel } from "../lib/format";
+  import { href } from "../lib/router.svelte";
   import { money, gridMoney } from "../lib/money";
   import { headline, contextLine, budgetWords, agentLine, segmentWords, providerWord, isLocal } from "../lib/costWords";
   import type { Sentence } from "../lib/setupWords";
@@ -106,6 +107,7 @@
     if (selectedDay) { const r = focusAgent ? selectedRows.find((x) => x.agent === focusAgent) : null; return r ? segmentWords(r, dayShort(selectedDay), t) : t("{day} · {usd} · {runs}", { day: dayShort(selectedDay), usd: money(selectedRows.reduce((s, x) => s + x.costUsd, 0)), runs: selectedRows.reduce((s, x) => s + x.runs, 0) === 1 ? t("1 run") : t("{n} runs", { n: selectedRows.reduce((s, x) => s + x.runs, 0) }) }); }
     return isApp ? t("Tap a day to read it.") : t("Hover or use the arrow keys to read a day; press a day to select it.");
   });
+  const tableRows = $derived((rows ?? []).filter((r) => !focusAgent || r.agent === focusAgent).slice().sort((a, b) => b.day.localeCompare(a.day) || agentOrder.indexOf(a.agent) - agentOrder.indexOf(b.agent)));
   const viewRunsHref = $derived(selectedDay ? `#/runs?day=${selectedDay}${focusAgent ? `&agent=${encodeURIComponent(focusAgent)}` : ""}` : null);
   // Three dashed gridlines with their values, two significant digits each, so no two read the same.
   const gridLines = $derived([1, 2 / 3, 1 / 3].map((f) => ({ top: (1 - f) * 100, label: gridMoney(maxDay * f) })));
@@ -137,13 +139,15 @@
   // Back from a run lands here with the day in the address: the focus returns to that day's bar.
   $effect(() => { if (rows && selectedDay && chartEl && document.activeElement === document.body) { void tick().then(() => { const b = segmentsIn(chartEl!).find((x) => x.dataset.day === selectedDay); b?.focus({ preventScroll: true }); }); } });
   // One row per agent: its spend and runs over the window, and a small bar per day, scaled to that agent's busiest day.
-  const perAgent = $derived(agentOrder.map((agent) => {
+  const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+  const allAgents = $derived([...agentOrder, ...live.agents.map((a) => a.name).filter((n) => !agentOrder.includes(n)).sort()]);
+  const perAgent = $derived(allAgents.map((agent) => {
     const mine = (rows ?? []).filter((r) => r.agent === agent);
     const byD = new Map(mine.map((r) => [r.day, r]));
     const series = daysList.map((d) => byD.get(d) ?? { day: d, agent, costUsd: 0, runs: 0, unpriced: 0, capped: 0, blocked: 0, failed: 0 });
     const max = Math.max(1e-9, ...series.map((r) => r.costUsd));
     const a = live.agents.find((x) => x.name === agent);
-    return { agent, cost: mine.reduce((s, r) => s + r.costUsd, 0), runs: mine.reduce((s, r) => s + r.runs, 0), unpriced: mine.some((r) => r.unpriced > 0), stopped: mine.reduce((s, r) => s + r.capped + r.blocked + r.failed, 0), perDay: a?.budget?.maxRunsPerDay ?? null, series, max };
+    return { agent, cron: a?.cron ?? null, cost: mine.reduce((s, r) => s + r.costUsd, 0), runs: mine.reduce((s, r) => s + r.runs, 0), unpriced: mine.some((r) => r.unpriced > 0), stopped: mine.reduce((s, r) => s + r.capped + r.blocked + r.failed, 0), perDay: a?.budget?.maxRunsPerDay ?? null, series, max };
   }));
 </script>
 
@@ -231,26 +235,30 @@
       {/if}
     </div>
 
-    {#if rows.length}
+    <!-- Every agent, the ones with nothing in the period too, so a missing row never reads as a missing agent. -->
+    <h2 class="label"><Icon name="agents" size={14} />{t("By agent")}</h2>
     <div class="panel rise divide-y divide-line">
-      <h2 class="label px-4 pt-3 pb-2">{t("By agent")}</h2>
       {#each perAgent as p (p.agent)}
-        <div class="flex items-center gap-3 px-4 py-2.5">
+        <a class="row flex items-center gap-3 px-4 py-2.5 text-inherit no-underline" class:dim={focusAgent && focusAgent !== p.agent} href={href("agent", p.agent)} title={t("Opens {agent}'s page, under Limits", { agent: displayName(p.agent) })} aria-label={p.runs ? t("{agent}, {runs} runs, {usd} over {n} days", { agent: displayName(p.agent), runs: p.runs, usd: p.unpriced && p.cost === 0 ? t("no price list") : money(p.cost), n: days }) : t("{agent}, nothing in these {n} days", { agent: displayName(p.agent), n: days })}>
           <Mark name={p.agent} size={26} />
-          <div class="w-24 min-w-0 flex-none sm:w-36">
-            <div class="truncate text-[13.5px] font-medium">{displayName(p.agent)}</div>
-            <div class="text-[12px] text-mute">{agentLine(p.runs, p.perDay, p.stopped, p.unpriced, t)}</div>
-          </div>
-          <div class="flex h-8 min-w-0 flex-1 items-end gap-px sm:gap-[3px]" aria-hidden="true">
-            {#each p.series as r (r.day)}
-              <span class="min-w-0 flex-1 basis-0 rounded-sm" style="height: {Math.max(r.costUsd > 0 ? 8 : 3, Math.round((r.costUsd / p.max) * 100))}%; background: {r.costUsd > 0 ? colorFor(p.agent) : 'var(--color-line)'}"></span>
-            {/each}
-          </div>
-          <div class="w-16 flex-none text-right text-[13.5px] font-medium tabular-nums">{p.unpriced && p.cost === 0 ? "—" : money(p.cost)}</div>
-        </div>
+          {#if p.runs}
+            <div class="w-24 min-w-0 flex-none sm:w-40">
+              <div class="truncate text-[13.5px] font-medium">{displayName(p.agent)}</div>
+              <div class="text-[12px] text-mute">{agentLine(p.runs, p.perDay, p.stopped, p.unpriced, t)}</div>
+            </div>
+            <div class="spark flex h-8 min-w-0 flex-1 items-end gap-px sm:gap-[3px]" aria-hidden="true">
+              {#each p.series as r (r.day)}
+                <span class="min-w-0 flex-1 basis-0 rounded-sm" style="height: {Math.max(r.costUsd > 0 ? 8 : 3, Math.round((r.costUsd / p.max) * 100))}%; background: {r.costUsd > 0 ? barColor(p.agent) : r.runs > r.unpriced ? 'var(--color-line)' : 'var(--color-line-2)'}"></span>
+              {/each}
+            </div>
+            <div class="w-16 flex-none text-right text-[13.5px] font-medium tabular-nums">{p.unpriced && p.cost === 0 ? "—" : money(p.cost)}</div>
+          {:else}
+            <div class="min-w-0 flex-1 text-[13.5px]"><span class="font-medium">{displayName(p.agent)}</span> <span class="text-mute">· {t("nothing in these {n} days", { n: days })} · {p.cron ? t("runs {when}", { when: lc(cronLabel(p.cron)) }) : t("runs when you ask")}</span></div>
+          {/if}
+        </a>
       {/each}
+      <div class="px-4 py-2.5 text-[12.5px] text-mute">{t("Caps are set on each agent's page, under Limits.")}</div>
     </div>
-    {/if}
 
     <!-- The models, this month: the provider's word over the id, the estimate at full precision, the runs. -->
     {#if month && month.byModel.length}
@@ -266,26 +274,32 @@
       </div>
     {/if}
 
-    {#if rows.length}
-    <div class="panel overflow-hidden">
-      <table class="w-full text-[13px]">
-        <thead class="text-left text-[11px] uppercase tracking-wide text-mute">
-          <tr class="border-b hairline"><th scope="col" class="px-4 py-2.5 font-medium">{t("Day")}</th><th scope="col" class="px-3 py-2.5 font-medium">{t("Agent")}</th><th scope="col" class="px-3 py-2.5 text-right font-medium">{t("Runs")}</th><th scope="col" class="px-3 py-2.5 text-right font-medium">{t("Estimated")}</th></tr>
-        </thead>
-        <tbody>
-          {#each rows.slice().reverse() as r (r.day + r.agent)}
-            <tr class="border-b hairline last:border-0">
-              <td class="px-4 py-2 text-fg-2">{dayShort(r.day)}</td>
-              <td class="px-3 py-2"><span class="flex items-center gap-2"><Mark name={r.agent} size={18} />{displayName(r.agent)}</span></td>
-              <td class="px-3 py-2 text-right tabular-nums">{r.runs}</td>
-              <td class="px-3 py-2 text-right tabular-nums">{r.runs > r.unpriced ? money(r.costUsd, { detail: true }) : t("no price list")}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
-    {/if}
-    <p class="text-[12.5px] text-mute">{t("Every figure is an estimate from real token counts at list price. Your provider's invoice, credits or discounts may differ.")}{#if !isApp && month}{" "}<a class="underline decoration-mute underline-offset-2 hover:text-fg" href={"/api/runs.csv?month=" + month.month} download>{t("Download this month's runs as a spreadsheet (CSV)")}</a>{/if}</p>
+    <details class="rise" bind:open={dailyOpen}>
+      <summary class="cursor-pointer"><h2 class="label inline-flex"><span class="chev" aria-hidden="true">›</span><Icon name="table" size={14} />{t("Daily breakdown")}{#if focusAgent}{" · "}{displayName(focusAgent)}{/if}</h2></summary>
+      <div class="panel mt-2 overflow-hidden">
+        {#if tableRows.length}
+          <table class="w-full text-[13px]">
+            <thead class="text-left text-[11px] uppercase tracking-wide text-mute">
+              <tr class="border-b hairline"><th scope="col" class="px-4 py-2.5 font-medium">{t("Day")}</th><th scope="col" class="px-3 py-2.5 font-medium">{t("Agent")}</th><th scope="col" class="px-3 py-2.5 text-right font-medium">{t("Runs")}</th><th scope="col" class="px-3 py-2.5 text-right font-medium">{t("Estimated")}</th></tr>
+            </thead>
+            <tbody>
+              {#each tableRows as r (r.day + r.agent)}
+                <tr class="border-b hairline" class:bg-panel-3={selectedDay === r.day}>
+                  <td class="px-4 py-2 text-fg-2">{dayShort(r.day)}</td>
+                  <td class="px-3 py-2"><span class="flex items-center gap-2"><Mark name={r.agent} size={18} />{displayName(r.agent)}</span></td>
+                  <td class="px-3 py-2 text-right tabular-nums">{r.runs}</td>
+                  <td class="px-3 py-2 text-right tabular-nums">{r.runs > r.unpriced ? money(r.costUsd, { detail: true }) : t("no price list")}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {:else}
+          <p class="px-4 py-3 text-[13px] text-mute">{t("Nothing in these days.")}</p>
+        {/if}
+        <div class="border-t hairline px-4 py-2.5 text-[12.5px] text-mute">{t("Four decimals here; the spreadsheet has every digit.")}{#if !isApp && month}{" · "}<a class="underline decoration-mute underline-offset-2 hover:text-fg" href={"/api/runs.csv?month=" + month.month} download>{t("Download this month's runs as a spreadsheet (CSV)")}</a>{/if}</div>
+      </div>
+    </details>
+    <p class="text-[12.5px] text-mute">{t("Every figure is an estimate from real token counts at list price. Your provider's invoice, credits or discounts may differ.")}</p>
   {/if}
 </section>
 
@@ -308,6 +322,12 @@
   .seg-bar:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 1px; }
   .bars.focused .seg-bar { opacity: .22; }
   .bars.focused .seg-bar.hit { opacity: 1; }
+  .row.dim { opacity: .45; }
+  details > summary { list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary .chev { display: inline-block; transition: transform .18s ease; }
+  details[open] > summary .chev { transform: rotate(90deg); }
+  @media (max-width: 320px) { .spark { display: none; } }
   @media (max-width: 640px) { .chartbox { padding-left: 40px; } .chartbox > div:first-child { left: 40px; } .chartbox span.-left-\[52px\] { left: -40px; width: 34px; font-size: 10px; } }
   @media (max-width: 320px) { .chartbox { padding-left: 0; } .chartbox > div:first-child { display: none; } }
   @media (prefers-reduced-motion: reduce) { .seg-bar { transition: none; } }
