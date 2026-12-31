@@ -47,6 +47,8 @@ export interface ScaffoldAnswers {
   maxRunsPerDay?: number | null;
   /** A notebook between runs: garu.remember asks, garu.forget is allowed. */
   memory?: boolean;
+  /** A watcher's notebook is its memory of what it last saw, so its notes may be written without asking; "ask" otherwise. */
+  memoryWrite?: "ask" | "allow";
   /** Repo-relative path to the fetch server, so the generated file works from the repo root. */
   fetchServerPath?: string;
 }
@@ -158,7 +160,7 @@ export function renderGarufile(a: ScaffoldAnswers): string {
   out.push(``);
   if (a.maxCostUsd !== null || a.maxRunsPerDay) {
     out.push(`budget:`);
-    if (a.maxCostUsd !== null) out.push(`  maxCostUsd: ${a.maxCostUsd}        # ${t("a run stops before it crosses this")}`);
+    if (a.maxCostUsd !== null) out.push(`  maxCostUsd: ${a.maxCostUsd}        # ${t("checked after each model response that calls tools; a run stops once its estimate reaches this")}`);
     if (a.maxRunsPerDay) out.push(`  maxRunsPerDay: ${a.maxRunsPerDay}         # ${t("after that many runs in a day it says \"Done for today\"")}`);
     out.push(``);
   }
@@ -236,10 +238,16 @@ export function renderGarufile(a: ScaffoldAnswers): string {
     if (a.fs.write === "ask") out.push(`    reason: creating a folder`);
   }
   if (a.memory) {
-    out.push(`  # ${t("Its notebook: a note shapes every later run, so writing one asks; dropping one is fine.")}`);
-    out.push(`  - tool: "garu.remember"`);
-    out.push(`    action: ask`);
-    out.push(`    reason: a note in its memory`);
+    if (a.memoryWrite === "allow") {
+      out.push(`  # ${t("Its notebook is how it knows what it saw last time, so it may write a note on its own; you read and edit them on its page.")}`);
+      out.push(`  - tool: "garu.remember"`);
+      out.push(`    action: allow`);
+    } else {
+      out.push(`  # ${t("Its notebook: a note shapes every later run, so writing one asks; dropping one is fine.")}`);
+      out.push(`  - tool: "garu.remember"`);
+      out.push(`    action: ask`);
+      out.push(`    reason: a note in its memory`);
+    }
     out.push(`  - tool: "garu.forget"`);
     out.push(`    action: allow`);
   }

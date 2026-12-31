@@ -60,6 +60,18 @@ describe("garu new scaffold", () => {
     expect(plain.policy.some((r) => r.tool.startsWith("garu."))).toBe(false);
   });
 
+  it("a watcher's notebook may be written without asking, when asked for; the default still asks", () => {
+    const watcher = parseGarufile(renderGarufile({ ...base, memory: true, memoryWrite: "allow" }), "agents/sage/Garufile.yaml");
+    const rule = (g: typeof watcher, tool: string) => g.policy.find((r) => r.tool === tool)?.action;
+    expect(rule(watcher, "garu.remember")).toBe("allow");
+    expect(rule(watcher, "garu.forget")).toBe("allow");
+    const asking = parseGarufile(renderGarufile({ ...base, memory: true }), "agents/sage/Garufile.yaml");
+    expect(rule(asking, "garu.remember")).toBe("ask");
+    // the cap's comment tells the truth about when it is checked
+    expect(renderGarufile(base)).toContain("checked after each model response that calls tools");
+    expect(renderGarufile(base)).not.toContain("before it crosses");
+  });
+
   it("writes allowed inside the folder when asked for", () => {
     const g = parseGarufile(renderGarufile({ ...base, fs: { path: "./ws", write: "allow" }, schedule: { cron: "*/30 * * * *" } }));
     expect(new PolicyEngine(g.policy).decide({ server: "fs", tool: "write_file", args: { path: "a", content: "" } }).action).toBe("allow");
