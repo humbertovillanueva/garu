@@ -12,7 +12,7 @@
   import Creature from "../Creature.svelte";
   import type { InstallPreview, NewAgentOptions, NewPreview } from "../../types";
   import { contractWords, otherwiseWords, type Line } from "../../contract";
-  import { TEMPLATES, CHIPS, bodyOf, blocker, cronOf, deriveJob, rewriteJob, whenFromSaid, sameWhen, runsFor, hourlyStopsAt, folderName, hostOf, clockWords, scheduleWords, type Config, type Kind, type When, type Template, type Match, type Start } from "../../newAgent";
+  import { TEMPLATES, CHIPS, bodyOf, blocker, cronOf, deriveJob, rewriteJob, whenFromSaid, sameWhen, mustChoose, customStart, firstRunOnce, runsFor, hourlyStopsAt, folderName, hostOf, clockWords, scheduleWords, type Config, type Kind, type When, type Template, type Match, type Start } from "../../newAgent";
 
   let { start, opts, scratchName, onBack }: { start: Start; opts: NewAgentOptions; scratchName: string; onBack: () => void } = $props();
 
@@ -43,12 +43,14 @@
   const saidWhen = said ? whenFromSaid(said.schedule, said.time) : { when: null, once: false };
   /** A one-time wish in the sentence: no schedule is chosen for the person; they pick one, or set a Routine after. */
   const once = saidWhen.once;
+  /** The sentence said something about when that the page can't turn into a schedule by itself (a one-time wish, words Garu can't set up, half of a moment): nothing is chosen for the person, and the template's default never stands in. */
+  const choose = mustChoose(said);
   const kindOf = (k: Kind) => opts.kinds.find((x) => x.kind === k);
   let c = $state<Config>({
     template, kind: def.kind, name: look?.name ?? (template === "blank" ? scratchName : kindOf(def.kind)?.suggested ?? def.kind), tagline: def.tagline(t),
     job: "", where: { folder: "", write: false, repo: guess.repo ?? "", url: guess.url ?? "", say: guess.say ?? "" },
-    when: once ? null : saidWhen.when ?? def.when, model: firstModel?.model ?? "", priced: modelKind(firstModel?.model ?? "") === "priced",
-    cap: modelKind(firstModel?.model ?? "") === "priced" ? 0.05 : null, runs: runsFor(once ? null : saidWhen.when ?? def.when), memory: def.memory, ...(def.memoryWrite ? { memoryWrite: def.memoryWrite } : {}),
+    when: choose ? null : saidWhen.when ?? def.when, model: firstModel?.model ?? "", priced: modelKind(firstModel?.model ?? "") === "priced",
+    cap: modelKind(firstModel?.model ?? "") === "priced" ? 0.05 : null, runs: runsFor(choose ? null : saidWhen.when ?? def.when), memory: def.memory, ...(def.memoryWrite ? { memoryWrite: def.memoryWrite } : {}),
     web: false, hosts: "", fs: false, channel: "",
   });
   // The defaults the Reset links return to. The folder's default follows the name until the person types one.
@@ -125,6 +127,15 @@
   const scheduleLine = $derived(cron ? cronLabel(cron) : t("Runs when you ask"));
   const nextWords = $derived(nextAt ? t("Next run {when} ({zone} time)", { when: humanTime(nextAt), zone }) : cron ? (opts.up === false ? t("Schedules are off on this computer right now; it still runs when you ask.") : "") : t("It runs when you press Run now or send it a message."));
   const disagree = $derived(said?.schedule && !once && c.when && !sameWhen(c.when, saidWhen.when) ? scheduleWords(said, t) : "");
+  // Why the schedule is left open: the sentence's own words, quoted, and what the person can do about it. Never a guess in their place.
+  const askWhy = $derived.by(() => {
+    if (!said || !choose) return "";
+    const time = said.time ? clockWords(said.time, t) : "";
+    if (said.intent === "unsupported") return t("Your sentence says “{phrase}”, which Garu can't set up from here yet. Pick how often it repeats, or choose “Only when I ask” and set a one-time Routine with the exact date on its page after.", { phrase: said.phrase ?? "" });
+    if (once && said.day && time) return t("Your sentence asks for one time, {day} at {time}. That isn't a schedule: choose “Only when I ask” and Garu offers that one-time Routine on its page after, or pick how often it repeats.", { day: said.day === "tomorrow" ? t("tomorrow") : t("today"), time });
+    if (once) return t("Your sentence says “{phrase}” but not exactly when. Pick how often it repeats, or choose “Only when I ask” and set a one-time Routine with the exact date and time on its page after.", { phrase: said.phrase ?? "" });
+    return t("Your sentence names {time} but not which days. Pick below; “Another time…” starts at {time}.", { time });
+  });
   const capNow = $derived<number | null>(look ? look.budget?.maxCostUsd ?? null : c.cap);
   const spendWords = $derived(mKind === "local" ? t("Runs on this computer; nothing is billed.") : mKind === "unpriced" ? t("No price list for this model, so Garu can't estimate a cost; only the runs-a-day limit applies.") : capNow === null ? t("No cap per run is set in its file; only the runs-a-day limit applies.") : t("Garu checks the estimated cost after each model response that requests tools and stops the run once it passes {cap}; a response can take you over.", { cap: `$${capNow.toFixed(2)}` }));
   const runsWords = $derived.by(() => { const n = look ? look.budget?.maxRunsPerDay ?? null : c.runs; return n === null ? t("No limit on runs a day.") : n === 1 ? t("1 run a day.") : t("{n} runs a day.", { n }); });
@@ -145,7 +156,8 @@
       let made: { name: string };
       if (look) made = await api.install(look.source, renamed || undefined);
       else made = await api.createAgent({ ...body!, fingerprint: preview!.fingerprint });
-      try { sessionStorage.setItem("garu.justMade", JSON.stringify({ name: made.name, template: look ? "catalog" : template, once: once && said?.time ? { say: (c.where.say || sentence).trim(), time: said.time, day: said.day ?? null } : null })); sessionStorage.removeItem("garu.newagent"); sessionStorage.removeItem("garu.draft"); } catch { /* fine */ }
+      // The strip hears of a one-time wish only when "Only when I ask" was chosen: a repeat chosen on purpose is the answer.
+      try { sessionStorage.setItem("garu.justMade", JSON.stringify({ name: made.name, template: look ? "catalog" : template, once: look ? null : firstRunOnce(said, c.when, (c.where.say || sentence).trim()) })); sessionStorage.removeItem("garu.newagent"); sessionStorage.removeItem("garu.draft"); } catch { /* fine */ }
       announce(t("{name} is here.", { name: displayName(made.name) }));
       await refreshCore();
       location.hash = href("agent", made.name);
@@ -287,16 +299,14 @@
 
     <!-- When -->
     <section>
-      <div class="flex items-center justify-between"><h2 class="text-[15px] font-semibold">{t("When")}</h2>{#if !look && !sameWhen(c.when, defaults.when) && !once}<button type="button" class="tap text-[12.5px] hover:text-fg" style="color: var(--color-accent)" onclick={() => { setWhen(defaults.when); custom = false; }}>{t("Reset")}</button>{/if}</div>
+      <div class="flex items-center justify-between"><h2 class="text-[15px] font-semibold">{t("When")}</h2>{#if !look && !sameWhen(c.when, defaults.when) && !choose}<button type="button" class="tap text-[12.5px] hover:text-fg" style="color: var(--color-accent)" onclick={() => { setWhen(defaults.when); custom = false; }}>{t("Reset")}</button>{/if}</div>
       {#if look}
         <p class="mt-2 text-[14px] text-fg-2">{cronLabel(look.cron ?? null)} · {t("change it on its page after.")}</p>
       {:else}
-        {#if once}
-          <p class="mt-2 text-[13.5px]" style="color: var(--color-ask)">{said?.time ? t("One-time reminders aren't a schedule here. Pick how often it repeats, or choose “Only when I ask” and set a one-time Routine for {time} on its page after.", { time: clockWords(said.time, t) }) : t("One-time reminders aren't a schedule here. Pick how often it repeats, or choose “Only when I ask” and set a one-time Routine on its page after.")}</p>
-        {/if}
+        {#if askWhy}<p class="mt-2 text-[13.5px]" style="color: var(--color-ask)" role="status">{askWhy}</p>{/if}
         <div class="mt-2 flex flex-wrap gap-2" role="group" aria-label={t("When")}>
           {#each CHIPS as ch (ch.key)}<button type="button" class="chip chip-tap min-h-11" class:chip-on={sameWhen(c.when, ch.when) && !custom} aria-pressed={sameWhen(c.when, ch.when) && !custom} onclick={() => { setWhen(ch.when); custom = false; }}>{ch.when === "manual" ? t("Only when I ask") : chipWords(ch.when)}</button>{/each}
-          <button type="button" class="chip chip-tap min-h-11" class:chip-on={custom} aria-pressed={custom} onclick={() => { custom = true; if (!c.when || typeof c.when !== "object") setWhen({ days: "daily", hour: 9 }); }}>{t("Another time…")}</button>
+          <button type="button" class="chip chip-tap min-h-11" class:chip-on={custom} aria-pressed={custom} onclick={() => { custom = true; if (!c.when || typeof c.when !== "object") setWhen(customStart(said)); }}>{t("Another time…")}</button>
         </div>
         {#if custom}
           <div class="mt-2 flex flex-wrap items-center gap-2 text-[13.5px]">
