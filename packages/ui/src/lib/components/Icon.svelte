@@ -1,6 +1,6 @@
 <script lang="ts">
   /** Small stroke icons for navigation. One file, no icon library. */
-  let { name, size = 22 }: { name: "home" | "inbox" | "agents" | "runs" | "cost" | "settings" | "clock" | "shield" | "spark" | "key" | "globe" | "play" | "send" | "chevron" | "help" | "info" | "flag" | "phone" | "sliders"; size?: number } = $props();
+  let { name, size = 22 }: { name: "home" | "inbox" | "agents" | "runs" | "cost" | "settings" | "clock" | "shield" | "spark" | "key" | "globe" | "play" | "send" | "chevron" | "help" | "info" | "flag" | "phone" | "sliders" | "alert" | "archive" | "wrench" | "table" | "chart"; size?: number } = $props();
 </script>
 
 <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -42,5 +42,15 @@
     <rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 17.5h2" />
   {:else if name === "sliders"}
     <path d="M5 7h8M17 7h2M5 12h2M11 12h8M5 17h11M20 17h-1" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="18" cy="17" r="2" />
+  {:else if name === "alert"}
+    <circle cx="12" cy="12" r="8.5" /><path d="M12 8v4.5M12 15.5h.01" stroke-width="2.2" />
+  {:else if name === "archive"}
+    <rect x="3.5" y="4.5" width="17" height="4" rx="1" /><path d="M5.5 8.5v10a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-10M10 12.5h4" />
+  {:else if name === "wrench"}
+    <path d="M14.7 6.3a4 4 0 0 0 5 5L13 18a2 2 0 0 1-3 0l-1-1a2 2 0 0 1 0-3l6.7-7.7z" /><path d="M14.7 6.3 18 3" />
+  {:else if name === "table"}
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2" /><path d="M3.5 10.5h17M9.5 10.5v8M15.5 10.5v8" />
+  {:else if name === "chart"}
+    <path d="M4 19h16M7 16V9M12 16V5M17 16v-6" />
   {/if}
 </svg>

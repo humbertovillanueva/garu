@@ -63,7 +63,7 @@
   const perAgent = $derived(agentOrder.map((agent) => {
     const mine = (rows ?? []).filter((r) => r.agent === agent);
     const byD = new Map(mine.map((r) => [r.day, r]));
-    const series = daysList.map((d) => byD.get(d) ?? { day: d, agent, costUsd: 0, runs: 0 });
+    const series = daysList.map((d) => byD.get(d) ?? { day: d, agent, costUsd: 0, runs: 0, unpriced: 0, capped: 0, blocked: 0, failed: 0 });
     const max = Math.max(1e-9, ...series.map((r) => r.costUsd));
     return { agent, cost: mine.reduce((s, r) => s + r.costUsd, 0), runs: mine.reduce((s, r) => s + r.runs, 0), series, max };
   }));

@@ -9,10 +9,14 @@
   import { build, forget, isApp, markIntroSeen, server } from "../lib/server.svelte";
   import { prefs, setPref } from "../lib/prefs.svelte";
   import { usd, buildText, humanTime } from "../lib/format";
+  import { displayName } from "../lib/text";
   import { latest } from "../lib/whatsnew";
   import { haptic } from "../lib/native";
   import { appPairLink } from "../lib/pairlink";
   import { t, parts } from "../lib/i18n.svelte";
+  import { ladder, statusLine, type SetupFacts, type Sentence } from "../lib/setupWords";
+  import { ticker } from "../lib/clock.svelte";
+  import { build as buildStamp } from "../lib/server.svelte";
   // The two things that can't be undone ask inline, in the page's own style, instead of with the browser's dialog.
   let confirmForget = $state(false);
   function unpair() {
@@ -34,6 +38,21 @@
   const load = loader();
   $effect(() => { live.tick; load(api.settings(), (v) => { s = v; error = null; }, (m) => (error = m)); });
   const shortRoot = (p: string) => p.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~");
+
+  // The page in sentences: the facts the words module reads, from the settings, the live stream and the agents in memory.
+  const facts = $derived<SetupFacts | null>(s ? {
+    version: s.version, user: s.user, up: s.up, reachable: s.reachable ?? "none", reachLostAt: live.reach?.since ?? null, connected: live.connected, tokenLogin: !s.login.direct && !isApp, app: isApp,
+    askTimeoutMin: s.askTimeoutMin, askHoldMin: s.askHoldMin, notify: s.notify, weekly: s.weekly, monthlyBudgetUsd: s.monthlyBudgetUsd, pruneDays: s.pruneDays, backupDays: s.backup?.days ?? null, root: shortRoot(s.root), host: `${s.host}:${s.port}`,
+    providers: s.providers, env: s.env, remotes: s.remotes.map((r) => ({ agent: r.agent, server: r.server, auth: r.auth, signedIn: r.signedIn, signedInAt: r.signedInAt })), now: ticker.now,
+  } : null);
+  /** A moment for the middle of a sentence: humanTime's words with a small first letter ("yesterday 10:42 PM", "Mon 2:00 AM"). */
+  const whenWord = (iso: string) => { const w = humanTime(iso); return w.charAt(0).toLowerCase() + w.slice(1); };
+  const fmt = $derived({ when: whenWord, build: /· ([0-9a-f]{7,})/.exec(buildStamp)?.[1] ?? buildStamp });
+  const rungs = $derived(facts ? ladder(facts, t, fmt) : []);
+  const status = $derived<Sentence[]>(facts ? statusLine(facts, rungs, t, fmt) : []);
+  // "Setup instructions ›": the one mark for every computer-only instruction, each row's own, none closing another.
+  let openCmds = $state<Record<string, boolean>>({});
+  const toggleCmd = (id: string) => { openCmds = { ...openCmds, [id]: !openCmds[id] }; };
 
   // Pairing: a sign-in link for this same address, as a QR code. Shown only when asked, since it is a key.
   let pairOpen = $state(false);
@@ -110,8 +129,55 @@
   }
 </script>
 
+{#snippet sentence(x: Sentence)}{#each x as p, i (i)}{#if p.href}<a href={p.href} title={p.title} class:strong={p.strong}>{p.text}</a>{:else if p.strong}<strong>{p.text}</strong>{:else}{p.text}{/if}{/each}{/snippet}
+{#snippet setupDisc(id: string, command: string, sans: boolean | undefined)}
+  <button type="button" class="disc tap" aria-expanded={Boolean(openCmds[id])} aria-controls={"cmd-" + id} onclick={() => toggleCmd(id)}><span>{t("Setup instructions")}</span><span class="chev" aria-hidden="true">›</span></button>
+{/snippet}
+{#snippet setupCmd(id: string, command: string, sans: boolean | undefined)}
+  {#if openCmds[id]}<div id={"cmd-" + id} class="cmd" class:sans>{command}</div>{/if}
+{/snippet}
+
 <section class="space-y-6">
-  <div class="rise"><h1 class="title">{t("Settings")}</h1></div>
+  <div class="rise">
+    <h1 class="title">{t("Settings")}</h1>
+    {#if status.length}
+      <p class="brief mt-3">{#each status as x, i (i)}{#if i}{" "}{/if}{@render sentence(x)}{/each}</p>
+    {:else if error}
+      <p class="brief mt-3">{isApp ? t("The details below need your computer.") : t("The details below need the control room.")} <span class="text-mute">{error}</span></p>
+    {/if}
+  </div>
+
+  {#if rungs.length}
+    <div id="needs">
+      <h2 class="label mb-2"><Icon name="alert" size={14} />{t("Needs attention")}</h2>
+      <div class="panel rise divide-y divide-line text-[14px]">
+        {#each rungs as r (r.key)}
+          <div class="row-plain px-4 py-3">
+            <div class="flex flex-wrap items-start gap-x-4 gap-y-2">
+              <div class="min-w-0 flex-1">
+                <p>{@render sentence(r.row)}</p>
+                {#if r.items}
+                  <ul class="mt-2 space-y-1.5">
+                    {#each r.items as it (it.agent + it.server)}
+                      <li class="flex flex-wrap items-center gap-x-3 gap-y-1"><span class="min-w-[140px] flex-1"><strong>{t("{agent}'s {server}", { agent: displayName(it.agent), server: it.server })}</strong> <span class="text-mute">{it.ended && it.since ? t(", ended {when}", { when: whenWord(new Date(Date.parse(it.since) + 7 * 86_400_000).toISOString()) }).replace(/^, /, "") : it.since ? t("signed in {when}", { when: whenWord(it.since) }) : ""}</span></span>{#if !isApp}<a class="link-accent text-[13.5px]" href={href("agent", it.agent)}>{t("Sign in again")}</a>{/if}</li>
+                    {/each}
+                  </ul>
+                {/if}
+                {#if isApp}<p class="mt-1 text-[13px] text-mute">{r.phone}</p>{/if}
+                {#if !isApp && r.command}{@render setupCmd(r.key, r.command, r.sans)}{/if}
+              </div>
+              {#if !isApp}
+                <div class="flex-none">
+                  {#if r.signIn}<a class="link-accent text-[13.5px]" href={href("agent", r.signIn)}>{t("Sign in again")}</a>
+                  {:else if r.command}{@render setupDisc(r.key, r.command, r.sans)}{/if}
+                </div>
+              {/if}
+            </div>
+          </div>
+        {/each}
+      </div>
+    </div>
+  {/if}
 
   <!-- This device, preferences and help render without the computer: a phone paired to an address that
        no longer answers must still be able to forget it, read Help or report the problem. -->
@@ -367,6 +433,17 @@
 </section>
 
 <style>
+  .brief a { text-decoration: underline dotted; text-decoration-color: color-mix(in oklab, var(--color-accent) 55%, transparent); text-underline-offset: 3px; }
+  .brief a:hover { text-decoration-style: solid; text-decoration-color: var(--color-accent); color: var(--color-fg); }
+  .link-accent { color: color-mix(in oklab, var(--color-accent) 62%, var(--color-fg)); }
+  .link-accent:hover { color: var(--color-fg); text-decoration: underline; text-underline-offset: 3px; }
+  .disc { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 6px; border-radius: 8px; color: var(--color-mute); font-size: 13.5px; white-space: nowrap; }
+  .disc:hover { color: var(--color-fg); background: var(--color-panel-3); }
+  .disc .chev { display: inline-block; transition: transform .18s ease; }
+  .disc[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  .cmd { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--color-panel-2); font-family: var(--font-mono); font-size: 12.5px; color: var(--color-fg-2); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cmd.sans { font-family: inherit; font-size: 13px; }
+  @media (prefers-reduced-motion: reduce) { .disc .chev { transition: none; } }
   .qr :global(svg) { display: block; width: 100%; height: auto; }
   details > summary { list-style: none; }
   details > summary::-webkit-details-marker { display: none; }

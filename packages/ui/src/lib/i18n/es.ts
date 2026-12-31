@@ -1616,6 +1616,9 @@ export const es: Record<string, string> = {
   "This is the demo. The agents, the mail and the people are made up; your own Garu runs on your computer.": "Esto es la demo. Los agentes, el correo y las personas son inventados; tu propio Garu corre en tu computadora.",
   "Leave the demo": "Salir de la demo",
   // Settings and Cost (the words modules)
+  "Setup instructions": "Instrucciones de configuración",
+  "Needs attention": "Necesita atención",
+  "signed in {when}": "iniciada {when}",
   ", ended {when}": ", terminó {when}",
   ", not signed in yet": ", sin iniciar sesión todavía",
   ", signed in {when} (Google ends it {ends})": ", iniciada {when} (Google la termina {ends})",
