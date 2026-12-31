@@ -330,7 +330,13 @@ describe("searching what the agents read and wrote", () => {
     const before = reads();
     store.search("sara");
     expect(reads()).toBe(before); // the texts are kept
-    expect(store.search("sara", { days: 0 })).toEqual([]); // outside the window
+    // The window's edge is inclusive and read against the clock handed in: a run that started exactly `days` ago is in,
+    // one a millisecond older is out. (Read against the wall clock, a zero-day window sat on the run's own millisecond.)
+    const started = new Date(hits[0]!.run.startedAt);
+    expect(store.search("sara", { days: 0, now: started })).toHaveLength(1);
+    expect(store.search("sara", { days: 0, now: new Date(started.getTime() + 1) })).toEqual([]);
+    expect(store.search("sara", { days: 1, now: new Date(started.getTime() + 86_400_000) })).toHaveLength(1);
+    expect(store.search("sara", { days: 1, now: new Date(started.getTime() + 86_400_001) })).toEqual([]);
   });
 
   it("runText is the readable part of a log; findInText cuts a snippet either side", () => {
