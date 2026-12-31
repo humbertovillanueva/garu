@@ -27,6 +27,8 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - new agent: two schedules in one sentence are said so, and neither is chosen
 - new agent: the When section says it found more than one schedule, and that this setup takes one at a time
 - new agent: "tomorrow" stays in a repeat's message
+- changelog
+- store test: the zero-day search window no longer depends on the clock
 
 ## 2026-12-30
 
