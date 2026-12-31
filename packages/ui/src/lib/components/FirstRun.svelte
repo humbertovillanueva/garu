@@ -28,8 +28,10 @@
   const next = $derived(agent.status === "paused" ? t("Paused") : agent.nextRun ? t("Next run {when} ({zone} time)", { when: humanTime(agent.nextRun), zone }) : agent.cron && !live.up ? t("Schedules are off on this computer right now; it runs when you ask.") : t("It runs when you press Run now or send it a message."));
   const cost = $derived(agent.budget?.free ? t("on this computer, nothing billed") : agent.budget?.maxCostUsd ? t("estimated cost capped at ${cap} a run", { cap: agent.budget.maxCostUsd.toFixed(2) }) : t("cost not estimated for this model"));
 
-  // The run this strip follows: the one Run now started, found in the page's own list.
-  const followed = $derived<RunSummary | null>(made?.runId ? runs?.find((r) => r.runId === made!.runId) ?? null : null);
+  // The run this strip follows: the one Run now started, in the page's own list, or fetched when the list has moved on without it.
+  let extra = $state<RunSummary | null>(null);
+  $effect(() => { live.tick; const id = made?.runId; if (!id || runs?.some((r) => r.runId === id)) return; void api.runs(agent.name, { limit: 40 }).then((rs) => { const hit = rs.find((r) => r.runId === id); if (hit) extra = hit; }).catch(() => {}); });
+  const followed = $derived<RunSummary | null>(made?.runId ? runs?.find((r) => r.runId === made!.runId) ?? (extra?.runId === made.runId ? extra : null) : null);
   const inFlight = $derived(Boolean(made?.ran) && (!followed || followed.status === "running" || followed.status === "parked"));
   const ask = $derived(made?.ran ? live.pending.find((p) => p.agent === agent.name && (!made?.runId || p.runId === made.runId)) ?? null : null);
   const decided = $derived(made?.runId ? live.recent.find((p) => p.agent === agent.name && p.runId === made!.runId && p.decision) ?? null : null);
@@ -113,7 +115,8 @@
       <p>{t("Nobody answered in time; the request expired without approval and the run ended.")}</p>
       <div class="mt-3 flex flex-wrap gap-2"><button type="button" class="btn" onclick={dismiss}>{t("Got it")}</button>{#if followed}<a class="btn" href={href("run", agent.name, followed.runId)}>{t("Open the run")}</a>{/if}</div>
     {:else if outcome === "partial"}
-      <p>{t("It stopped at the cost cap after {n} tool calls; what it did so far stands.", { n: followed ? followed.toolCalls.allow + followed.toolCalls.ask : 0 })}</p>
+      {@const calls = followed ? followed.toolCalls.allow + followed.toolCalls.ask : 0}
+      <p>{calls === 1 ? t("It stopped at the cost cap after 1 tool call; what it did so far stands.") : t("It stopped at the cost cap after {n} tool calls; what it did so far stands.", { n: calls })}</p>
       <div class="mt-3 flex flex-wrap gap-2">{#if followed}<a class="btn" href={href("run", agent.name, followed.runId)}>{t("Why it did that")} ›</a>{/if}<button type="button" class="btn" onclick={dismiss}>{t("Got it")}</button></div>
     {:else if outcome === "unconfirmed"}
       <p>{followed ? runLine(followed) : ""}</p>

@@ -974,6 +974,7 @@ export const es: Record<string, string> = {
   "First run": "Primera ejecución",
   "Got it": "Entendido",
   "It stopped at the cost cap after {n} tool calls; what it did so far stands.": "Se detuvo en el tope de costo tras {n} llamadas a herramientas; lo que hizo hasta ahí queda.",
+  "It stopped at the cost cap after 1 tool call; what it did so far stands.": "Se detuvo en el tope de costo tras 1 llamada a una herramienta; lo que hizo hasta ahí queda.",
   "It stopped: {reason}": "Se detuvo: {reason}",
   "Nobody answered in time; the request expired without approval and the run ended.": "Nadie respondió a tiempo; la solicitud venció sin aprobación y la ejecución terminó.",
   "Nothing runs when you sign in; you start the first run yourself.": "Nada se ejecuta al iniciar sesión; tú empiezas la primera ejecución.",
