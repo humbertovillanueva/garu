@@ -251,7 +251,9 @@ export interface Settings {
   port: number;
   providers: { gemini: boolean; anthropic: boolean; openai: boolean; openaiBase: string | null; ollamaHost: boolean };
   env: { name: string; set: boolean }[];
-  remotes: { agent: string; source: string; server: string; url: string; local?: boolean; auth: "none" | "oauth"; signedIn: boolean | null }[];
+  remotes: { agent: string; source: string; server: string; url: string; local?: boolean; auth: "none" | "oauth"; signedIn: boolean | null; /** When the sign-in was made (ISO), for its age; null when none or not a sign-in. */ signedInAt: string | null }[];
+  /** How this Garu can be reached from another device: Tailscale serves it, a proxy address has reached it before, or only this computer so far. */
+  reachable: "tailscale" | "seen" | "none";
   notify: boolean;
   askTimeoutMin: number;
   askHoldMin: number;

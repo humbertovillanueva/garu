@@ -1513,7 +1513,11 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
           if (isRemoteServer(t)) { scan(t.url); Object.values(t.headers).forEach(scan); } else { t.args.forEach(scan); Object.values(t.env).forEach(scan); }
         }
         // Remote servers, plus local ones that sign in (shown with who they sign in with).
-        const remotes = agents.flatMap((a) => a.garufile.tools.filter((t) => isRemoteServer(t) || t.auth === "oauth").map((t) => ({ agent: a.garufile.name, source: a.source, server: t.name, url: isRemoteServer(t) ? t.url : (t.oauth?.issuer ?? ""), local: !isRemoteServer(t), auth: t.auth ?? "none", signedIn: t.auth === "oauth" ? signInFor(t, authRoot).signedIn() : null })));
+        const remotes = agents.flatMap((a) => a.garufile.tools.filter((t) => isRemoteServer(t) || t.auth === "oauth").map((t) => ({ agent: a.garufile.name, source: a.source, server: t.name, url: isRemoteServer(t) ? t.url : (t.oauth?.issuer ?? ""), local: !isRemoteServer(t), auth: t.auth ?? "none", signedIn: t.auth === "oauth" ? signInFor(t, authRoot).signedIn() : null, signedInAt: t.auth === "oauth" ? (signInFor(t, authRoot).signedInAt()?.toISOString() ?? null) : null })));
+        // How this Garu can be reached from elsewhere: Tailscale serving the port, an address a proxy has used, or nothing yet. The
+        // same list the pairing code offers (Tailscale's answer is cached half a minute); the addresses themselves stay out of here.
+        const reachAddr = opts.demo ? [] : await addresses();
+        const reachable = reachAddr.some((a) => a.via === "tailscale") ? "tailscale" : reachAddr.length ? "seen" : "none";
         return json(res, {
           version: VERSION,
           root: opts.root,
@@ -1525,6 +1529,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
           providers: { gemini: isSet("GEMINI_API_KEY"), anthropic: isSet("ANTHROPIC_API_KEY"), openai: isSet("OPENAI_API_KEY"), openaiBase: process.env["OPENAI_BASE_URL"] ? new URL(process.env["OPENAI_BASE_URL"]).host : null, ollamaHost: isSet("OLLAMA_HOST") },
           env: [...referenced].sort().map((k) => ({ name: k, set: isSet(k) })),
           remotes,
+          reachable,
           notify: Boolean(opts.notify),
           askTimeoutMin: Math.round((opts.askTimeoutMs ?? 24 * 60 * 60_000) / 60_000),
           askHoldMin: Math.round(ASK_HOLD_MS / 60_000),
