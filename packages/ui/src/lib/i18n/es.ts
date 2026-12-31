@@ -1551,7 +1551,6 @@ export const es: Record<string, string> = {
   "Every figure is an estimate from real token counts at list price. Your provider's invoice, credits or discounts may differ.": "Cada cifra es una estimación a partir de los tokens reales a precio de lista. La factura de tu proveedor, sus créditos o descuentos pueden diferir.",
   "Period": "Periodo",
   "this computer": "esta computadora",
-  "today": "hoy",
   "yesterday": "ayer",
   "on {day}": "el {day}",
   "{n} days": "{n} días",
