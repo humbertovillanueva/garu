@@ -125,6 +125,7 @@
   const askWhy = $derived.by(() => {
     if (!said || !choose) return "";
     const time = said.time ? clockWords(said.time, t) : "";
+    if (said.multiple) return t("I found more than one schedule in your request ({phrase}). Choose which one you'd like to set up first; this setup takes one schedule at a time.", { phrase: said.phrase ?? "" });
     if (said.intent === "unsupported") return t("Your sentence says “{phrase}”, which Garu can't set up from here yet. Pick how often it repeats, or choose “Only when I ask” and set a one-time Routine with the exact date on its page after.", { phrase: said.phrase ?? "" });
     if (once && said.day && time) return t("Your sentence asks for one time, {day} at {time}. That isn't a schedule: choose “Only when I ask” and Garu offers that one-time Routine on its page after, or pick how often it repeats.", { day: said.day === "tomorrow" ? t("tomorrow") : t("today"), time });
     if (once) return t("Your sentence says “{phrase}” but not exactly when. Pick how often it repeats, or choose “Only when I ask” and set a one-time Routine with the exact date and time on its page after.", { phrase: said.phrase ?? "" });
