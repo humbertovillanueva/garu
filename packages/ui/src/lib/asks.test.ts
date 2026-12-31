@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { askShape, describeAsk, personName, actWords, grantWords, spanWords } from "./asks";
+import { askShape, describeAsk, personName, actWords, grantWords, spanWords, type T } from "./asks";
+import { es } from "./i18n/es";
 
 const t = (k: string, vars: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(vars[n] ?? `{${n}}`));
 
@@ -56,8 +57,22 @@ describe("actWords and grantWords", () => {
     expect(grantWords({ agent: "pip", tool: "web.post_message", scope: null, durationMs: 24 * H }, t)).toBe("Pip may post a message without asking, with any arguments, for 24 hours.");
     expect(grantWords({ agent: "pip", tool: "web.post_message", durationMs: 1 * H }, t)).toBe("Pip may post a message without asking, with any arguments, for 1 hour.");
     expect(grantWords({ agent: "vault", tool: "fs.write_file", scope: { key: "path", value: "a.md" }, durationMs: 7 * 24 * H }, t)).toBe("Vault may write a file without asking, only when path is a.md, for 7 days.");
-    expect(spanWords(30 * 60_000, t)).toBe("for 1 hour");
-    expect(spanWords(36 * H, t)).toBe("for 36 hours");
-    expect(spanWords(48 * H, t)).toBe("for 2 days");
+  });
+
+  it("says the length exactly as it was given, in English and in Spanish", () => {
+    const M = 60_000, H = 60 * M, D = 24 * H;
+    const tEs: T = (k, v = {}) => (es[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => String(v[n]));
+    const cases: [number, string, string][] = [
+      [1 * M, "for 1 minute", "por 1 minuto"], [15 * M, "for 15 minutes", "por 15 minutos"], [30 * M, "for 30 minutes", "por 30 minutos"],
+      [90 * M, "for 90 minutes", "por 90 minutos"], [1 * H, "for 1 hour", "por 1 hora"], [24 * H, "for 24 hours", "por 24 horas"],
+      [36 * H, "for 36 hours", "por 36 horas"], [48 * H, "for 2 days", "por 2 días"], [60 * H, "for 60 hours", "por 60 horas"], [7 * D, "for 7 days", "por 7 días"],
+    ];
+    for (const [ms, en, esWords] of cases) {
+      expect(spanWords(ms, t), `${ms} ms`).toBe(en);
+      expect(spanWords(ms, tEs), `${ms} ms`).toBe(esWords);
+    }
+    // a record's length comes back whole even when the clock added a few milliseconds
+    expect(spanWords(7 * D + 12, t)).toBe("for 7 days");
+    expect(spanWords(15 * M + 400, t)).toBe("for 15 minutes");
   });
 });

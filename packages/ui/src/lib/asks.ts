@@ -75,12 +75,17 @@ export function actWords(toolId: string, t: T): string {
   const known = PLAIN[tool] ?? BY_SERVER[server]?.[tool];
   return known ? known() : t("use {tool}", { tool: toolId });
 }
-/** How long a permission lasts, from its length: "for 1 hour", "for 24 hours", "for 7 days". */
+/**
+ * How long a permission lasts, from its length, exactly as it was given: days for a whole number of days from two up
+ * ("for 7 days"), hours for any other whole number of hours ("for 24 hours", "for 60 hours"), minutes otherwise
+ * ("for 90 minutes"). Never rounded to a bigger unit: the label must agree with the recorded expiry.
+ */
 export function spanWords(ms: number, t: T): string {
-  const hours = Math.round(ms / 3_600_000);
-  if (hours < 48) return hours === 1 ? t("for 1 hour") : t("for {n} hours", { n: hours });
-  const days = Math.round(ms / 86_400_000);
-  return days === 1 ? t("for 1 day") : t("for {n} days", { n: days });
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes % 60 !== 0) return minutes === 1 ? t("for 1 minute") : t("for {n} minutes", { n: minutes });
+  const hours = minutes / 60;
+  if (hours >= 48 && hours % 24 === 0) return t("for {n} days", { n: hours / 24 });
+  return hours === 1 ? t("for 1 hour") : t("for {n} hours", { n: hours });
 }
 /**
  * A permission in one sentence: who may do what without asking, how narrowly, how long. The same words before it is
