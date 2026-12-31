@@ -4,17 +4,29 @@
  * No DOM, no i18n import: words come through the `t` handed in, so this runs in plain node.
  *
  *   match("Don't read my email, just remind me at 5")
- *   → { picks: ["remind"], schedule: null, time: "17:00", negated: ["email"] }
+ *   → { picks: ["remind"], schedule: null, time: "17:00", negated: ["email"], intent: "ambiguous" }
  *
  * A pick is a proposal: it never grants anything. More than one pick means the person chooses. A topic the sentence
- * refused is in `negated` and never becomes a tool.
+ * refused is in `negated` and never becomes a tool. What the sentence said about when is one of four things
+ * (`intent`): nothing; a schedule Garu writes, or a one-time moment it can place (today or tomorrow, at a time); words
+ * that name a time Garu can't set up from here ("next Monday", "every other Friday", "in 30 minutes", "January 15");
+ * or a part of one (a time without days, a day without a time). Only the second fills the page in; the others leave
+ * the choice to the person, with the words quoted, so a template's default never stands in for what was asked.
  */
 import type { T } from "./asks";
 
 export type Pick = "bea" | "tomay" | "bull" | "nudge" | "atlas" | "repo" | "folder" | "page" | "remind";
 export type Topic = "email" | "calendar" | "tickers" | "streak" | "backlog" | "repo" | "folder" | "page";
 export type Said = "daily" | "weekday" | "weekend" | `weekly:${string}` | "hourly" | "manual" | "once";
-export interface Match { picks: Pick[]; schedule: Said | null; time: string | null; negated: Topic[]; /** The day a one-time wish named, when it did. */ day?: "today" | "tomorrow" | null }
+export type Intent = "none" | "understood" | "unsupported" | "ambiguous";
+export interface Match {
+  picks: Pick[]; schedule: Said | null; time: string | null; negated: Topic[];
+  /** The day a one-time wish named, when it did. */
+  day?: "today" | "tomorrow" | null;
+  intent: Intent;
+  /** The words that said when, as typed, when Garu has to ask about them: "next Monday", "every other Friday", "today". */
+  phrase?: string | null;
+}
 
 export const ORDER: Pick[] = ["bea", "tomay", "bull", "nudge", "atlas", "repo", "folder", "page", "remind"];
 /** Garu's own catalog agents: a template's suggested name never takes one of these, so "Watch a repo" is never a second Rook. */
@@ -81,25 +93,71 @@ function refusals(text: string): [number, number, boolean][] {
 const DAY = [["sundays?", "domingos?"], ["mondays?", "lunes"], ["tuesdays?", "martes"], ["wednesdays?", "miercoles"], ["thursdays?", "jueves"], ["fridays?", "viernes"], ["saturdays?", "sabados?"]];
 const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12 };
 const EVERY = "every(?: single)?|each|cada|todos los|todas las";
+const NAMES = DAY.map((w) => w.join("|")).join("|");
+const MONTHS = "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre";
+const COUNT = "\\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty|forty-five|fifty|half an|a couple of|a few|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte|treinta|cuarenta|cincuenta|media|un par de|unos|unas";
+/**
+ * When said in a way Garu can't set up from the page: every other, every N; monthly or an ordinal weekday of the month;
+ * a particular coming day ("next Monday", "this weekend", "el lunes que viene"); a delay ("in 30 minutes"); a calendar
+ * date. Each is quoted back and the person chooses; none is ever read as the nearest schedule Garu does write.
+ */
+const UNSUPPORTED = [
+  `every (?:other|second|third|\\d+|two|three|four|five|six) (?:days?|weeks?|months?|hours?|${NAMES})|cada (?:dos|tres|cuatro|\\d+) (?:dias|semanas|meses|horas|${NAMES})|bi-?weekly|fortnightly|every fortnight|quincenal(?:mente)?|cada quincena|un(?:a|o) (?:semana|dia) si y (?:una|uno) no`,
+  `(?:the )?(?:first|second|third|fourth|last|1st|2nd|3rd|4th) (?:${NAMES}|day) of (?:each|every|the) month|(?:el )?(?:primer|segundo|tercer|cuarto|ultimo) (?:${NAMES}|dia) de cada mes|monthly|every month|once a month|cada mes|mensual(?:mente)?|una vez al mes`,
+  `(?:next|this coming|this) (?:${NAMES}|week|weekend|month)|(?:el|la|este|esta) (?:proxim[oa]|siguiente) (?:${NAMES}|semana|fin de semana|mes)|(?:el |la )?(?:${NAMES}|semana|fin de semana|mes) que viene|(?:el |la )?proxim[oa] (?:${NAMES}|semana|fin de semana|mes)|este fin de semana|esta semana|este mes`,
+  `in (?:${COUNT}) (?:minutes?|mins?|hours?|hrs?|days?|weeks?)|(?:en|dentro de) (?:${COUNT}) (?:minutos?|min|horas?|dias?|semanas?)`,
+  `(?:on )?(?:the )?(?:${MONTHS})\\.? \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?|(?:on )?(?:the )?\\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:${MONTHS})(?:,? \\d{4})?|on the \\d{1,2}(?:st|nd|rd|th)|(?:el )?(?:dia )?\\d{1,2} de (?:${MONTHS})(?: de \\d{4})?|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?`,
+  // one day, named without "every": a coming Friday, not Fridays
+  `(?:on |el |the )?(?:${NAMES})`,
+].map((src) => re(src));
+const ONCE = "tomorrow|today(?!'s)|tonight|this (?:morning|afternoon|evening)|just once|one time|manana|hoy|esta (?:manana|tarde|noche)|una sola vez";
+const NO_URLS = (s: string) => s.replace(/https?:\/\/\S+/g, (u) => " ".repeat(u.length));
 
-function scheduleOf(text: string): Said | null {
-  if (re("every other|every second|cada dos|un(?:a|o) (?:semana|dia) si y (?:una|uno) no").test(text)) return null; // not a schedule Garu writes: say nothing rather than the wrong thing
-  if (re("hourly|(?:every|each|cada) (?:hour|hora)|once an hour|una vez (?:por|a la) hora").test(text)) return "hourly";
-  if (re("(?:only )?when(?:ever)? i ask(?: you)?|on demand|cuando (?:yo )?(?:te )?(?:lo )?(?:pida|pregunte)").test(text)) return "manual";
-  if (re("weekdays?|work(?:ing)? ?days?|monday (?:to|through|thru) friday|entre semana|dias? (?:laborables?|habiles)|(?:de )?lunes a viernes").test(text)) return "weekday";
-  if (re("weekends?|fin(?:es)? de semana").test(text)) return "weekend";
-  const days = DAY.flatMap((w, i) => (re(w.join("|")).test(text) ? [i] : []));
-  const weekly = re("weekly|once a week|(?:every|each|cada) (?:week|semana)|semanal(?:mente)?|una vez (?:a la|por) semana").test(text);
+type Sched = { said: Said | null; unsupported: boolean; /** The words that said it, in the text handed in. */ phrase: string | null };
+function scheduleOf(text: string): Sched {
+  const plain = NO_URLS(text);
+  const at = (rx: RegExp, s = plain) => rx.exec(s)?.[0] ?? null;
+  const said = (said: Said | null, phrase: string | null = null): Sched => ({ said, unsupported: false, phrase });
+  if (re("hourly|(?:every|each|cada) (?:hour|hora)|once an hour|una vez (?:por|a la) hora").test(plain)) return said("hourly");
+  if (re("(?:only )?when(?:ever)? i ask(?: you)?|on demand|cuando (?:yo )?(?:te )?(?:lo )?(?:pida|pregunte)").test(plain)) return said("manual");
+  for (const rx of UNSUPPORTED.slice(0, 5)) { const w = at(rx); if (w) return { said: null, unsupported: true, phrase: w }; }
+  if (re("weekdays?|work(?:ing)? ?days?|monday (?:to|through|thru) friday|entre semana|dias? (?:laborables?|habiles)|(?:de )?lunes a viernes").test(plain)) return said("weekday");
+  if (re("weekends?|fin(?:es)? de semana").test(plain)) return said("weekend");
+  const days = DAY.flatMap((w, i) => (re(w.join("|")).test(plain) ? [i] : []));
+  const weekly = re("weekly|once a week|(?:every|each|cada) (?:week|semana)|semanal(?:mente)?|una vez (?:a la|por) semana").test(plain);
   if (days.length) {
-    const names = DAY.map((w) => w.join("|")).join("|"), plural = DAY.map((w) => w[0]!.replace("?", "")).join("|") + "|domingos|sabados";
-    if (weekly || re(`(?:${EVERY}|los) (?:other )?(?:${names})|${plural}`).test(text)) return `weekly:${days.join(",")}`;
-    return "once";
+    const plural = DAY.map((w) => w[0]!.replace("?", "")).join("|") + "|domingos|sabados";
+    if (weekly || re(`(?:${EVERY}|los) (?:other )?(?:${NAMES})|${plural}`).test(plain)) return said(`weekly:${days.join(",")}`);
+    return { said: null, unsupported: true, phrase: at(UNSUPPORTED[5]!) };
   }
-  if (re(`(?:${EVERY}) (?:days?|mornings?|afternoons?|evenings?|nights?|dias?|mananas?|tardes?|noches?)|daily|nightly|mornings|evenings|a diario|diari(?:o|a|amente)`).test(text)) return "daily";
-  if (weekly) return "weekly:1";
-  const rest = text.replace(/\b(?:por|en|de) la manana\b/g, " ");
-  if (re("tomorrow|today(?!'s)|tonight|this (?:morning|afternoon|evening)|in (?:\\d+|an?|one|two|five|ten) (?:minutes?|hours?|days?)|just once|one time|next week|manana|hoy|esta (?:manana|tarde|noche)|en (?:\\d+|un|una) (?:minutos?|horas?|dias?)|una sola vez").test(rest)) return "once";
-  return null;
+  if (re(`(?:${EVERY}) (?:days?|mornings?|afternoons?|evenings?|nights?|dias?|mananas?|tardes?|noches?)|daily|nightly|mornings|evenings|a diario|diari(?:o|a|amente)`).test(plain)) return said("daily");
+  if (weekly) return said("weekly:1");
+  const rest = plain.replace(/\b(?:por|en|de) la manana\b/g, " ");
+  const once = at(re(ONCE), rest);
+  if (once) return said("once", once);
+  return said(null);
+}
+
+/**
+ * The sentence lowered and stripped of accents character for character, the same length as typed, so the words a
+ * pattern found can be quoted back as the person wrote them ("el próximo lunes", not "el proximo lunes"). Null when
+ * a character can't be mapped one to one.
+ */
+function flatten(sentence: string): string | null {
+  let out = "";
+  for (const ch of sentence) {
+    const n = normalize(ch);
+    out += n.length === ch.length ? n : /\s/.test(ch) ? " ".repeat(ch.length) : ch.toLowerCase().length === ch.length ? ch.toLowerCase() : ch;
+  }
+  return out.length === sentence.length ? out : null;
+}
+/** The words `phrase` (found in the normalized text) as typed in `sentence`, or the phrase itself when they can't be lined up. */
+function asTyped(sentence: string, phrase: string): string {
+  const flat = flatten(sentence);
+  if (!flat) return phrase;
+  const rx = new RegExp(`(?<![\\w-])${phrase.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&").replace(/ /g, "\\s+")}(?![\\w-])`);
+  const m = rx.exec(NO_URLS(flat));
+  return m ? sentence.slice(m.index, m.index + m[0].length) : phrase;
 }
 
 function timeOf(text: string): string | null {
@@ -149,10 +207,13 @@ export function match(sentence: string): Match {
   if ([...text.matchAll(re(REMIND, "g"))].some((m) => !covers(m.index ?? 0))) picks.push("remind");
   picks.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   const said = [...text].map((c, i) => (covers(i) ? " " : c)).join("");
-  const schedule = scheduleOf(said), time = schedule === "hourly" || schedule === "manual" ? null : timeOf(said);
+  const sch = scheduleOf(said), schedule = sch.said, time = schedule === "hourly" || schedule === "manual" ? null : timeOf(said);
   const rest = said.replace(/\b(?:por|en|de) la manana\b/g, " ");
   const day = schedule === "once" ? (re("tomorrow|manana").test(rest) && !re("(?:cada|esta|las|por las) manana").test(rest) ? "tomorrow" as const : re("today|tonight|hoy|esta (?:tarde|noche|manana)|this (?:morning|afternoon|evening)").test(rest) ? "today" as const : null) : null;
-  return { picks, schedule, time, negated, day };
+  // A one-time moment Garu can place is a day it knows (today, tomorrow) at a time; "today" alone or "at 5" alone is half of one.
+  const intent: Intent = sch.unsupported ? "unsupported" : schedule === "once" ? (day && time ? "understood" : "ambiguous") : schedule ? "understood" : time ? "ambiguous" : "none";
+  const phrase = intent === "unsupported" || (intent === "ambiguous" && schedule === "once") ? (sch.phrase ? asTyped(sentence, sch.phrase) : null) : null;
+  return { picks, schedule, time, negated, day, intent, ...(phrase ? { phrase } : {}) };
 }
 
 /* ---------- the match in words ---------- */
@@ -163,10 +224,10 @@ export function clockWords(time: string, t: T): string {
   const hh = `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""}`;
   return h < 12 ? t("{time} AM", { time: hh }) : t("{time} PM", { time: hh });
 }
-/** The schedule a sentence named, as a phrase: "every Friday", "every day at 5 PM", "once, tomorrow at 5 PM"; "" when it named none. */
-export function scheduleWords(m: { schedule: Said | null; time: string | null; day?: "today" | "tomorrow" | null }, t: T): string {
+/** The schedule a sentence named, as a phrase: "every Friday", "every day at 5 PM", "once, tomorrow at 5 PM", or the words as typed when Garu can't set them up ("next Monday at 5 PM"); "" when it named none. */
+export function scheduleWords(m: { schedule: Said | null; time: string | null; day?: "today" | "tomorrow" | null; intent?: Intent; phrase?: string | null }, t: T): string {
   const DAYS = [t("Sunday"), t("Monday"), t("Tuesday"), t("Wednesday"), t("Thursday"), t("Friday"), t("Saturday")];
-  const when = !m.schedule ? "" : m.schedule.startsWith("weekly:") ? t("every {days}", { days: list(m.schedule.slice(7).split(",").map((d) => DAYS[+d] ?? ""), t("and")) })
+  const when = !m.schedule ? (m.intent === "unsupported" && m.phrase ? m.phrase : "") : m.schedule.startsWith("weekly:") ? t("every {days}", { days: list(m.schedule.slice(7).split(",").map((d) => DAYS[+d] ?? ""), t("and")) })
     : ({ daily: t("every day"), weekday: t("on weekdays"), weekend: t("on weekends"), hourly: t("every hour"), manual: t("when you ask"), once: m.day === "tomorrow" ? t("once, tomorrow") : m.day === "today" ? t("once, today") : t("once") } as Record<string, string>)[m.schedule] ?? "";
   const at = m.time ? t("at {time}", { time: clockWords(m.time, t) }) : "";
   return [when, at].filter(Boolean).join(" ");
@@ -176,10 +237,12 @@ export function heardWords(m: Match, t: T): string {
   const THING: Record<Topic, string> = { email: t("your email"), calendar: t("your calendar"), tickers: t("your tickers"), streak: t("your commit streak"), backlog: t("the backlog"), repo: t("your repo"), folder: t("your files"), page: t("the web") };
   const sched = scheduleWords(m, t);
   // "a reminder, every day at 5 PM"; with only a time, "a reminder at 5 PM".
-  const tail = !sched ? "" : m.schedule ? `, ${sched}` : ` ${sched}`;
+  const tail = !sched ? "" : m.schedule || m.intent === "unsupported" ? `, ${sched}` : ` ${sched}`;
   const what = m.picks.length ? `${list(m.picks.map((p) => WHAT[p]), t("or"))}${tail}` : sched ? sched.charAt(0).toUpperCase() + sched.slice(1) : "";
   const wont = m.negated.length ? t("It won't touch {things}.", { things: list(m.negated.map((n) => THING[n]), t("or")) }) : "";
-  return [what && (what.endsWith(".") ? what : `${what}.`), wont].filter(Boolean).join(" ");
+  // Said when Garu can't set it up from here: the words are quoted, and the choice is the person's on the next screen.
+  const cant = m.intent === "unsupported" && m.phrase ? t("Garu can't set up “{phrase}” from here yet; you pick when on the next screen.", { phrase: m.phrase }) : "";
+  return [what && (what.endsWith(".") ? what : `${what}.`), wont, cant].filter(Boolean).join(" ");
 }
 
 /* ---------- when ---------- */
@@ -208,6 +271,20 @@ export function whenFromSaid(said: Said | null, time: string | null): { when: Wh
   return { when: null, once: false };
 }
 export const sameWhen = (a: When | null, b: When | null): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** True when the sentence said something about when that the page can't turn into a schedule by itself: the person chooses, nothing is chosen for them. */
+export const mustChoose = (m: Match | null): boolean => Boolean(m) && (m!.schedule === "once" || m!.intent === "unsupported" || m!.intent === "ambiguous");
+/** Where "Another time…" starts when nothing is chosen yet: the hour the sentence named, if it named one. */
+export function customStart(m: Match | null): Exclude<When, string> {
+  if (!m?.time) return { days: "daily", hour: 9 };
+  const [h = 9, mm = 0] = m.time.split(":").map(Number);
+  return { days: "daily", hour: h, ...(mm ? { minute: mm } : {}) };
+}
+/** What the first-run strip is told about a one-time wish: only when the person chose "Only when I ask" (a chosen repeat is their answer), and only what the sentence really said. */
+export interface Once { say: string; time: string | null; day: "today" | "tomorrow" | null; phrase: string | null }
+export function firstRunOnce(m: Match | null, when: When | null, say: string): Once | null {
+  if (when !== "manual" || !m || m.intent === "none" || (m.intent === "understood" && m.schedule !== "once")) return null;
+  return { say, time: m.time, day: m.day ?? null, phrase: m.phrase ?? null };
+}
 /** Runs a day that fit the schedule: as many as it fires, and a little room for Run now. */
 export function runsFor(when: When | null): number | null {
   if (when === "manual") return null;

@@ -1170,6 +1170,7 @@ export const es: Record<string, string> = {
   "Write the whole address, starting with https://.": "Escribe la dirección completa, empezando por https://.",
   "Write what it should say.": "Escribe lo que debe decir.",
   "Your sentence says {heard}; the schedule is set to {words}.": "Tu frase dice {heard}; el horario está puesto en {words}.",
+  "Garu can't set up “{phrase}” from here yet; you pick when on the next screen.": "Garu todavía no puede programar «{phrase}» desde aquí; eliges cuándo en la siguiente pantalla.",
   "Your tickers. It starts with AAPL, MSFT, NVDA and the S&P 500; change the list on its page under Change what it does.": "Tus acciones. Empieza con AAPL, MSFT, NVDA y el S&P 500; cambia la lista en su página bajo Cambiar lo que hace.",
   "Your words, on Home and on its page, at the time you choose": "Tus palabras, en Inicio y en su página, a la hora que elijas",
   "Your words, on Home and on {name}'s page; in the phone app when you open it.": "Tus palabras, en Inicio y en la página de {name}; en la app del teléfono cuando la abras.",

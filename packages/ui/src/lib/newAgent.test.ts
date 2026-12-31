@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { match, heardWords, scheduleWords, whenFromSaid, cronOf, bodyOf, blocker, deriveJob, rewriteJob, hostOf, repoOk, hourlyStopsAt, CHIPS, TEMPLATES, type Config } from "./newAgent";
+import { match, heardWords, scheduleWords, whenFromSaid, cronOf, bodyOf, blocker, deriveJob, rewriteJob, hostOf, repoOk, hourlyStopsAt, mustChoose, customStart, firstRunOnce, CHIPS, TEMPLATES, type Config } from "./newAgent";
 
 const t = (k: string, v: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(v[n]));
 
@@ -44,8 +44,8 @@ const CORPUS: [string, string, string, string | null, string | null, string, str
   // Reminders.
   ["en", "Remind me tomorrow at 5", "remind", "once", "17:00", "", "a reminder, once, tomorrow at 5 PM."],
   ["en", "Remind me every day at 17:30 to stand up", "remind", "daily", "17:30", ""],
-  ["en", "Remind me in 20 minutes to check the oven", "remind", "once", null, ""],
-  ["en", "Remind me on Friday to pay rent", "remind", "once", null, ""],
+  ["en", "Remind me in 20 minutes to check the oven", "remind", null, null, ""],
+  ["en", "Remind me on Friday to pay rent", "remind", null, null, ""],
   ["en", "Send me a reminder every evening at eight", "remind", "daily", "20:00", ""],
   ["en", "Remind me at half past nine every morning", "remind", "daily", "09:30", ""],
   // Several: the person chooses.
@@ -99,12 +99,81 @@ describe("what a sentence asks for", () => {
     });
   }
   it("a one-time wish keeps its day, and 'every other' is no schedule at all", () => {
-    expect(match("Remind me tomorrow at 5 pm to call Dad")).toMatchObject({ schedule: "once", time: "17:00", day: "tomorrow" });
-    expect(match("Recuérdame mañana a las 5")).toMatchObject({ schedule: "once", day: "tomorrow" });
-    expect(match("Remind me tonight to call Dad")).toMatchObject({ schedule: "once", day: "today" });
-    expect(match("Remind me on Friday to pay rent").day).toBeNull();
-    expect(match("Every other Friday, summarize my repo")).toMatchObject({ picks: ["repo"], schedule: null });
+    expect(match("Remind me tomorrow at 5 pm to call Dad")).toMatchObject({ schedule: "once", time: "17:00", day: "tomorrow", intent: "understood" });
+    expect(match("Recuérdame mañana a las 5")).toMatchObject({ schedule: "once", day: "tomorrow", intent: "understood" });
+    expect(match("Remind me tonight to call Dad")).toMatchObject({ schedule: "once", day: "today", time: "21:00", intent: "understood" });
+    expect(match("Remind me on Friday to pay rent")).toMatchObject({ schedule: null, day: null, intent: "unsupported", phrase: "on Friday" });
+    expect(match("Every other Friday, summarize my repo")).toMatchObject({ picks: ["repo"], schedule: null, intent: "unsupported", phrase: "Every other Friday" });
     expect(match("Léeme las noticias por la mañana").day).toBeNull();
+  });
+
+  /* What the sentence said about when, in four kinds: nothing, understood, unsupported (quoted back), ambiguous (half of a moment). */
+  const WHEN: [string, string, "none" | "understood" | "unsupported" | "ambiguous", string | null, string | null, string?][] = [
+    // the reviewer's five: each was read as "once" with no day, or as nothing, and the template's daily 9 AM stood in
+    ["en", "Remind me next Monday at 5 pm to call Dad", "unsupported", null, "17:00", "next Monday"],
+    ["en", "Remind me every other Friday at 5 pm to call Dad", "unsupported", null, "17:00", "every other Friday"],
+    ["en", "Remind me in 30 minutes to call Dad", "unsupported", null, null, "in 30 minutes"],
+    ["en", "Remind me on January 15 at 5 pm to call Dad", "unsupported", null, "17:00", "on January 15"],
+    ["es", "Recuérdame el lunes a las 5 de la tarde llamar a papá", "unsupported", null, "17:00", "el lunes"],
+    // the rest of the list
+    ["en", "Remind me next Friday to pay rent", "unsupported", null, null, "next Friday"],
+    ["es", "Recuérdame el viernes que viene pagar la renta", "unsupported", null, null, "el viernes que viene"],
+    ["es", "Recuérdame el próximo viernes pagar la renta", "unsupported", null, null, "el próximo viernes"],
+    ["en", "Remind me this weekend to call Dad", "unsupported", null, null, "this weekend"],
+    ["es", "Recuérdame este fin de semana llamar a papá", "unsupported", null, null, "este fin de semana"],
+    ["en", "Remind me in two hours to take the bread out", "unsupported", null, null, "in two hours"],
+    ["es", "Recuérdame en dos horas sacar el pan", "unsupported", null, null, "en dos horas"],
+    ["es", "Recuérdame dentro de 30 minutos llamar a papá", "unsupported", null, null, "dentro de 30 minutos"],
+    ["en", "Summarize my repo every two weeks", "unsupported", null, null, "every two weeks"],
+    ["es", "Resume mi repo cada dos semanas", "unsupported", null, null, "cada dos semanas"],
+    ["en", "Read this page the first Monday of each month", "unsupported", null, null, "the first Monday of each month"],
+    ["es", "Lee esta página el primer lunes de cada mes", "unsupported", null, null, "el primer lunes de cada mes"],
+    ["en", "Remind me on December 31 at 11 pm and on January 1 at 9 am", "unsupported", null, "23:00", "on December 31"],
+    ["es", "Recuérdame el 31 de diciembre a las 11 de la noche", "unsupported", null, "23:00", "el 31 de diciembre"],
+    ["es", "Recuérdame el 15 de enero a las 5 de la tarde llamar a papá", "unsupported", null, "17:00", "el 15 de enero"],
+    ["en", "Remind me on 1/15 at 5 pm", "unsupported", null, "17:00", "1/15"],
+    ["en", "Check my repo monthly", "unsupported", null, null, "monthly"],
+    ["en", "Remind me next week to renew the passport", "unsupported", null, null, "next week"],
+    // understood: a schedule Garu writes, or a moment it can place
+    ["en", "Remind me every Friday at 5 pm to call Dad", "understood", "weekly:5", "17:00"],
+    ["es", "Recuérdame los lunes a las 5 de la tarde llamar a papá", "understood", "weekly:1", "17:00"],
+    ["en", "Remind me tomorrow at 5 pm to call Dad", "understood", "once", "17:00"],
+    ["en", "Remind me tonight at 9 to call Dad", "understood", "once", "21:00"],
+    ["en", "Read this page on weekends", "understood", "weekend", null],
+    // ambiguous: half of a moment
+    ["en", "Remind me at 5 to call Dad", "ambiguous", null, "17:00"],
+    ["en", "Remind me today to call Dad", "ambiguous", "once", null, "today"],
+    ["es", "Recuérdame hoy llamar a papá", "ambiguous", "once", null, "hoy"],
+    ["en", "Remind me just once to call Dad", "ambiguous", "once", null, "just once"],
+    // nothing said about when
+    ["en", "Remind me to call Dad", "none", null, null],
+    ["en", "Watch https://github.com/sveltejs/svelte", "none", null, null],
+    // a URL's numbers are not a date
+    ["en", "Read https://example.com/2026/12/31/post every morning", "understood", "daily", "09:00"],
+  ];
+  describe("what the sentence said about when", () => {
+    for (const [lang, sentence, intent, schedule, time, phrase] of WHEN) {
+      it(`${lang} · ${sentence} → ${intent}`, () => {
+        const m = match(sentence);
+        expect(m.intent).toBe(intent);
+        expect(m.schedule).toBe(schedule);
+        expect(m.time).toBe(time);
+        if (phrase !== undefined) expect(m.phrase).toBe(phrase);
+        if (intent === "unsupported") expect(m.phrase).toBeTruthy();
+        if (intent === "unsupported" || intent === "ambiguous") expect(mustChoose(m)).toBe(true);
+        if (intent === "none") expect(mustChoose(m)).toBe(false);
+        if (intent === "understood") expect(mustChoose(m)).toBe(schedule === "once");
+      });
+    }
+    it("the words are quoted as typed, accents and case kept, and the heard line says they can't be set up", () => {
+      const m = match("Recuérdame el PRÓXIMO lunes a las 5 de la tarde");
+      expect(m.phrase).toBe("el PRÓXIMO lunes");
+      expect(heardWords(match("Remind me next Monday at 5 pm to call Dad"), t)).toBe("a reminder, next Monday at 5 PM. Garu can't set up “next Monday” from here yet; you pick when on the next screen.");
+      expect(scheduleWords(match("Remind me every other Friday at 5 pm"), t)).toBe("every other Friday at 5 PM");
+    });
+    it("a refused clause's schedule words don't count", () => {
+      expect(match("Don't remind me every other day, just watch my repo").intent).toBe("none");
+    });
   });
   it("the schedule alone has words, so a warning can quote it", () => {
     expect(scheduleWords(match("Every Friday, summarize changes in my repo."), t)).toBe("every Friday");
@@ -141,6 +210,28 @@ describe("a schedule, said and written", () => {
     expect(hourlyStopsAt("hourly", 6)).toBe(5);
     expect(hourlyStopsAt("hourly", 24)).toBeNull();
     expect(hourlyStopsAt({ days: "daily", hour: 9 }, 6)).toBeNull();
+  });
+});
+
+describe("nothing is chosen for the person when the sentence's when can't be set up", () => {
+  it("“Another time…” starts at the hour the sentence named", () => {
+    expect(customStart(match("Remind me at 5:30 to call Dad"))).toEqual({ days: "daily", hour: 17, minute: 30 });
+    expect(customStart(match("Remind me next Monday to call Dad"))).toEqual({ days: "daily", hour: 9 });
+    expect(customStart(null)).toEqual({ days: "daily", hour: 9 });
+  });
+  it("the first-run strip hears of a one-time wish only when “Only when I ask” was chosen, with just what the sentence said", () => {
+    const once = match("Remind me tomorrow at 5 pm to call Dad");
+    expect(firstRunOnce(once, "manual", "call Dad")).toEqual({ say: "call Dad", time: "17:00", day: "tomorrow", phrase: null });
+    // a repeat chosen on purpose is the answer: no second, one-time Routine is offered
+    expect(firstRunOnce(once, { days: "daily", hour: 17 }, "call Dad")).toBeNull();
+    expect(firstRunOnce(once, "hourly", "call Dad")).toBeNull();
+    // a day Garu can't place keeps its words and no day: the strip never guesses one
+    expect(firstRunOnce(match("Remind me next Monday at 5 pm to call Dad"), "manual", "call Dad")).toEqual({ say: "call Dad", time: "17:00", day: null, phrase: "next Monday" });
+    expect(firstRunOnce(match("Remind me at 5 to call Dad"), "manual", "call Dad")).toEqual({ say: "call Dad", time: "17:00", day: null, phrase: null });
+    // nothing said about when, or a schedule that was understood and written: nothing to offer
+    expect(firstRunOnce(match("Remind me to call Dad"), "manual", "call Dad")).toBeNull();
+    expect(firstRunOnce(match("Remind me every Friday to call Dad"), "manual", "call Dad")).toBeNull();
+    expect(firstRunOnce(null, "manual", "x")).toBeNull();
   });
 });
 
