@@ -443,9 +443,11 @@ export function rewriteJob(job: string, oldValue: string, newValue: string): { j
 export function reminderWords(sentence: string, m: Match | null): string {
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, (c) => "\\" + c);
   const quoted = m?.phrase ? new RegExp(m.phrase.split(", ").map(esc).join("|"), "gi") : null;
+  // "tomorrow" leaves the message only when it was the schedule; in "every Friday, remind me what's due tomorrow" it is the message.
+  const dayWords = m?.schedule === "once" || m?.multiple ? /\b(tomorrow|today|tonight|ma[ñn]ana|hoy|esta (?:tarde|noche|ma[ñn]ana)|this (?:morning|afternoon|evening))\b/gi : null;
   const say = (quoted ? sentence.replace(quoted, " ") : sentence)
     .replace(/\b(remind me|recu[eé]rdame|avis[aá]me|don't let me forget|no (?:se te )?olvides?(?: de)?)\b/gi, " ")
-    .replace(/\b(tomorrow|today|tonight|ma[ñn]ana|hoy|esta (?:tarde|noche|ma[ñn]ana)|this (?:morning|afternoon|evening))\b/gi, " ")
+    .replace(dayWords ?? /$^/, " ")
     .replace(/\b(every|each|cada|todos los|todas las|on|los)\s+\w+(?:\s+(?:at|a las?)\s+\S+(?:\s?[ap]\.?m\.?)?)?/gi, " ")
     .replace(/\b(at|a las?|around|sobre las)\s+\d{1,2}(?::\d{2})?(?:\s?[ap]\.?\s?m\.?)?/gi, " ")
     .replace(/\b(?:(?:de|por|en) la (?:tarde|ma[ñn]ana|noche)|in the (?:morning|afternoon|evening)|at night)\b/gi, " ")

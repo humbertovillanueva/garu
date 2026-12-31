@@ -332,6 +332,9 @@ describe("the words of a reminder", () => {
     for (const s of ["Recuérdame el lunes a las 5 de la tarde llamar a papá", "Recuérdame el 15 de enero a las 5 de la tarde llamar a papá", "Recuérdame mañana a las 5 llamar a papá", "Recuérdame el lunes y el jueves llamar a papá", "Recuérdame pasado mañana a las 5 de la tarde llamar a papá", "Recuérdame cada dos viernes a las 5 de la tarde llamar a papá"])
       expect(say(s), s).toBe("llamar a papá");
     expect(say("Remind me every day at 17:30 to stand up")).toBe("stand up");
+    // a day word inside the message of a repeat is the message
+    expect(say("Every Friday at 9 am, remind me what's due tomorrow")).toBe("what's due tomorrow");
+    expect(say("Cada viernes recuérdame lo que vence mañana")).toBe("lo que vence mañana");
     expect(say("Remind me tomorrow at 5 pm and every Friday at 9 am to call Dad")).toBe("call Dad");
     expect(say("Remind me every day at 8 am and 6 pm to take a walk")).toBe("take a walk");
     expect(say("Recuérdame mañana a las 5 y cada viernes a las 9 llamar a papá")).toBe("llamar a papá");
