@@ -4,7 +4,7 @@ import { plain } from "./setupWords";
 import type { CostRow, CostMonth } from "./types";
 
 const t = (k: string, v: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (_, n) => (n in v ? String(v[n]) : `{${n}}`));
-const fmt = { day: (d: string) => d.slice(5) };
+const fmt = { day: (d: string) => "on " + d.slice(5) };
 const row = (day: string, agent: string, costUsd: number, runs = 1, extra: Partial<CostRow> = {}): CostRow => ({ day, agent, costUsd, runs, unpriced: 0, capped: 0, blocked: 0, failed: 0, ...extra });
 const month = (extra: Partial<CostMonth> = {}): CostMonth => ({ month: "2026-12", spentUsd: 0.5, projectedUsd: 0.5, daysGone: 31, daysInMonth: 31, runs: 261, priced: true, byModel: [{ model: "gemini/gemini-3.5-flash-lite", costUsd: 0.5, runs: 261 }], budgetUsd: 5, notify: true, ...extra });
 

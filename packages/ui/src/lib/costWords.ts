@@ -10,7 +10,7 @@ import { money, centsWord } from "./money";
 import { segs, type Sentence } from "./setupWords";
 
 export interface Metric { value: string; label: string }
-export interface CostFmt { /** A day ("2026-12-24") in words for the middle of a sentence: "yesterday", "Tuesday", "Dec 24". */ day: (day: string) => string }
+export interface CostFmt { /** A day ("2026-12-24") in words for the middle of a sentence, with its preposition: "today", "yesterday", "on Tuesday", "on Dec 24". */ day: (day: string) => string }
 
 const PROVIDER: Record<string, string> = { gemini: "Gemini", anthropic: "Anthropic", openai: "OpenAI" };
 /** The provider's word from a model id: gemini → Gemini, openai → OpenAI or the host OPENAI_BASE_URL points at, ollama → this computer (null). */
@@ -55,8 +55,8 @@ export function contextLine(month: CostMonth, rows: CostRow[], openaiBase: strin
   if (stopped.length) {
     const n = sum(stopped, (r) => r.capped + r.blocked + r.failed);
     const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-    const dayLink = (r: CostRow) => ({ href: `#/runs?day=${r.day}&agent=${encodeURIComponent(r.agent)}`, title: t("Opens the runs of {agent} on {day}", { agent: cap(r.agent), day: fmt.day(r.day) }) });
-    const parts = stopped.map((r) => r.capped ? segs(t("{agent} stopped at its cap on {day}"), { agent: cap(r.agent), day: fmt.day(r.day) }, { day: dayLink(r) }) : r.blocked ? segs(t("{agent}'s run was blocked by its rules on {day}"), { agent: cap(r.agent), day: fmt.day(r.day) }, { day: dayLink(r) }) : segs(t("{agent}'s run ended in an error on {day}"), { agent: cap(r.agent), day: fmt.day(r.day) }, { day: dayLink(r) }));
+    const dayLink = (r: CostRow) => ({ href: `#/runs?day=${r.day}&agent=${encodeURIComponent(r.agent)}`, title: t("Opens the runs of {agent} {day}", { agent: cap(r.agent), day: fmt.day(r.day) }) });
+    const parts = stopped.map((r) => r.capped ? segs(t("{agent} stopped at its cap {day}"), { agent: cap(r.agent), day: fmt.day(r.day) }, { day: dayLink(r) }) : r.blocked ? segs(t("{agent}'s run was blocked by its rules {day}"), { agent: cap(r.agent), day: fmt.day(r.day) }, { day: dayLink(r) }) : segs(t("{agent}'s run ended in an error {day}"), { agent: cap(r.agent), day: fmt.day(r.day) }, { day: dayLink(r) }));
     const shown = parts.slice(0, 3), more = parts.length - shown.length;
     const head: Sentence = [{ text: n === 1 ? t("1 run") : t("{n} runs", { n }), strong: true }, { text: n === 1 ? t(" stopped early: ") : t(" stopped early: ") }];
     const body: Sentence = shown.flatMap((p, i) => (i ? [{ text: ", " }, ...p] : p));
