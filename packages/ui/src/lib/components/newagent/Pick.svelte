@@ -35,7 +35,7 @@
     if (c.signIn?.some((s) => s === "gmail" || s === "calendar")) parts.push(t("Google sign-in required"));
     if (c.signIn?.some((s) => s === "linear")) parts.push(t("Linear sign-in required"));
     const words = new Set<string>();
-    for (const k of c.needs ?? []) words.add(/^GOOGLE_CLIENT_/.test(k) ? t("your Google app's keys in .env") : k === "GITHUB_TOKEN" ? t("a GitHub key") : /WEBHOOK_URL$/.test(k) ? t("a channel address") : /API_KEY$/.test(k) ? t("a model key") : k);
+    for (const k of c.needs ?? []) words.add(/^GOOGLE_CLIENT_/.test(k) ? t("your Google app's keys in .env") : k === "GITHUB_TOKEN" ? t("a GitHub key") : /WEBHOOK_URL$/.test(k) ? t("a channel address") : /API_KEY$/.test(k) ? t("a model key") : t("a key in .env"));
     parts.push(...words);
     return parts.length ? parts.join(" · ") : t("Nothing to set up");
   }

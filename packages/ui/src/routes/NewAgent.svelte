@@ -42,10 +42,12 @@
   // Only the address decides: Back (or a typed address) without the step closes the second screen.
   $effect(() => { const step = route.query["step"]; untrack(() => { if (step !== "adjust" && start) start = null; }); });
 
-  // Home's starters open straight on the ready-made agent they name.
+  // Home's starters open straight on the ready-made agent they name: once per address, so a failed look is not retried
+  // in a loop and Back from that agent's screen lands on the first screen instead of reopening it.
   let looking = $state<string | null>(null);
   let lookError = $state("");
-  $effect(() => { const pick = route.query["pick"]; if (pick && !start && opts && !looking) void openCatalog(pick); });
+  let openedPick = "";
+  $effect(() => { const pick = route.query["pick"]; const ready = Boolean(opts); untrack(() => { if (pick && ready && pick !== openedPick) { openedPick = pick; void openCatalog(pick); } }); });
   async function openCatalog(source: string) {
     looking = source; lookError = "";
     try { const look = await api.installLook(source); begin({ kind: "catalog", look }); } catch (e) { lookError = errorText(e); } finally { looking = null; }

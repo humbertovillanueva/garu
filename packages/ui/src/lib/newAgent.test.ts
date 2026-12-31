@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { match, heardWords, whenFromSaid, cronOf, bodyOf, blocker, deriveJob, rewriteJob, hostOf, repoOk, hourlyStopsAt, CHIPS, TEMPLATES, type Config } from "./newAgent";
+import { match, heardWords, scheduleWords, whenFromSaid, cronOf, bodyOf, blocker, deriveJob, rewriteJob, hostOf, repoOk, hourlyStopsAt, CHIPS, TEMPLATES, type Config } from "./newAgent";
 
 const t = (k: string, v: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(v[n]));
 
@@ -42,7 +42,7 @@ const CORPUS: [string, string, string, string | null, string | null, string, str
   ["en", "Once a week, read this blog", "page", "weekly:1", null, ""],
   ["en", "Check the news every hour", "page", "hourly", null, ""],
   // Reminders.
-  ["en", "Remind me tomorrow at 5", "remind", "once", "17:00", "", "a reminder, once at 5 PM."],
+  ["en", "Remind me tomorrow at 5", "remind", "once", "17:00", "", "a reminder, once, tomorrow at 5 PM."],
   ["en", "Remind me every day at 17:30 to stand up", "remind", "daily", "17:30", ""],
   ["en", "Remind me in 20 minutes to check the oven", "remind", "once", null, ""],
   ["en", "Remind me on Friday to pay rent", "remind", "once", null, ""],
@@ -98,6 +98,21 @@ describe("what a sentence asks for", () => {
       if (heard !== undefined && lang === "en") expect(heardWords(m, t)).toBe(heard);
     });
   }
+  it("a one-time wish keeps its day, and 'every other' is no schedule at all", () => {
+    expect(match("Remind me tomorrow at 5 pm to call Dad")).toMatchObject({ schedule: "once", time: "17:00", day: "tomorrow" });
+    expect(match("Recuérdame mañana a las 5")).toMatchObject({ schedule: "once", day: "tomorrow" });
+    expect(match("Remind me tonight to call Dad")).toMatchObject({ schedule: "once", day: "today" });
+    expect(match("Remind me on Friday to pay rent").day).toBeNull();
+    expect(match("Every other Friday, summarize my repo")).toMatchObject({ picks: ["repo"], schedule: null });
+    expect(match("Léeme las noticias por la mañana").day).toBeNull();
+  });
+  it("the schedule alone has words, so a warning can quote it", () => {
+    expect(scheduleWords(match("Every Friday, summarize changes in my repo."), t)).toBe("every Friday");
+    expect(scheduleWords(match("Every day at 5:30 pm, read my page"), t)).toBe("every day at 5:30 PM");
+    expect(scheduleWords(match("Remind me tomorrow at 5 pm to call Dad"), t)).toBe("once, tomorrow at 5 PM");
+    expect(scheduleWords(match("Watch my repo"), t)).toBe("");
+    expect(heardWords({ ...match("Every Friday, summarize changes in my repo."), picks: [] }, t)).toBe("Every Friday.");
+  });
   it("the two inbox sentences give the same explicit choice", () => {
     expect(match("Remind me to check my inbox").picks).toEqual(match("Check my inbox and remind me").picks);
     expect(match("Remind me to check my inbox").picks).toEqual(["bea", "remind"]);
@@ -148,7 +163,10 @@ describe("one authoritative value for each thing the person edits", () => {
   it("a hand-edited job follows its destination where the old value appears, and says when it can't", () => {
     expect(rewriteJob("Index /Users/h/Notes and keep it tidy.", "/Users/h/Notes", "/Users/h/Docs")).toEqual({ job: "Index /Users/h/Docs and keep it tidy.", stale: false });
     expect(rewriteJob("Index my notes and keep them tidy.", "/Users/h/Notes", "/Users/h/Docs")).toEqual({ job: "Index my notes and keep them tidy.", stale: true });
-    expect(rewriteJob("x", "", "y")).toEqual({ job: "x", stale: false });
+    expect(rewriteJob("x", "", "y")).toEqual({ job: "x", stale: true });
+    expect(rewriteJob("Watch o/r closely.", "", "o/r")).toEqual({ job: "Watch o/r closely.", stale: false });
+    // a two-letter fragment is never rewritten (it would garble every word that holds it)
+    expect(rewriteJob("Read https://example.com and tell me what is new.", "ht", "h")).toEqual({ job: "Read https://example.com and tell me what is new.", stale: false });
   });
   it("the body names the host, never the target, and the folder's writes ask unless allowed", () => {
     const b = bodyOf({ ...base, template: "page", kind: "cat", where: { url: "https://docs.example.com/changelog?x=1" }, memory: true, memoryWrite: "allow" })!;

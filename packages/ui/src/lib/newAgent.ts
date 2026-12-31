@@ -14,7 +14,7 @@ import type { T } from "./asks";
 export type Pick = "bea" | "tomay" | "bull" | "nudge" | "atlas" | "repo" | "folder" | "page" | "remind";
 export type Topic = "email" | "calendar" | "tickers" | "streak" | "backlog" | "repo" | "folder" | "page";
 export type Said = "daily" | "weekday" | "weekend" | `weekly:${string}` | "hourly" | "manual" | "once";
-export interface Match { picks: Pick[]; schedule: Said | null; time: string | null; negated: Topic[] }
+export interface Match { picks: Pick[]; schedule: Said | null; time: string | null; negated: Topic[]; /** The day a one-time wish named, when it did. */ day?: "today" | "tomorrow" | null }
 
 export const ORDER: Pick[] = ["bea", "tomay", "bull", "nudge", "atlas", "repo", "folder", "page", "remind"];
 /** Garu's own catalog agents: a template's suggested name never takes one of these, so "Watch a repo" is never a second Rook. */
@@ -83,6 +83,7 @@ const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5
 const EVERY = "every(?: single)?|each|cada|todos los|todas las";
 
 function scheduleOf(text: string): Said | null {
+  if (re("every other|every second|cada dos|un(?:a|o) (?:semana|dia) si y (?:una|uno) no").test(text)) return null; // not a schedule Garu writes: say nothing rather than the wrong thing
   if (re("hourly|(?:every|each|cada) (?:hour|hora)|once an hour|una vez (?:por|a la) hora").test(text)) return "hourly";
   if (re("(?:only )?when(?:ever)? i ask(?: you)?|on demand|cuando (?:yo )?(?:te )?(?:lo )?(?:pida|pregunte)").test(text)) return "manual";
   if (re("weekdays?|work(?:ing)? ?days?|monday (?:to|through|thru) friday|entre semana|dias? (?:laborables?|habiles)|(?:de )?lunes a viernes").test(text)) return "weekday";
@@ -149,7 +150,9 @@ export function match(sentence: string): Match {
   picks.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   const said = [...text].map((c, i) => (covers(i) ? " " : c)).join("");
   const schedule = scheduleOf(said), time = schedule === "hourly" || schedule === "manual" ? null : timeOf(said);
-  return { picks, schedule, time, negated };
+  const rest = said.replace(/\b(?:por|en|de) la manana\b/g, " ");
+  const day = schedule === "once" ? (re("tomorrow|manana").test(rest) && !re("(?:cada|esta|las|por las) manana").test(rest) ? "tomorrow" as const : re("today|tonight|hoy|esta (?:tarde|noche|manana)|this (?:morning|afternoon|evening)").test(rest) ? "today" as const : null) : null;
+  return { picks, schedule, time, negated, day };
 }
 
 /* ---------- the match in words ---------- */
@@ -160,13 +163,21 @@ export function clockWords(time: string, t: T): string {
   const hh = `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""}`;
   return h < 12 ? t("{time} AM", { time: hh }) : t("{time} PM", { time: hh });
 }
+/** The schedule a sentence named, as a phrase: "every Friday", "every day at 5 PM", "once, tomorrow at 5 PM"; "" when it named none. */
+export function scheduleWords(m: { schedule: Said | null; time: string | null; day?: "today" | "tomorrow" | null }, t: T): string {
+  const DAYS = [t("Sunday"), t("Monday"), t("Tuesday"), t("Wednesday"), t("Thursday"), t("Friday"), t("Saturday")];
+  const when = !m.schedule ? "" : m.schedule.startsWith("weekly:") ? t("every {days}", { days: list(m.schedule.slice(7).split(",").map((d) => DAYS[+d] ?? ""), t("and")) })
+    : ({ daily: t("every day"), weekday: t("on weekdays"), weekend: t("on weekends"), hourly: t("every hour"), manual: t("when you ask"), once: m.day === "tomorrow" ? t("once, tomorrow") : m.day === "today" ? t("once, today") : t("once") } as Record<string, string>)[m.schedule] ?? "";
+  const at = m.time ? t("at {time}", { time: clockWords(m.time, t) }) : "";
+  return [when, at].filter(Boolean).join(" ");
+}
 export function heardWords(m: Match, t: T): string {
   const WHAT: Record<Pick, string> = { bea: t("sorting your email"), tomay: t("preparing your day"), bull: t("watching your tickers"), nudge: t("keeping your commit streak"), atlas: t("looking after the backlog"), repo: t("watching a repo"), folder: t("indexing a folder"), page: t("reading a page"), remind: t("a reminder") };
   const THING: Record<Topic, string> = { email: t("your email"), calendar: t("your calendar"), tickers: t("your tickers"), streak: t("your commit streak"), backlog: t("the backlog"), repo: t("your repo"), folder: t("your files"), page: t("the web") };
-  const DAYS = [t("Sunday"), t("Monday"), t("Tuesday"), t("Wednesday"), t("Thursday"), t("Friday"), t("Saturday")];
-  const when = !m.schedule ? "" : m.schedule.startsWith("weekly:") ? t(", every {days}", { days: list(m.schedule.slice(7).split(",").map((d) => DAYS[+d] ?? ""), t("and")) })
-    : ({ daily: t(", every day"), weekday: t(", on weekdays"), weekend: t(", on weekends"), hourly: t(", every hour"), manual: t(", when you ask"), once: t(", once") } as Record<string, string>)[m.schedule] ?? "";
-  const what = m.picks.length ? `${list(m.picks.map((p) => WHAT[p]), t("or"))}${when}${m.time ? " " + t("at {time}", { time: clockWords(m.time, t) }) : ""}` : "";
+  const sched = scheduleWords(m, t);
+  // "a reminder, every day at 5 PM"; with only a time, "a reminder at 5 PM".
+  const tail = !sched ? "" : m.schedule ? `, ${sched}` : ` ${sched}`;
+  const what = m.picks.length ? `${list(m.picks.map((p) => WHAT[p]), t("or"))}${tail}` : sched ? sched.charAt(0).toUpperCase() + sched.slice(1) : "";
   const wont = m.negated.length ? t("It won't touch {things}.", { things: list(m.negated.map((n) => THING[n]), t("or")) }) : "";
   return [what && (what.endsWith(".") ? what : `${what}.`), wont].filter(Boolean).join(" ");
 }
@@ -247,10 +258,16 @@ export function deriveJob(template: Template, where: Where, t: T): string {
  * appears. When it appears nowhere the text is left alone and `stale` says so, for an amber line.
  */
 export function rewriteJob(job: string, oldValue: string, newValue: string): { job: string; stale: boolean } {
-  if (!oldValue || oldValue === newValue) return { job, stale: false };
+  if (oldValue === newValue) return { job, stale: false };
+  // Nothing to replace (the destination was empty when the job was edited): the job is stale unless it names the new value already.
+  if (!oldValue) return { job, stale: Boolean(newValue) && !job.includes(newValue) };
+  if (oldValue.length < 3) return { job, stale: false }; // a fragment this short appears everywhere; never rewrite on it, never judge by it
   if (!job.includes(oldValue)) return { job, stale: Boolean(newValue) };
   return { job: job.split(oldValue).join(newValue), stale: false };
 }
+
+/** Where the second screen starts from: a thing to build, a ready-made agent as the server looked at it, or the person's own words. */
+export type Start = { kind: "template"; template: Template; sentence: string; said: Match | null } | { kind: "catalog"; look: import("./types").InstallPreview } | { kind: "own"; sentence: string; said: Match | null };
 
 /** What the server gets. The same shape `POST /api/agents` and `POST /api/new/preview` take. */
 export interface Body {

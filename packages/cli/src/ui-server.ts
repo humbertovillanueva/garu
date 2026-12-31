@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 const GARU_AGENT_NAMES = ["bea", "tomay", "bull", "rook", "nudge", "atlas", "tick", "pip", "nook", "vault"];
 const MODEL_KEYS: Record<string, string> = { gemini: "GEMINI_API_KEY", anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" };
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
-import { basename, dirname, extname, join, normalize, relative, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { Cron } from "croner";
 import {
   type Routine,
@@ -770,7 +770,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         const fp = fingerprintOf(text);
         if (typeof body["fingerprint"] === "string" && body["fingerprint"] !== fp) return json(res, { error: t("The file changed since you read it; look again before creating it."), fingerprint: fp }, 409);
         mkdirSync(dir, { recursive: true });
-        if (answers.fs?.path.startsWith("./")) mkdirSync(resolve(opts.root, answers.fs.path), { recursive: true });
+        if (answers.fs && !isAbsolute(answers.fs.path)) mkdirSync(resolve(opts.root, answers.fs.path), { recursive: true });
         writeFileSync(file, text);
         const fresh = discover().agents.find((x) => x.garufile.name === name);
         if (fresh && cron && scheduler) scheduler.reschedule(fresh);
@@ -862,7 +862,9 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         try { r = installGarufile(text, opts.root, { from, ...(rename ? { name: rename } : {}) }); } catch (e) { return json(res, { error: (e as Error).message }, 400); }
         const fresh = discover().agents.find((x) => x.garufile.name === r.garufile.name);
         const cron = r.garufile.triggers.find((tr) => tr.cron)?.cron ?? null;
-        if (fresh && cron && scheduler) scheduler.reschedule(fresh);
+        // On the clock only once it can run: a sign-in or a key it still needs keeps it off, as at start, so nothing runs by itself after a sign-in.
+        const canRun = fresh ? missingEnv(fresh.garufile.tools, process.env).length === 0 && !fresh.garufile.tools.some((tl) => tl.auth === "oauth" && !signInFor(tl, authRoot).signedIn()) : false;
+        if (fresh && cron && scheduler && canRun) scheduler.reschedule(fresh);
         opts.log(`✚ ${t("{agent}: installed from the page ({source})", { agent: r.garufile.name, source })}`);
         ping();
         return json(res, { name: r.garufile.name, file: relative(opts.root, r.file), cron }, 201);
@@ -1230,10 +1232,10 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
   if (!task) return { error: t("say what it should do"), status: 400 };
   const model = typeof b["model"] === "string" ? b["model"].trim() : "";
   if (!/^[a-z0-9-]+\/.+$/.test(model)) return { error: t("model must look like provider/model-id (got \"{model}\")", { model }), status: 400 };
-  const kind = typeof b["kind"] === "string" && b["kind"] in KINDS ? (b["kind"] as Kind) : undefined;
+  const kind = typeof b["kind"] === "string" && Object.hasOwn(KINDS, b["kind"]) ? (b["kind"] as Kind) : undefined;
   let schedule: Schedule;
   const sch = b["schedule"];
-  if (typeof sch === "string" && sch in SCHEDULES) schedule = sch as Schedule;
+  if (typeof sch === "string" && Object.hasOwn(SCHEDULES, sch)) schedule = sch as Schedule;
   else if (sch && typeof sch === "object" && typeof (sch as { cron?: unknown }).cron === "string") schedule = { cron: (sch as { cron: string }).cron.trim() };
   else return { error: t("schedule must be one of {keys}, or {cron}", { keys: Object.keys(SCHEDULES).join(", "), cron: '{"cron": "…"}' }), status: 400 };
   const cron = cronFor(schedule);
@@ -1242,6 +1244,10 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
   const hosts = web && typeof web === "object" && Array.isArray((web as { hosts?: unknown }).hosts) ? ((web as { hosts: unknown[] }).hosts.filter((h): h is string => typeof h === "string").map((h) => h.trim()).filter(Boolean)) : null;
   const fsIn = b["fs"] && typeof b["fs"] === "object" ? (b["fs"] as { path?: unknown; write?: unknown }) : null;
   const fsPath = fsIn && typeof fsIn.path === "string" && fsIn.path.trim() ? fsIn.path.trim() : fsIn ? `./agents/${name}/workspace` : null;
+  if (fsPath && !isAbsolute(fsPath)) {
+    const abs = resolve(opts.root, fsPath), root = resolve(opts.root);
+    if (abs !== root && !abs.startsWith(root + sep)) return { error: t("a relative folder must stay inside this Garu's folder; give the whole path for one elsewhere"), status: 400 };
+  }
   const hook = b["webhook"] && typeof b["webhook"] === "object" && typeof (b["webhook"] as { envVar?: unknown }).envVar === "string" ? (b["webhook"] as { envVar: string }).envVar.trim() : null;
   if (hook !== null && !/^[A-Z_][A-Z0-9_]*$/.test(hook)) return { error: t("the webhook's .env variable is UPPER_CASE letters, digits and underscores"), status: 400 };
   const num = (v: unknown, whole: boolean): number | null | false => { if (v === null || v === undefined || v === "") return null; const n = Number(v); return Number.isFinite(n) && n >= (whole ? 1 : 0) && (!whole || Number.isInteger(n)) ? n : false; };
@@ -1266,18 +1272,25 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
   /** What the summary needs about the file it has not written yet. */
   function previewOf(a: ScaffoldAnswers, text: string, cron: string | null) {
   const g = parseGarufile(text, `agents/${a.name}/Garufile.yaml`);
+  // The first fire only while the scheduler is on (the demo pretends it is); otherwise the page says schedules are off.
   let nextAt: string | null = null;
-  if (cron) { try { nextAt = new Cron(cron, { paused: true }).nextRun()?.toISOString() ?? null; } catch { nextAt = null; } }
-  let fs: { path: string; exists: boolean; hasIndex: boolean; madeByGaru: boolean } | null = null;
+  if (cron && (opts.up || opts.demo)) { try { nextAt = new Cron(cron, { paused: true }).nextRun()?.toISOString() ?? null; } catch { nextAt = null; } }
+  let fs: { path: string; exists: boolean; hasIndex: boolean; madeByGaru: boolean; isFile?: boolean } | null = null;
   if (a.fs) {
-    const abs = resolve(opts.root, a.fs.path);
-    const exists = existsSync(abs) && statSync(abs).isDirectory();
-    fs = { path: a.fs.path, exists, hasIndex: exists && existsSync(join(abs, "INDEX.md")), madeByGaru: !exists && a.fs.path.startsWith("./") };
+    if (opts.demo) {
+      // The demo says nothing about the computer it runs on: no folder is looked at.
+      fs = { path: a.fs.path, exists: false, hasIndex: false, madeByGaru: !isAbsolute(a.fs.path) };
+    } else {
+      const abs = resolve(opts.root, a.fs.path);
+      const there = existsSync(abs);
+      const exists = there && statSync(abs).isDirectory();
+      fs = { path: a.fs.path, exists, hasIndex: exists && existsSync(join(abs, "INDEX.md")), madeByGaru: !there && !isAbsolute(a.fs.path), ...(there && !exists ? { isFile: true } : {}) };
+    }
   }
   return {
     text, fingerprint: fingerprintOf(text), name: a.name, description: g.description, cron, nextAt, zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     model: a.model, kind: modelKind(a.model), cap: a.maxCostUsd, maxRunsPerDay: a.maxRunsPerDay ?? null, memory: Boolean(a.memory),
-    rules: g.policy, tools: g.tools.map((tl) => tl.name), fs, needs: envNeeds(text, a.model),
+    rules: g.policy, tools: g.tools.map((tl) => tl.name), fs, needs: opts.demo ? [] : envNeeds(text, a.model),
     askTimeoutMin: Math.round((opts.askTimeoutMs ?? 24 * 60 * 60_000) / 60_000),
   };
 }

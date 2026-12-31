@@ -496,6 +496,7 @@ export const es: Record<string, string> = {
   "{name} needs a sign-in to {server} first": "{name} necesita iniciar sesión en {server} primero",
   "{name}'s {server} sign-in ended; sign in again first": "el inicio de sesión de {server} de {name} terminó; inicia sesión otra vez primero",
   "{server} needs a sign-in before this can go; sign in again on {name}'s page first": "{server} necesita un inicio de sesión antes de que esto pueda salir; inicia sesión otra vez en la página de {name} primero",
+  "a relative folder must stay inside this Garu's folder; give the whole path for one elsewhere": "una carpeta relativa debe quedar dentro de la carpeta de este Garu; da la ruta completa para una en otro lugar",
   "The file changed since you read it; look again before creating it.": "El archivo cambió desde que lo leíste; míralo de nuevo antes de crearlo.",
   "There is no request \"{id}\".": "No hay ninguna solicitud \"{id}\".",
   "This request was already decided.": "Esta solicitud ya se decidió.",

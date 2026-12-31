@@ -12,7 +12,7 @@
   import Creature from "../Creature.svelte";
   import type { InstallPreview, NewAgentOptions, NewPreview } from "../../types";
   import { contractWords, otherwiseWords, type Line } from "../../contract";
-  import { TEMPLATES, CHIPS, bodyOf, blocker, cronOf, deriveJob, rewriteJob, whenFromSaid, sameWhen, runsFor, hourlyStopsAt, folderName, hostOf, clockWords, heardWords, type Config, type Kind, type When, type Template, type Match, type Start } from "../../newAgent";
+  import { TEMPLATES, CHIPS, bodyOf, blocker, cronOf, deriveJob, rewriteJob, whenFromSaid, sameWhen, runsFor, hourlyStopsAt, folderName, hostOf, clockWords, scheduleWords, type Config, type Kind, type When, type Template, type Match, type Start } from "../../newAgent";
 
   let { start, opts, scratchName, onBack }: { start: Start; opts: NewAgentOptions; scratchName: string; onBack: () => void } = $props();
 
@@ -51,22 +51,32 @@
     cap: modelKind(firstModel?.model ?? "") === "priced" ? 0.05 : null, runs: runsFor(once ? null : saidWhen.when ?? def.when), memory: def.memory, ...(def.memoryWrite ? { memoryWrite: def.memoryWrite } : {}),
     web: false, hosts: "", fs: false, channel: "",
   });
-  // The defaults the Reset links return to.
-  const defaults = { when: c.when, cap: c.cap, runs: c.runs, folder: `./agents/${c.name}/workspace`, model: c.model, memory: c.memory };
-  if (template === "folder" || template === "blank") c.where.folder = defaults.folder;
+  // The defaults the Reset links return to. The folder's default follows the name until the person types one.
+  const defaults = { when: c.when, cap: c.cap, runs: c.runs, model: c.model, memory: c.memory };
+  const defaultFolder = $derived(`./agents/${c.name}/workspace`);
+  let folderAuto = $state(template === "folder" || template === "blank");
+  $effect(() => { if (folderAuto) c.where.folder = defaultFolder; });
   // The job: derived from the destination for a template (the person may take it over), the person's own words otherwise.
   let jobPinned = $state(false);
   let jobStale = $state(false);
   const derivedJob = $derived(template === "blank" ? "" : deriveJob(template, c.where, t));
   $effect(() => { if (template !== "blank" && !jobPinned) c.job = derivedJob; });
   if (template === "blank") c.job = sentence;
-  /** A destination changed: a derived job follows by itself; a hand-edited one is rewritten where the old value appears. */
+  /** A destination changed: a derived job follows by itself as you type. */
   function setWhere<K extends keyof Config["where"]>(key: K, value: Config["where"][K]) {
-    const old = String(c.where[key] ?? "");
+    if (key === "folder") folderAuto = false;
     c.where[key] = value;
-    if (jobPinned && typeof value === "string") { const r = rewriteJob(c.job, old, value); c.job = r.job; jobStale = r.stale; }
   }
-  const folderShown = $derived(folderName(c.where.folder || defaults.folder));
+  // A hand-edited job is rewritten once the field is left, from the value it had when the field was entered, so typing
+  // character by character never garbles the text.
+  let whereBefore = "";
+  const enterWhere = (e: FocusEvent) => { whereBefore = (e.currentTarget as HTMLInputElement).value; };
+  function leaveWhere(e: Event) {
+    if (!jobPinned) return;
+    const r = rewriteJob(c.job, whereBefore, (e.currentTarget as HTMLInputElement).value);
+    c.job = r.job; jobStale = r.stale;
+  }
+  const folderShown = $derived(folderName(c.where.folder || defaultFolder));
   const noModelKey = $derived(!opts.models.some((m) => m.kind !== "local") && !opts.models.length);
 
   // ---- the preview: the real file, 300 ms after any change; only the newest answer lands; Create waits for it
@@ -92,10 +102,10 @@
   const cron = $derived(look ? look.cron ?? null : c.when ? cronOf(c.when) : null);
   const nextAt = $derived(look ? live.agents.find((a) => a.name === look.name)?.nextRun ?? null : preview?.nextAt ?? null);
   const zone = $derived(preview?.zone ?? opts.zone ?? live.tz ?? "");
-  const contract = $derived(contractWords(rules, { folder: look ? null : c.where.folder || defaults.folder }, t));
+  const contract = $derived(contractWords(rules, { folder: look ? null : c.where.folder || defaultFolder }, t));
   const mKind = $derived(look ? modelKind(look.model ?? "") : modelKind(c.model));
   const modelName = $derived.by(() => { const m = look ? look.model ?? "" : c.model; const id = m.split("/")[1] ?? m; return m.startsWith("gemini/") ? t("Gemini ({id})", { id }) : m.startsWith("anthropic/") ? t("Claude ({id})", { id }) : m.startsWith("openai/") ? t("OpenAI ({id})", { id }) : m.startsWith("ollama/") ? t("a local model ({id})", { id }) : m; });
-  const askHours = $derived(Math.round((preview?.askTimeoutMin ?? opts.askTimeoutMin ?? 1440) / 60));
+  const askWords = $derived.by(() => { const min = preview?.askTimeoutMin ?? opts.askTimeoutMin ?? 1440; if (min % 60 !== 0) return t("Unanswered requests expire without approval after {n} minutes.", { n: min }); const h = min / 60; return h === 1 ? t("Unanswered requests expire without approval after 1 hour.") : t("Unanswered requests expire without approval after {n} hours.", { n: h }); });
   const stopsAt = $derived(hourlyStopsAt(c.when, c.runs));
   const name = $derived(look ? look.name : c.name);
   const Name = $derived(displayName(name));
@@ -112,10 +122,11 @@
       default: return t("Its reply, in its run and on its page.");
     }
   });
-  const scheduleWords = $derived(cron ? cronLabel(cron) : t("Runs when you ask"));
+  const scheduleLine = $derived(cron ? cronLabel(cron) : t("Runs when you ask"));
   const nextWords = $derived(nextAt ? t("Next run {when} ({zone} time)", { when: humanTime(nextAt), zone }) : cron ? (opts.up === false ? t("Schedules are off on this computer right now; it still runs when you ask.") : "") : t("It runs when you press Run now or send it a message."));
-  const disagree = $derived(said?.schedule && !once && c.when && !sameWhen(c.when, saidWhen.when) ? heardWords({ ...said, picks: [] }, t).replace(/^, /, "") : "");
-  const spendWords = $derived(mKind === "local" ? t("Runs on this computer; nothing is billed.") : mKind === "unpriced" ? t("No price list for this model, so Garu can't estimate a cost; only the runs-a-day limit applies.") : t("Garu checks the estimated cost after each model response that requests tools and stops the run once it passes {cap}; a response can take you over.", { cap: `$${(look ? look.budget?.maxCostUsd ?? 0.05 : c.cap ?? 0.05).toFixed(2)}` }));
+  const disagree = $derived(said?.schedule && !once && c.when && !sameWhen(c.when, saidWhen.when) ? scheduleWords(said, t) : "");
+  const capNow = $derived<number | null>(look ? look.budget?.maxCostUsd ?? null : c.cap);
+  const spendWords = $derived(mKind === "local" ? t("Runs on this computer; nothing is billed.") : mKind === "unpriced" ? t("No price list for this model, so Garu can't estimate a cost; only the runs-a-day limit applies.") : capNow === null ? t("No cap per run is set in its file; only the runs-a-day limit applies.") : t("Garu checks the estimated cost after each model response that requests tools and stops the run once it passes {cap}; a response can take you over.", { cap: `$${capNow.toFixed(2)}` }));
   const runsWords = $derived.by(() => { const n = look ? look.budget?.maxRunsPerDay ?? null : c.runs; return n === null ? t("No limit on runs a day.") : n === 1 ? t("1 run a day.") : t("{n} runs a day.", { n }); });
 
   // ---- create
@@ -134,14 +145,17 @@
       let made: { name: string };
       if (look) made = await api.install(look.source, renamed || undefined);
       else made = await api.createAgent({ ...body!, fingerprint: preview!.fingerprint });
-      try { sessionStorage.setItem("garu.justMade", JSON.stringify({ name: made.name, template: look ? "catalog" : template, once: once && said?.time ? { say: c.where.say ?? "", time: said.time } : null })); sessionStorage.removeItem("garu.newagent"); sessionStorage.removeItem("garu.draft"); } catch { /* fine */ }
+      try { sessionStorage.setItem("garu.justMade", JSON.stringify({ name: made.name, template: look ? "catalog" : template, once: once && said?.time ? { say: (c.where.say || sentence).trim(), time: said.time, day: said.day ?? null } : null })); sessionStorage.removeItem("garu.newagent"); sessionStorage.removeItem("garu.draft"); } catch { /* fine */ }
       announce(t("{name} is here.", { name: displayName(made.name) }));
       await refreshCore();
       location.hash = href("agent", made.name);
     } catch (e) {
-      if (e instanceof HttpError && e.status === 409 && /already an agent/i.test(e.message)) taken = true;
-      else if (e instanceof HttpError && e.status === 409) { error = t("The file changed since you read it; look again before creating it."); seq++; pending = true; ask.call(bodyKey + "!"); }
-      else error = errorText(e);
+      if (e instanceof HttpError && e.status === 409) {
+        // Either the name is taken or the file moved under us: the server knows which, in any language.
+        const fresh = await api.newOptions().catch(() => null);
+        if (fresh?.taken.includes(name)) taken = true;
+        else { error = t("The file changed since you read it; look again before creating it."); previewKey = ""; pending = true; ask.call(bodyKey); }
+      } else error = errorText(e);
     } finally { creating = false; }
   }
   function rename(to: string) { if (look) renamed = to; else c.name = to; taken = false; }
@@ -162,6 +176,8 @@
   let allDetails = $state(false);
   let more = $state(false);
   const face = (k: Kind) => k;
+  /** A contract line as shown: a sentence gets its capital and its period; a bare tool id is left exactly as it is. */
+  const lineText = (l: Line) => (l.mono ? l.text : `${l.text.charAt(0).toUpperCase()}${l.text.slice(1)}.`);
   const chipWords = (w: When) => cronLabel(cronOf(w)).replace(/^./, (ch) => ch.toUpperCase());
   let custom = $state(Boolean(c.when) && typeof c.when === "object" && !CHIPS.some((ch) => sameWhen(ch.when, c.when)));
   const hours = Array.from({ length: 24 }, (_, i) => i);
@@ -204,12 +220,12 @@
           <details class="mt-1">
             <summary class="tap -ml-2 inline-flex list-none items-center px-2 text-[13px] hover:text-fg [&::-webkit-details-marker]:hidden" style="color: var(--color-accent)">{t("Another face")}</summary>
             <div class="mt-2 flex flex-wrap gap-1.5">
-              {#each opts.kinds as k (k.kind)}<button type="button" class="grid h-11 w-11 place-items-center rounded-full ring-2 transition" class:ring-fg={c.kind === k.kind} class:ring-transparent={c.kind !== k.kind} title={k.label} aria-label={k.kind} aria-pressed={c.kind === k.kind} onclick={() => { c.kind = k.kind as Kind; if (!taken && opts.kinds.find((x) => x.kind === k.kind)?.suggested && c.name === kindOf(kind)?.suggested) c.name = k.suggested; }}><Creature kind={k.kind} size={34} /></button>{/each}
+              {#each opts.kinds as k (k.kind)}<button type="button" class="grid h-11 w-11 place-items-center rounded-full ring-2 transition" class:ring-fg={c.kind === k.kind} class:ring-transparent={c.kind !== k.kind} title={k.label} aria-label={k.label} aria-pressed={c.kind === k.kind} onclick={() => { const was = kindOf(c.kind)?.suggested; c.kind = k.kind as Kind; if (c.name === was) { c.name = k.suggested; taken = false; } }}><Creature kind={k.kind} size={34} /></button>{/each}
             </div>
           </details>
         {/if}
         {#if taken || why === "taken"}
-          <p class="mt-1 text-[13px]" style="color: var(--color-ask)">{t("There is already a {name} here.", { name: Name })} {#if freeName}<button type="button" class="chip chip-tap" onclick={() => rename(freeName!)}>{t("Call it {name}?", { name: displayName(freeName) })}</button>{/if}{#if look} <input class="field mono mt-1 !py-1 text-[13px]" placeholder={t("another name")} bind:value={renamed} />{/if}</p>
+          <p class="mt-1 text-[13px]" style="color: var(--color-ask)">{t("There is already a {name} here.", { name: Name })} {#if freeName}<button type="button" class="chip chip-tap" onclick={() => rename(freeName!)}>{t("Call it {name}?", { name: displayName(freeName) })}</button>{/if}{#if look} <input class="field mono mt-1 !py-1 text-[13px]" placeholder={t("another name")} aria-label={t("Another name")} bind:value={renamed} />{/if}</p>
         {/if}
       </div>
     </div>
@@ -236,34 +252,35 @@
       {#if look}
         <p class="mt-2 text-[14px] text-fg-2">{look.name === "bea" ? t("The Gmail account you sign in with. It files under four labels you create once in Gmail: Garu/Needs reply, Garu/FYI, Garu/Receipts, Garu/Newsletters.") : look.name === "tomay" ? t("The Google Calendar and Gmail you sign in with. It only reads; its one write is the day's note in its own folder.") : look.name === "bull" ? t("Your tickers. It starts with AAPL, MSFT, NVDA and the S&P 500; change the list on its page under Change what it does.") : look.description}</p>
       {:else if template === "folder" || (template === "blank" && c.fs)}
-        <div class="mt-2 flex items-center justify-between"><label class="text-[13.5px]" for="where-folder">{t("Which folder?")}</label>{#if c.where.folder !== defaults.folder}<button type="button" class="tap text-[12.5px] hover:text-fg" style="color: var(--color-accent)" onclick={() => setWhere("folder", defaults.folder)}>{t("Reset")}</button>{/if}</div>
-        <input id="where-folder" class="field mono mt-1 w-full" value={c.where.folder} oninput={(e) => setWhere("folder", (e.currentTarget as HTMLInputElement).value)} spellcheck="false" />
+        <div class="mt-2 flex items-center justify-between"><label class="text-[13.5px]" for="where-folder">{t("Which folder?")}</label>{#if !folderAuto}<button type="button" class="tap text-[12.5px] hover:text-fg" style="color: var(--color-accent)" onclick={() => { if (jobPinned) { const r = rewriteJob(c.job, c.where.folder ?? "", defaultFolder); c.job = r.job; jobStale = r.stale; } folderAuto = true; }}>{t("Reset")}</button>{/if}</div>
+        <input id="where-folder" class="field mono mt-1 w-full" value={c.where.folder} oninput={(e) => setWhere("folder", (e.currentTarget as HTMLInputElement).value)} onfocus={enterWhere} onchange={leaveWhere} spellcheck="false" />
         <p class="mt-1 text-[12.5px]" class:text-mute={!preview?.fs || preview.fs.exists || preview.fs.madeByGaru} style={preview?.fs && !preview.fs.exists && !preview.fs.madeByGaru ? "color: var(--color-ask)" : ""}>
           {#if !preview?.fs}{t("It sees this folder and nothing outside it.")}
           {:else if preview.fs.hasIndex}{t("{folder} already has an INDEX.md; {name} will propose changes to it, which you approve.", { folder: folderShown, name: Name })}
           {:else if preview.fs.exists}{t("Garu uses this folder as it is.")}
           {:else if preview.fs.madeByGaru}{t("Garu makes {path} when you press Create {name}.", { path: c.where.folder ?? "", name: Name })}
+          {:else if preview.fs.isFile}{t("{path} is a file, not a folder.", { path: c.where.folder ?? "" })}
           {:else}{t("Garu can't find {path} on this computer.", { path: c.where.folder ?? "" })}{/if}
         </p>
         <label class="mt-3 flex min-h-11 items-center gap-2 text-[13.5px]"><input type="checkbox" checked={c.where.write} onchange={(e) => setWhere("write", (e.currentTarget as HTMLInputElement).checked)} /><span>{t("Let it write inside the folder. Only inside that folder; it still can't touch anything outside.")}</span></label>
         {#key flash}<p class="mt-1 text-[12.5px] motion-safe:animate-[rise_.25s_ease]" style="color: var(--color-{c.where.write ? 'ok' : 'ask'})">{c.where.write ? t("Now on its own: write or edit files and create folders in {folder}.", { folder: folderShown }) : t("Needs your approval: write or edit files and create folders in {folder}.", { folder: folderShown })}</p>{/key}
       {:else if template === "repo"}
         <label class="mt-2 block text-[13.5px]" for="where-repo">{t("Which repository?")}</label>
-        <input id="where-repo" class="field mono mt-1 w-full" value={c.where.repo} oninput={(e) => setWhere("repo", (e.currentTarget as HTMLInputElement).value.trim())} placeholder="sveltejs/svelte" spellcheck="false" aria-invalid={Boolean(c.where.repo) && why === "repo"} />
+        <input id="where-repo" class="field mono mt-1 w-full" value={c.where.repo} oninput={(e) => setWhere("repo", (e.currentTarget as HTMLInputElement).value.trim())} onfocus={enterWhere} onchange={leaveWhere} placeholder="sveltejs/svelte" spellcheck="false" aria-invalid={Boolean(c.where.repo) && why === "repo"} />
         <p class="mt-1 text-[12.5px] text-mute">{why === "repo" && c.where.repo ? t("Write the repository as owner/name.") : t("Public repositories only. A private one needs a key; Rook, under the ready-made agents, does that.")}</p>
         <p class="mt-1 text-[12.5px] text-mute">{t("The repository is its target; what it may read is anything on api.github.com.")}</p>
       {:else if template === "page"}
         <label class="mt-2 block text-[13.5px]" for="where-url">{t("Which page?")}</label>
-        <input id="where-url" class="field mono mt-1 w-full" value={c.where.url} oninput={(e) => setWhere("url", (e.currentTarget as HTMLInputElement).value.trim())} placeholder="https://…" spellcheck="false" aria-invalid={Boolean(c.where.url) && why === "url"} />
+        <input id="where-url" class="field mono mt-1 w-full" value={c.where.url} oninput={(e) => setWhere("url", (e.currentTarget as HTMLInputElement).value.trim())} onfocus={enterWhere} onchange={leaveWhere} placeholder="https://…" spellcheck="false" aria-invalid={Boolean(c.where.url) && why === "url"} />
         <p class="mt-1 text-[12.5px] text-mute">{why === "url" && c.where.url ? t("Write the whole address, starting with https://.") : hostOf(c.where.url ?? "") ? t("The page is its target; what it may read is anything on {host}.", { host: hostOf(c.where.url ?? "") ?? "" }) : ""}</p>
       {:else if template === "remind"}
         <label class="mt-2 block text-[13.5px]" for="where-say">{t("What should it say?")}</label>
-        <input id="where-say" class="field mt-1 w-full" value={c.where.say} oninput={(e) => setWhere("say", (e.currentTarget as HTMLInputElement).value)} />
+        <input id="where-say" class="field mt-1 w-full" value={c.where.say} oninput={(e) => setWhere("say", (e.currentTarget as HTMLInputElement).value)} onfocus={enterWhere} onchange={leaveWhere} />
         <p class="mt-1 text-[12.5px] text-mute">{t("Its note shows up on Home and on its page, and in the phone app when you open it.")}</p>
       {:else}
         <p class="mt-2 text-[13.5px] text-fg-2">{t("What may it touch?")}</p>
         <label class="mt-2 flex min-h-11 items-start gap-2 text-[13.5px]"><input type="checkbox" class="mt-1" bind:checked={c.web} /><span>{t("Read from the web.")}{#if c.web}<input class="field mt-1 w-full" bind:value={c.hosts} placeholder={t("Which sites? Comma-separated. Empty means every read asks you first.")} />{/if}</span></label>
-        <label class="mt-1 flex min-h-11 items-start gap-2 text-[13.5px]"><input type="checkbox" class="mt-1" bind:checked={c.fs} /><span>{t("A folder.")}{#if c.fs}<input class="field mono mt-1 w-full" value={c.where.folder} oninput={(e) => setWhere("folder", (e.currentTarget as HTMLInputElement).value)} spellcheck="false" /><label class="mt-1 flex items-center gap-2"><input type="checkbox" checked={c.where.write} onchange={(e) => setWhere("write", (e.currentTarget as HTMLInputElement).checked)} />{t("Let it write inside the folder.")}</label>{/if}</span></label>
+        <label class="mt-1 flex min-h-11 items-start gap-2 text-[13.5px]"><input type="checkbox" class="mt-1" bind:checked={c.fs} /><span>{t("A folder.")}{#if c.fs}<input class="field mono mt-1 w-full" value={c.where.folder} oninput={(e) => setWhere("folder", (e.currentTarget as HTMLInputElement).value)} onfocus={enterWhere} onchange={leaveWhere} spellcheck="false" aria-label={t("Which folder?")} /><label class="mt-1 flex items-center gap-2"><input type="checkbox" checked={c.where.write} onchange={(e) => setWhere("write", (e.currentTarget as HTMLInputElement).checked)} />{t("Let it write inside the folder.")}</label>{/if}</span></label>
         {#if !c.web && !c.fs}<p class="mt-1 text-[12.5px] text-mute">{t("With neither, it can only think and write to you.")}</p>{/if}
       {/if}
     </section>
@@ -275,7 +292,7 @@
         <p class="mt-2 text-[14px] text-fg-2">{cronLabel(look.cron ?? null)} · {t("change it on its page after.")}</p>
       {:else}
         {#if once}
-          <p class="mt-2 text-[13.5px]" style="color: var(--color-ask)">{t("One-time reminders aren't a schedule here. Pick how often it repeats, or choose “Only when I ask” and set a one-time Routine for {time} on its page after.", { time: said?.time ? clockWords(said.time, t) : "" })}</p>
+          <p class="mt-2 text-[13.5px]" style="color: var(--color-ask)">{said?.time ? t("One-time reminders aren't a schedule here. Pick how often it repeats, or choose “Only when I ask” and set a one-time Routine for {time} on its page after.", { time: clockWords(said.time, t) }) : t("One-time reminders aren't a schedule here. Pick how often it repeats, or choose “Only when I ask” and set a one-time Routine on its page after.")}</p>
         {/if}
         <div class="mt-2 flex flex-wrap gap-2" role="group" aria-label={t("When")}>
           {#each CHIPS as ch (ch.key)}<button type="button" class="chip chip-tap min-h-11" class:chip-on={sameWhen(c.when, ch.when) && !custom} aria-pressed={sameWhen(c.when, ch.when) && !custom} onclick={() => { setWhen(ch.when); custom = false; }}>{ch.when === "manual" ? t("Only when I ask") : chipWords(ch.when)}</button>{/each}
@@ -283,14 +300,14 @@
         </div>
         {#if custom}
           <div class="mt-2 flex flex-wrap items-center gap-2 text-[13.5px]">
-            <select class="field" value={customDays} onchange={(e) => { const d = dayChoices.find((x) => x.key === (e.currentTarget as HTMLSelectElement).value)!; setWhen({ days: d.days, hour: customHour }); }} aria-label={t("Which days")}>{#each dayChoices as d (d.key)}<option value={d.key}>{d.label()}</option>{/each}</select>
+            <select class="field" value={customDays} onchange={(e) => { const d = dayChoices.find((x) => x.key === (e.currentTarget as HTMLSelectElement).value)!; const minute = c.when && typeof c.when === "object" ? c.when.minute : undefined; setWhen({ days: d.days, hour: customHour, ...(minute ? { minute } : {}) }); }} aria-label={t("Which days")}>{#each dayChoices as d (d.key)}<option value={d.key}>{d.label()}</option>{/each}</select>
             <span>{t("at")}</span>
-            <select class="field" value={String(customHour)} onchange={(e) => setWhen({ days: c.when && typeof c.when === "object" ? c.when.days : "daily", hour: Number((e.currentTarget as HTMLSelectElement).value) })} aria-label={t("Which hour")}>{#each hours as h (h)}<option value={String(h)}>{clock(new Date(2000, 0, 1, h))}</option>{/each}</select>
+            <select class="field" value={String(customHour)} onchange={(e) => { const minute = c.when && typeof c.when === "object" ? c.when.minute : undefined; setWhen({ days: c.when && typeof c.when === "object" ? c.when.days : "daily", hour: Number((e.currentTarget as HTMLSelectElement).value), ...(minute ? { minute } : {}) }); }} aria-label={t("Which hour")}>{#each hours as h (h)}<option value={String(h)}>{clock(new Date(2000, 0, 1, h))}</option>{/each}</select>
           </div>
         {/if}
         <p class="mt-2 text-[12.5px] text-mute">{nextWords}</p>
-        {#if disagree}<p class="mt-1 text-[12.5px]" style="color: var(--color-ask)">{t("Your sentence says {heard}; the schedule is set to {words}.", { heard: disagree.replace(/\.$/, ""), words: scheduleWords.toLowerCase() })}</p>{/if}
-        {#if stopsAt !== null}<p class="mt-1 text-[12.5px]" style="color: var(--color-ask)">{t("Every hour with {n} runs a day: it stops after the last run, at {hour}.", { n: c.runs ?? 0, hour: clock(new Date(2000, 0, 1, stopsAt)) })}</p>{/if}
+        {#if disagree}<p class="mt-1 text-[12.5px]" style="color: var(--color-ask)">{t("Your sentence says {heard}; the schedule is set to {words}.", { heard: disagree, words: scheduleLine.toLowerCase() })}</p>{/if}
+        {#if stopsAt !== null}<p class="mt-1 text-[12.5px]" style="color: var(--color-ask)">{c.runs === 1 ? t("Every hour with 1 run a day: it stops after the first run, at {hour}.", { hour: clock(new Date(2000, 0, 1, stopsAt)) }) : t("Every hour with {n} runs a day: it stops after the last run, at {hour}.", { n: c.runs ?? 0, hour: clock(new Date(2000, 0, 1, stopsAt)) })}</p>{/if}
       {/if}
     </section>
 
@@ -322,7 +339,7 @@
           </label>
           <label class="flex min-h-11 items-start gap-2"><input type="checkbox" class="mt-1" bind:checked={c.memory} /><span>{t("Keep a notebook between runs (a few short notes it writes; you read and edit them on its page).")}{#if template === "repo" || template === "page"} {t("Without it, it can't tell what changed since the last run.")}{/if}</span></label>
           {#if template === "blank"}
-            <label class="flex min-h-11 items-start gap-2"><input type="checkbox" class="mt-1" checked={Boolean(c.channel)} onchange={(e) => (c.channel = (e.currentTarget as HTMLInputElement).checked ? `${c.name.toUpperCase().replace(/-/g, "_")}_WEBHOOK_URL` : "")} /><span>{t("Post to a Slack or Discord channel (always asks first).")}{#if c.channel}<input class="field mono mt-1 w-full" bind:value={c.channel} spellcheck="false" /><span class="block text-[12px] text-mute">{t("The name of the .env variable that holds the webhook URL; add it there before it runs.")}</span>{/if}</span></label>
+            <label class="flex min-h-11 items-start gap-2"><input type="checkbox" class="mt-1" checked={Boolean(c.channel)} onchange={(e) => (c.channel = (e.currentTarget as HTMLInputElement).checked ? `${c.name.toUpperCase().replace(/-/g, "_")}_WEBHOOK_URL` : "")} /><span>{t("Post to a Slack or Discord channel (always asks first).")}{#if c.channel}<input class="field mono mt-1 w-full" bind:value={c.channel} spellcheck="false" aria-label={t("The .env variable holding the webhook URL")} /><span class="block text-[12px] text-mute">{t("The name of the .env variable that holds the webhook URL; add it there before it runs.")}</span>{/if}</span></label>
           {/if}
           <label class="block"><span class="text-[13px] font-medium text-fg-2">{t("One line of character (optional)")}</span><input class="field mt-1 w-full" bind:value={c.tagline} placeholder={t("shown under its name")} /></label>
           {#if cron}<p class="text-[12.5px] text-mute">{t("The exact schedule")}: <span class="mono">{cron}</span></p>{/if}
@@ -337,7 +354,7 @@
       <div class="flex items-center justify-between"><h2 class="text-[15px] font-semibold">{t("What {name} will do", { name: Name })}</h2>{#if pending && !look}<span class="text-[12px] text-mute" role="status">{t("Updating…")}</span>{/if}</div>
       {#if previewError}<p class="mt-2 text-[13px]" style="color: var(--color-bad)">{previewError}</p>{/if}
       <p class="mt-2 text-[14.5px] font-semibold leading-snug [overflow-wrap:anywhere]">{description || t("Say what it should do first.")}</p>
-      <p class="mt-1 text-[13px] text-fg-2">{scheduleWords}{nextWords ? ` · ${nextWords}` : ""}</p>
+      <p class="mt-1 text-[13px] text-fg-2">{scheduleLine}{nextWords ? ` · ${nextWords}` : ""}</p>
       {#if !look && !preview && !pending}
         <p class="mt-3 text-[13px] text-mute">{why === "when" ? t("Pick when it should run, and the file appears here.") : t("The file appears here once the job is complete.")}</p>
       {:else}
@@ -345,20 +362,20 @@
         <div><dt class="text-[12.5px] font-semibold text-mute">{t("Result")}</dt><dd class="text-fg-2">{result}</dd></div>
         <div class:hidden={!details && false}>
           <dt class="flex items-center gap-1.5 text-[12.5px] font-semibold text-mute"><span class="dot" style="background: var(--color-ok)"></span>{t("Can do on its own")}</dt>
-          <dd class="text-fg-2">{#if contract.own.length}{#each contract.own as l, i (i)}{#if i}<br />{/if}<span class:mono={l.mono}>{l.text.charAt(0).toUpperCase() + l.text.slice(1)}.</span>{/each}{:else}{t("Think and write to you.")}{/if}</dd>
+          <dd class="text-fg-2">{#if contract.own.length}{#each contract.own as l, i (i)}{#if i}<br />{/if}<span class:mono={l.mono}>{lineText(l)}</span>{/each}{:else}{t("Think and write to you.")}{/if}</dd>
         </div>
         <div>
           <dt class="flex items-center gap-1.5 text-[12.5px] font-semibold text-mute"><span class="dot" style="background: var(--color-ask)"></span>{t("Needs your approval")}</dt>
-          <dd class="text-fg-2">{#if contract.approval.length}{#each contract.approval as l, i (i)}{#if i}<br />{/if}<span class:mono={l.mono}>{l.text.charAt(0).toUpperCase() + l.text.slice(1)}.</span>{/each}{:else}{t("Nothing: it has no tool that asks.")}{/if}<br /><span class="text-mute">{t("Unanswered requests expire without approval after {n} hours.", { n: askHours })}</span></dd>
+          <dd class="text-fg-2">{#if contract.approval.length}{#each contract.approval as l, i (i)}{#if i}<br />{/if}<span class:mono={l.mono}>{lineText(l)}</span>{/each}{:else}{t("Nothing: it has no tool that asks.")}{/if}<br /><span class="text-mute">{askWords}</span></dd>
         </div>
         <div class:max-lg:hidden={!allDetails}>
           <dt class="flex items-center gap-1.5 text-[12.5px] font-semibold text-mute"><span class="dot" style="background: var(--color-bad)"></span>{t("Blocked")}</dt>
-          <dd class="text-fg-2">{#each contract.blocked as l, i (i)}<span class:mono={l.mono}>{l.text.charAt(0).toUpperCase() + l.text.slice(1)}.</span><br />{/each}{otherwiseWords(contract.otherwise, t)}</dd>
+          <dd class="text-fg-2">{#each contract.blocked as l, i (i)}<span class:mono={l.mono}>{lineText(l)}</span><br />{/each}{otherwiseWords(contract.otherwise, t)}</dd>
         </div>
+        <div><dt class="text-[12.5px] font-semibold text-mute">{t("Thinks with")}</dt><dd class="text-fg-2">{(mKind === "local" ? t("{model}, on this computer. Nothing leaves it.", { model: modelName }) : t("{model}, on its maker's servers. What it reads goes there.", { model: modelName })).replace(/^./, (ch) => ch.toUpperCase())}</dd></div>
         <div class="contents" class:max-lg:hidden={!allDetails}>
           <div><dt class="text-[12.5px] font-semibold text-mute">{t("Run limits")}</dt><dd class="text-fg-2">{runsWords} {spendWords}</dd></div>
-          <div><dt class="text-[12.5px] font-semibold text-mute">{t("Thinks with")}</dt><dd class="text-fg-2">{(mKind === "local" ? t("{model}, on this computer. Nothing leaves it.", { model: modelName }) : t("{model}, on its maker's servers. What it reads goes there.", { model: modelName })).replace(/^./, (ch) => ch.toUpperCase())}</dd></div>
-          {#if (look ? look.memory : c.memory)}<div><dt class="text-[12.5px] font-semibold text-mute">{t("Notebook")}</dt><dd class="text-fg-2">{contract.own.some((l) => /notebook/.test(l.text)) ? t("Keeps notes between runs and may write them on its own; you read and edit them on its page.") : t("Keeps notes between runs; writing one needs your approval, forgetting one doesn't.")}</dd></div>{/if}
+          {#if (look ? look.memory : c.memory)}<div><dt class="text-[12.5px] font-semibold text-mute">{t("Notebook")}</dt><dd class="text-fg-2">{contract.approval.some((l) => /write a note/.test(l.text)) ? t("Keeps notes between runs; writing one needs your approval, forgetting one doesn't.") : t("Keeps notes between runs and may write them on its own; you read and edit them on its page.")}</dd></div>{/if}
         </div>
       </dl>
       <button type="button" class="tap mt-2 -ml-2 px-2 text-[13px] hover:text-fg lg:hidden" style="color: var(--color-accent)" aria-expanded={allDetails} onclick={() => (allDetails = !allDetails)}>{allDetails ? t("Fewer details") : t("All the details")}</button>
@@ -384,6 +401,7 @@
     {:else if noModelKey}<p class="mt-2 text-[13px]" style="color: var(--color-ask)">{t("Garu needs a key to a model before an agent can think. Add GEMINI_API_KEY to .env, or run a local model with Ollama.")}</p>
     {:else if why}<p class="mt-2 text-[13px] text-mute">{whyWords[why]?.() ?? ""}</p>
     {:else if preview?.fs && !preview.fs.exists && !preview.fs.madeByGaru}<p class="mt-2 text-[13px]" style="color: var(--color-ask)">{t("Garu can't find {path} on this computer.", { path: c.where.folder ?? "" })}</p>
+    {:else if previewError}<p class="mt-2 text-[13px]" style="color: var(--color-bad)">{previewError}</p>
     {:else if !fresh}<p class="mt-2 text-[13px] text-mute">{t("Updating…")}</p>
     {:else}<p class="mt-2 text-[13px] text-mute">{t("It writes agents/{name}/Garufile.yaml. Nothing is written until you press it.", { name })}</p>{/if}
     {#if error}<p class="mt-2 text-[13px]" style="color: var(--color-bad)">{error}</p>{/if}

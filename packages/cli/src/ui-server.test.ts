@@ -587,7 +587,7 @@ describe("a new agent from the page", () => {
     expect(preview.text).toContain("name: pebble");
     expect(preview.fingerprint).toMatch(/^[0-9a-f]{12}$/);
     expect(preview.cron).toBe("0 9 * * 1-5");
-    expect(preview.nextAt).toMatch(/T/);
+    expect(preview.nextAt).toBeNull(); // this server runs with up: false
     expect(preview.kind).toBe("local");
     expect(preview.fs).toEqual({ path: "./agents/pebble/workspace", exists: false, hasIndex: false, madeByGaru: true });
     expect(preview.rules.find((r) => r.tool === "garu.remember")?.action).toBe("allow");
@@ -620,6 +620,22 @@ describe("a new agent from the page", () => {
     // a bad body is refused by the preview the same way the create refuses it
     expect((await post("/api/new/preview", { ...body, schedule: { cron: "nope" } })).status).toBe(400);
     expect((await post("/api/new/preview", { ...body, name: "Bad Name" })).status).toBe(400);
+    // a prototype's property name is not a face or a schedule
+    expect((await post("/api/new/preview", { ...body, kind: "toString" })).status).toBe(200);
+    expect(((await (await post("/api/new/preview", { ...body, kind: "toString" })).json()) as { text: string }).text).not.toContain("toString");
+    expect((await post("/api/new/preview", { ...body, schedule: "constructor" })).status).toBe(400);
+    // a relative folder never climbs out of this Garu's folder, in the preview or the create
+    const probe = `outside-probe-${process.pid}-${Date.now()}`;
+    expect((await post("/api/new/preview", { ...body, name: "climber", fs: { path: `./../${probe}`, write: "ask" } })).status).toBe(400);
+    expect((await post("/api/agents", { ...body, name: "climber", fs: { path: `../${probe}`, write: "ask" } })).status).toBe(400);
+    expect(existsSync(join(root, "..", probe))).toBe(false);
+    expect(existsSync(join(root, "agents", "climber"))).toBe(false);
+    // a relative path that is a file is not a folder Garu would make
+    writeFileSync(join(root, "blockfile"), "x");
+    const onFile = (await (await post("/api/new/preview", { ...body, name: "pebble3", fs: { path: "./blockfile", write: "ask" } })).json()) as { fs: { exists: boolean; madeByGaru: boolean; isFile?: boolean } };
+    expect(onFile.fs).toMatchObject({ exists: false, madeByGaru: false, isFile: true });
+    // with the scheduler off, the preview promises no first fire
+    expect(((await (await post("/api/new/preview", body)).json()) as { nextAt: string | null }).nextAt).toBeNull();
   });
 });
 
@@ -928,9 +944,13 @@ describe("the public demo", () => {
         const r = await fetch(`${b}${path}`, { method: "POST", headers: h, body: JSON.stringify({ text: "hi", ids: [], approve: true, name: "demo-made", task: "x", model: "ollama/x", schedule: "manual" }) });
         expect(r.status, path).toBe(403);
       }
-      // the preview writes nothing, so the demo may show it
-      const pv = await fetch(`${b}/api/new/preview`, { method: "POST", headers: h, body: JSON.stringify({ name: "demo-made", task: "Say hi.", model: "ollama/x", schedule: "manual", web: null, fs: null, webhook: null, maxCostUsd: null, maxRunsPerDay: null, memory: false }) });
+      // the preview writes nothing, so the demo may show it; it says nothing about the computer it runs on
+      const pv = await fetch(`${b}/api/new/preview`, { method: "POST", headers: h, body: JSON.stringify({ name: "demo-made", task: "Say hi.", model: "ollama/x", schedule: "daily", web: null, fs: { path: "/etc", write: "ask" }, webhook: null, maxCostUsd: null, maxRunsPerDay: null, memory: false }) });
       expect(pv.status).toBe(200);
+      const facts = (await pv.json()) as { fs: { exists: boolean; hasIndex: boolean }; needs: string[]; nextAt: string | null };
+      expect(facts.fs).toMatchObject({ exists: false, hasIndex: false });
+      expect(facts.needs).toEqual([]);
+      expect(facts.nextAt).toMatch(/T/); // the demo pretends the clock is on, as /api/agents does
       expect(existsSync(join(root, "agents", "demo-made"))).toBe(false);
       // A plain answer to a sample ask is the one write a visitor may make; a 24h approve would leave a grant, so it isn't.
       const plain = pending("fs.write_file", { path: "docs/demo.md", content: "x" });

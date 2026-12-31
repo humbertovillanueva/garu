@@ -310,7 +310,7 @@ export interface NewPreview {
   memory: boolean;
   rules: { tool: string; action: "allow" | "ask" | "block"; when?: Record<string, { matches?: string; eq?: unknown; in?: unknown[]; ignoreCase?: boolean }>; reason?: string }[];
   tools: string[];
-  fs: { path: string; exists: boolean; hasIndex: boolean; madeByGaru: boolean } | null;
+  fs: { path: string; exists: boolean; hasIndex: boolean; madeByGaru: boolean; isFile?: boolean } | null;
   needs: string[];
   askTimeoutMin: number;
 }
