@@ -110,7 +110,8 @@
   const tabDay = $derived(selectedDay && chartDays.includes(selectedDay) && (byDay.get(selectedDay) ?? []).length ? selectedDay : [...chartDays].reverse().find((d) => (byDay.get(d) ?? []).length) ?? null);
   const viewRunsHref = $derived(selectedDay ? `#/runs?day=${selectedDay}${focusAgent ? `&agent=${encodeURIComponent(focusAgent)}` : ""}` : null);
   // Three dashed gridlines with their values, two significant digits each, so no two read the same.
-  const gridLines = $derived([1, 2 / 3, 1 / 3].map((f) => ({ top: (1 - f) * 100, label: gridMoney(maxDay * f) })));
+  // No gridlines when nothing in the window has a price: there is no scale to read, and a hair above zero would label itself.
+  const gridLines = $derived(maxDay <= 1e-9 ? [] : [1, 2 / 3, 1 / 3].map((f) => ({ top: (1 - f) * 100, label: gridMoney(maxDay * f) })));
   // The six biggest agents keep their color; the rest fold into "other", grey.
   const topAgents = $derived(agentOrder.slice(0, 6));
   const barColor = (agent: string) => (topAgents.includes(agent) ? colorFor(agent) : NO_FACE_COLOR);
