@@ -738,7 +738,8 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         const reserved = new Set([...GARU_AGENT_NAMES, ...[...catalogCache.values()].flatMap((k) => k.c.agents.map((a) => a.name))]);
         const free = (kind: Kind) => KINDS[kind].names.filter((n) => !taken.has(n) && !reserved.has(n));
         return json(res, {
-          kinds: (Object.keys(KINDS) as Kind[]).map((kind) => ({ kind, label: KINDS[kind].label, suggested: free(kind)[0] ?? KINDS[kind].names.find((n) => !taken.has(n)) ?? kind, free: free(kind) })),
+          // With every name of a face taken, the suggestion is still free: "rabbit-2", never a name that would answer 409.
+          kinds: (Object.keys(KINDS) as Kind[]).map((kind) => ({ kind, label: KINDS[kind].label, suggested: free(kind)[0] ?? KINDS[kind].names.find((n) => !taken.has(n)) ?? spare(kind, taken), free: free(kind) })),
           schedules: (Object.keys(SCHEDULES) as Exclude<Schedule, { cron: string }>[]).map((key) => ({ key, cron: SCHEDULES[key].cron, label: SCHEDULES[key].label })),
           models: suggestModel(process.env).map((m) => ({ ...m, cap: isFreeModel(m.model) || !priceFor(m.model) ? null : 0.05, kind: modelKind(m.model) })),
           taken: [...taken].sort(),
@@ -1211,6 +1212,11 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
       }
       /** Why a yes cannot go for this request right now, in a sentence; null when it can. The one gate for single, bulk and 24-hour approvals. */
     /** How a model is paid for: a price list to estimate against, none, or a local one that bills nothing. */
+  /** A name that is free when every name on a face's list is taken: "rabbit-2", "rabbit-3"; the face's own word only when even those are gone. */
+  function spare(kind: string, taken: Set<string>): string {
+    for (let i = 2; i < 100; i++) { const n = `${kind}-${i}`; if (!taken.has(n)) return n; }
+    return kind;
+  }
   function modelKind(model: string): "priced" | "unpriced" | "local" {
   return isFreeModel(model) ? "local" : priceFor(model) ? "priced" : "unpriced";
 }
