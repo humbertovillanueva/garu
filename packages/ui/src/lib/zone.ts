@@ -1,30 +1,48 @@
-import { checkCron } from "./cron";
-
 /**
- * A schedule is written in the zone of the computer that runs it; the page may be read elsewhere. These say which zone
- * a wall-clock word belongs to, and whether a schedule's times need seconds to tell apart.
+ * A moment named on one clock, kept as an instant. The agents' schedules run on the computer Garu runs on, so "tomorrow
+ * at 5 PM" in a sentence means 5 PM on that computer's clock, whichever zone the phone or browser reading the page is
+ * in. Nothing here touches the device's local time: every wall-clock reading goes through Intl with the zone named.
  */
 
-/** "America/Denver" → "Denver", "America/Argentina/Buenos_Aires" → "Buenos Aires", "UTC" → "UTC". */
-export function zoneWords(tz: string): string {
-  const last = tz.split("/").pop() ?? tz;
-  return last.replace(/_/g, " ");
+export interface Wall { year: number; month: number; day: number; hour: number; minute: number }
+
+const fmt = new Map<string, Intl.DateTimeFormat>();
+function formatter(zone: string): Intl.DateTimeFormat {
+  let f = fmt.get(zone);
+  if (!f) { f = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }); fmt.set(zone, f); }
+  return f;
+}
+/** True for a zone name Intl knows ("America/Denver"); false for "" or a typo. */
+export function knownZone(zone: string): boolean {
+  try { formatter(zone); return true; } catch { return false; }
+}
+/** The zone this device is in. */
+export const deviceZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** What `zone`'s wall clock reads at `at`. */
+export function wallClock(at: Date, zone: string): Wall {
+  const parts = Object.fromEntries(formatter(zone).formatToParts(at).filter((p) => p.type !== "literal").map((p) => [p.type, Number(p.value)]));
+  return { year: parts.year!, month: parts.month!, day: parts.day!, hour: parts.hour! % 24, minute: parts.minute! };
 }
 
-/** True when the viewer's zone and the scheduler's differ, both known. */
-export function elsewhere(deviceTz: string, schedulerTz: string): boolean {
-  return Boolean(deviceTz) && Boolean(schedulerTz) && deviceTz !== schedulerTz;
+/**
+ * The instant at which `zone`'s wall clock reads `day` (today or tomorrow by that zone's calendar at `now`) at `time`
+ * ("17:00"). Over a daylight-saving edge the clock is read back twice so the result lands on the hour named; an hour
+ * that doesn't exist that day (the skipped one) lands an hour later, as the clock itself does.
+ */
+export function momentIn(day: "today" | "tomorrow", time: string, zone: string, now: Date): Date {
+  const [h = 0, m = 0] = time.split(":").map(Number);
+  const w = wallClock(now, zone);
+  const want = Date.UTC(w.year, w.month - 1, w.day + (day === "tomorrow" ? 1 : 0), h, m);
+  let guess = want;
+  for (let i = 0; i < 2; i++) {
+    const g = wallClock(new Date(guess), zone);
+    guess += want - Date.UTC(g.year, g.month - 1, g.day, g.hour, g.minute);
+  }
+  return new Date(guess);
 }
 
-/** Do these schedules fire at a second other than :00? Then two runs can share a minute, and their labels need seconds. A text that is not a schedule does not count. */
-export function needsSeconds(crons: string[]): boolean {
-  return crons.some((c) => {
-    const parts = c.trim().split(/\s+/);
-    return parts.length === 6 && parts[0] !== "0" && checkCron(c).ok;
-  });
-}
-
-/** "9:30:30 PM" in the given locale: the clock of a label that needs seconds (format.ts puts the day in front of it). */
-export function secondsClock(d: Date, locale?: string): string {
-  return d.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+/** "Thu, Jan 1, 5:00 PM": the full day and time on `zone`'s clock, in the reader's language. The whole date, so a one-time Routine is confirmed on what it really says. */
+export function momentWords(at: Date, zone: string, locale?: string): string {
+  return at.toLocaleString(locale, { timeZone: zone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
