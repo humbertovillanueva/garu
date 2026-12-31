@@ -10,6 +10,14 @@ import { money, centsWord } from "./money";
 import { segs, type Sentence } from "./setupWords";
 
 export interface Metric { value: string; label: string }
+/** What a set of runs says about money: none ran; some ran and cost nothing; every run was on a model with no price list; some were; all were priced. */
+export type Pricing = "none" | "zero" | "unpriced" | "partial" | "priced";
+export function pricing(runs: number, unpriced: number, costUsd: number): Pricing {
+  if (runs === 0) return "none";
+  if (unpriced >= runs) return "unpriced";
+  if (unpriced > 0) return "partial";
+  return costUsd > 0 ? "priced" : "zero";
+}
 export interface CostFmt { /** A day ("2026-12-24") in words for the middle of a sentence, with its preposition: "today", "yesterday", "on Tuesday", "on Dec 24". */ day: (day: string) => string }
 
 const PROVIDER: Record<string, string> = { gemini: "Gemini", anthropic: "Anthropic", openai: "OpenAI" };
@@ -29,28 +37,54 @@ const list = (a: string[], and: string): string => (a.length < 2 ? a.join("") : 
 export function headline(rows: CostRow[], month: CostMonth, days: number, t: T): { month: Metric; period: Metric; perRun: Metric } {
   const runs = sum(rows, (r) => r.runs), unpriced = sum(rows, (r) => r.unpriced), cost = sum(rows, (r) => r.costUsd);
   const lastDay = month.daysGone >= month.daysInMonth;
-  const monthLabel = month.runs === 0 ? t("estimated this month") : lastDay ? t("estimated this month; the month ends today") : t("estimated this month, on pace for {usd}", { usd: money(month.projectedUsd) });
-  const periodLabel = unpriced ? t("last {n} days · {runs} runs, {u} with no price list", { n: days, runs, u: unpriced }) : runs === 1 ? t("last {n} days · 1 run", { n: days }) : t("last {n} days · {runs} runs", { n: days, runs });
+  const mp = pricing(month.runs, month.unpricedRuns, month.spentUsd), pp = pricing(runs, unpriced, cost);
+  // The month: an estimate only from priced runs; with none priced there is no estimate, and with some unpriced no pace.
+  const monthMetric: Metric = mp === "unpriced" ? { value: "—", label: t("no estimate: every run this month was on a model with no price list") }
+    : mp === "partial" ? { value: money(month.spentUsd), label: t("estimated from {p} priced runs this month; {u} not estimated", { p: month.runs - month.unpricedRuns, u: month.unpricedRuns }) }
+    : { value: money(month.spentUsd), label: mp === "none" ? t("estimated this month") : lastDay ? t("estimated this month; the month ends today") : t("estimated this month, on pace for {usd}", { usd: money(month.projectedUsd) }) };
+  const periodMetric: Metric = pp === "unpriced" ? { value: "—", label: runs === 1 ? t("last {n} days · 1 run, with no price list", { n: days }) : t("last {n} days · {runs} runs, none with a price list", { n: days, runs }) }
+    : pp === "partial" ? { value: money(cost), label: t("last {n} days · {runs} runs, {u} with no price list", { n: days, runs, u: unpriced }) }
+    : { value: money(cost), label: runs === 1 ? t("last {n} days · 1 run", { n: days }) : t("last {n} days · {runs} runs", { n: days, runs }) };
   const priced = runs - unpriced;
   const avg = priced ? cost / priced : 0;
   return {
-    month: { value: money(month.spentUsd), label: monthLabel },
-    period: { value: money(cost), label: periodLabel },
-    perRun: { value: !priced ? "—" : avg >= 0.01 ? money(avg) : t("{c}¢", { c: centsWord(avg) }), label: unpriced ? t("per priced run, on average") : t("per run, on average") },
+    month: monthMetric,
+    period: periodMetric,
+    perRun: { value: !priced ? "—" : avg >= 0.01 ? money(avg) : t("{c}¢", { c: centsWord(avg) }), label: pp === "partial" ? t("per priced run, on average") : t("per run, on average") },
   };
+}
+
+/** One day's readout: the highlighted agent's row, or the day as a whole; an agent with nothing that day is said so. */
+export function dayWords(rows: CostRow[], dayWord: string, agent: string | null, agentName: string | null, t: T): string {
+  if (agent) {
+    const r = rows.find((x) => x.agent === agent);
+    return r ? segmentWords(r, dayWord, t) : t("{day} · {agent} · no activity", { day: dayWord, agent: agentName ?? agent });
+  }
+  const runs = sum(rows, (r) => r.runs), unpriced = sum(rows, (r) => r.unpriced), cost = sum(rows, (r) => r.costUsd);
+  const n = runs === 1 ? t("1 run") : t("{n} runs", { n: runs });
+  const p = pricing(runs, unpriced, cost);
+  if (p === "none") return t("{day} · no activity", { day: dayWord });
+  if (p === "unpriced") return t("{day} · no price list · {runs}", { day: dayWord, runs: n });
+  if (p === "partial") return t("{day} · at least {usd} · {runs}, {u} with no price list", { day: dayWord, usd: money(cost), runs: n, u: unpriced });
+  return t("{day} · {usd} · {runs}", { day: dayWord, usd: money(cost), runs: n });
 }
 
 /** One line of billing context under the numbers, only what is needed; empty when nothing ran. */
 export function contextLine(month: CostMonth, rows: CostRow[], openaiBase: string | null, t: T, fmt: CostFmt): Sentence[] {
   const out: Sentence[] = [];
   if (month.runs === 0) return [[{ text: t("Nothing has run this month, so there is nothing to estimate yet.") }]];
-  const cloud = [...new Set(month.byModel.filter((m) => !isLocal(m.model)).map((m) => providerWord(m.model, openaiBase, t)).filter((x): x is string => Boolean(x)))];
-  const local = month.byModel.filter((m) => isLocal(m.model)).map((m) => m.model.slice("ollama/".length));
+  const mp = pricing(month.runs, month.unpricedRuns, month.spentUsd);
+  if (mp === "unpriced") return [[{ text: t("Every run this month was on a model with no price list, so there is no estimate.") }]];
+  // the providers that were priced; a model with no price list has nothing to say about the bill
+  const pricedModels = month.byModel.filter((m) => m.unpriced < m.runs);
+  const cloud = [...new Set(pricedModels.filter((m) => !isLocal(m.model)).map((m) => providerWord(m.model, openaiBase, t)).filter((x): x is string => Boolean(x)))];
+  const local = pricedModels.filter((m) => isLocal(m.model)).map((m) => m.model.slice("ollama/".length));
   if (cloud.length === 1 && cloud[0] === "Gemini") out.push([{ text: t("Estimates at list price from real token counts; Gemini's free tier may bill $0.") }]);
   else if (cloud.length) out.push([{ text: t("Estimates at list price from real token counts, for {providers}; your invoice may differ.", { providers: list(cloud, t("and")) }) }]);
   if (local.length) out.push(segs(t("{model} runs on this computer and bills nothing."), { model: list(local, t("and")) }));
-  const monthUnpriced = month.byModel.length && !month.priced ? sum(rows, (r) => r.unpriced) : 0;
-  if (!month.priced) out.push(monthUnpriced ? segs(t("{n} runs in this period were on a model with no price list and aren't counted."), { n: String(monthUnpriced) }) : [{ text: t("Some runs this month were on a model with no price list and aren't counted.") }]);
+  const periodUnpriced = sum(rows, (r) => r.unpriced);
+  if (periodUnpriced) out.push(segs(t("{n} runs in this period were on a model with no price list and aren't counted."), { n: String(periodUnpriced) }));
+  else if (month.unpricedRuns) out.push(segs(t("{n} runs this month were on a model with no price list and aren't counted."), { n: String(month.unpricedRuns) }));
   const stopped = rows.filter((r) => r.capped || r.blocked || r.failed).sort((a, b) => a.day.localeCompare(b.day));
   if (stopped.length) {
     const n = sum(stopped, (r) => r.capped + r.blocked + r.failed);
@@ -67,13 +101,19 @@ export function contextLine(month: CostMonth, rows: CostRow[], openaiBase: strin
 }
 
 /** The month's budget: where the spend stands, and what the pushes did, only as far as Garu knows. */
-export function budgetWords(month: CostMonth, t: T): { pct: number; tone: "ok" | "ask" | "bad"; head: string; spent: string; line: string } | null {
+export function budgetWords(month: CostMonth, t: T): { pct: number | null; tone: "ok" | "ask" | "bad" | "none"; head: string; spent: string; line: string } | null {
   if (month.budgetUsd === null || month.budgetUsd <= 0) return null;
+  const head = t("{month} budget · {usd}", { month: monthWord(month.month, t), usd: money(month.budgetUsd) });
+  const mp = pricing(month.runs, month.unpricedRuns, month.spentUsd);
+  // Every run unpriced: nothing to measure against the budget, and no claim of being within it.
+  if (mp === "unpriced") return { pct: null, tone: "none", head, spent: t("no estimate yet"), line: t("Every run this month was on a model with no price list, so there is nothing to measure against the budget.") };
   const pct = Math.round((month.spentUsd / month.budgetUsd) * 100);
   const tone = pct >= 100 ? "bad" : pct >= 80 ? "ask" : "ok";
   const pings = !month.notify ? t("no push is set up for it") : pct >= 100 ? t("pushes were sent at 80% and at 100%") : pct >= 80 ? t("a push was sent at 80%; another is sent at 100%") : t("pushes are set up for 80% and 100%");
+  // Some runs unpriced: the estimate is a floor, and the line says so instead of "within the budget".
+  if (mp === "partial") return { pct, tone, head, spent: t("at least {usd} so far · {pct}%", { usd: money(month.spentUsd), pct }), line: t("At least {usd} of the budget, with {u} runs not estimated; {pings}.", { usd: money(month.spentUsd), u: month.unpricedRuns, pings }) };
   const line = pct >= 100 ? t("Over the budget by {usd}; {pings}.", { usd: money(month.spentUsd - month.budgetUsd), pings }) : pct >= 80 ? t("Close to the budget; {pings}.", { pings }) : t("Within the budget; {pings}.", { pings });
-  return { pct, tone, head: t("{month} budget · {usd}", { month: monthWord(month.month, t), usd: money(month.budgetUsd) }), spent: t("{usd} estimated so far · {pct}%", { usd: money(month.spentUsd), pct }), line };
+  return { pct, tone, head, spent: t("{usd} estimated so far · {pct}%", { usd: money(month.spentUsd), pct }), line };
 }
 /** "December" from "2026-12". */
 export function monthWord(ym: string, t: T): string {
