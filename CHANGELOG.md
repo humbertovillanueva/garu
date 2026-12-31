@@ -12,6 +12,11 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - runs page: the search and two pickers in one row, filters as chips, two rows on the smallest phone
 - runs page: Clear all clears, counts tell matches from loaded, Back keeps the place, honest states, a long word contained
 - runs page: an unconfirmed delivery is attention even on a run cut off, and a waiting search dies with its page
+- changelog: the runs page
+- inbox: the history in words, a permission's scope and end, and a quiet empty state
+- inbox: the wider permission in full view and in plain words, one gate for every yes, and a bulk decision you read before it happens
+- inbox: a bulk plan goes stale on an edit, a permission waits for one, and a grant says its own length
+- inbox: a permission's length is said exactly as it was given
 
 ## 2026-12-29
 
