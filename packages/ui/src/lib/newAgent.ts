@@ -371,6 +371,24 @@ export function rewriteJob(job: string, oldValue: string, newValue: string): { j
   return { job: job.split(oldValue).join(newValue), stale: false };
 }
 
+/**
+ * The words of a reminder: the sentence without its "remind me", without its time wherever the time sits, without the
+ * time of day, and without the words about when that Garu quoted back ("next Monday", "in 30 minutes"): those are the
+ * schedule's, not the message. "" when nothing was taken out or nothing is left, so the page falls back to the sentence.
+ */
+export function reminderWords(sentence: string, m: Match | null): string {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, (c) => "\\" + c);
+  const quoted = m?.phrase ? new RegExp(m.phrase.split(", ").map(esc).join("|"), "gi") : null;
+  const say = (quoted ? sentence.replace(quoted, " ") : sentence)
+    .replace(/\b(remind me|recu[eé]rdame|avis[aá]me|don't let me forget|no (?:se te )?olvides?(?: de)?)\b/gi, " ")
+    .replace(/\b(tomorrow|today|tonight|ma[ñn]ana|hoy|esta (?:tarde|noche|ma[ñn]ana)|this (?:morning|afternoon|evening))\b/gi, " ")
+    .replace(/\b(every|each|cada|todos los|todas las|on|los)\s+\w+(?:\s+(?:at|a las?)\s+\S+(?:\s?[ap]\.?m\.?)?)?/gi, " ")
+    .replace(/\b(at|a las?|around|sobre las)\s+\d{1,2}(?::\d{2})?(?:\s?[ap]\.?\s?m\.?)?/gi, " ")
+    .replace(/\b(?:(?:de|por|en) la (?:tarde|ma[ñn]ana|noche)|in the (?:morning|afternoon|evening)|at night)\b/gi, " ")
+    .replace(/\s+/g, " ").replace(/^\s*(?:(?:,|and|y|to|that|about|que|de|a)\s+)+/i, "").replace(/^[\s,.]+|[\s,.]+$/g, "").trim();
+  return say && say !== sentence.trim() ? say : "";
+}
+
 /** Where the second screen starts from: a thing to build, a ready-made agent as the server looked at it, or the person's own words. */
 export type Start = { kind: "template"; template: Template; sentence: string; said: Match | null } | { kind: "catalog"; look: import("./types").InstallPreview } | { kind: "own"; sentence: string; said: Match | null };
 

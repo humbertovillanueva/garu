@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { match, heardWords, scheduleWords, whenFromSaid, cronOf, bodyOf, blocker, deriveJob, rewriteJob, hostOf, repoOk, hourlyStopsAt, mustChoose, customStart, firstRunOnce, CHIPS, TEMPLATES, type Config } from "./newAgent";
+import { match, heardWords, scheduleWords, whenFromSaid, cronOf, bodyOf, blocker, deriveJob, rewriteJob, hostOf, repoOk, hourlyStopsAt, mustChoose, customStart, firstRunOnce, reminderWords, CHIPS, TEMPLATES, type Config } from "./newAgent";
 
 const t = (k: string, v: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(v[n]));
 
@@ -290,6 +290,22 @@ describe("nothing is chosen for the person when the sentence's when can't be set
     expect(firstRunOnce(match("Remind me to call Dad"), "manual", "call Dad")).toBeNull();
     expect(firstRunOnce(match("Remind me every Friday to call Dad"), "manual", "call Dad")).toBeNull();
     expect(firstRunOnce(null, "manual", "x")).toBeNull();
+  });
+});
+
+describe("the words of a reminder", () => {
+  const say = (s: string) => reminderWords(s, match(s));
+  it("keep the message and drop the when, the time and the words Garu quoted back", () => {
+    for (const s of ["Remind me next Monday at 5 pm to call Dad", "Remind me on January 15 at 5 pm to call Dad", "Remind me every other Friday at 5 pm to call Dad", "Remind me in 30 minutes to call Dad",
+      "Remind me tomorrow at 5 pm to call Dad", "Remind me tonight to call Dad", "Remind me every day at 17:30 to call Dad", "Remind me on Monday and Thursday at 9 to call Dad", "Remind me at 5 every day except weekends to call Dad", "Remind me the day after tomorrow at 5 pm to call Dad"])
+      expect(say(s), s).toBe("call Dad");
+    for (const s of ["Recuérdame el lunes a las 5 de la tarde llamar a papá", "Recuérdame el 15 de enero a las 5 de la tarde llamar a papá", "Recuérdame mañana a las 5 llamar a papá", "Recuérdame el lunes y el jueves llamar a papá", "Recuérdame pasado mañana a las 5 de la tarde llamar a papá", "Recuérdame cada dos viernes a las 5 de la tarde llamar a papá"])
+      expect(say(s), s).toBe("llamar a papá");
+    expect(say("Remind me every day at 17:30 to stand up")).toBe("stand up");
+  });
+  it("is empty when nothing was taken out, so the page keeps the sentence", () => {
+    expect(say("call Dad")).toBe("");
+    expect(reminderWords("Remind me", match("Remind me"))).toBe("");
   });
 });
 

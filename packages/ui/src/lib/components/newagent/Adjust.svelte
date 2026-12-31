@@ -12,7 +12,7 @@
   import Creature from "../Creature.svelte";
   import type { InstallPreview, NewAgentOptions, NewPreview } from "../../types";
   import { contractWords, otherwiseWords, type Line } from "../../contract";
-  import { TEMPLATES, CHIPS, bodyOf, blocker, cronOf, deriveJob, rewriteJob, whenFromSaid, sameWhen, mustChoose, customStart, firstRunOnce, runsFor, hourlyStopsAt, folderName, hostOf, clockWords, scheduleWords, type Config, type Kind, type When, type Template, type Match, type Start } from "../../newAgent";
+  import { TEMPLATES, CHIPS, bodyOf, blocker, cronOf, deriveJob, rewriteJob, whenFromSaid, sameWhen, mustChoose, customStart, firstRunOnce, reminderWords, runsFor, hourlyStopsAt, folderName, hostOf, clockWords, scheduleWords, type Config, type Kind, type When, type Template, type Match, type Start } from "../../newAgent";
 
   let { start, opts, scratchName, onBack }: { start: Start; opts: NewAgentOptions; scratchName: string; onBack: () => void } = $props();
 
@@ -30,17 +30,8 @@
   function fromSentence(): { repo?: string; url?: string; say?: string } {
     const gh = /github\.com\/([\w.-]+\/[\w.-]+)/.exec(sentence);
     const url = /https?:\/\/\S+/.exec(sentence)?.[0];
-    // The words of a reminder: the sentence without its "remind me", without its time wherever the time sits, and without
-    // the words about when that Garu quoted back ("next Monday", "in 30 minutes"): those are the schedule's, not the message.
-    const phrase = said?.phrase ? new RegExp(said.phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") : null;
-    const say = (phrase ? sentence.replace(phrase, " ") : sentence)
-      .replace(/\b(remind me|recu[eé]rdame|avis[aá]me|don't let me forget|no (?:se te )?olvides?(?: de)?)\b/gi, " ")
-      .replace(/\b(tomorrow|today|tonight|ma[ñn]ana|hoy|esta (?:tarde|noche|ma[ñn]ana)|this (?:morning|afternoon|evening))\b/gi, " ")
-      .replace(/\b(every|each|cada|todos los|todas las|on|los)\s+\w+(?:\s+(?:at|a las?)\s+\S+(?:\s?[ap]\.?m\.?)?)?/gi, " ")
-      .replace(/\b(at|a las?|around|sobre las)\s+\d{1,2}(?::\d{2})?(?:\s?[ap]\.?\s?m\.?)?/gi, " ")
-      .replace(/\b(?:(?:de|por|en) la (?:tarde|ma[ñn]ana|noche)|in the (?:morning|afternoon|evening)|at night)\b/gi, " ")
-      .replace(/\s+/g, " ").replace(/^\s*(,|to|that|about|que|de|a)\s+/i, "").replace(/^[\s,.]+|[\s,.]+$/g, "").trim();
-    return { ...(gh ? { repo: gh[1]!.replace(/\.git$/, "") } : {}), ...(url && !gh ? { url } : {}), ...(template === "remind" && say && say !== sentence.trim() ? { say } : {}) };
+    const say = template === "remind" ? reminderWords(sentence, said) : "";
+    return { ...(gh ? { repo: gh[1]!.replace(/\.git$/, "") } : {}), ...(url && !gh ? { url } : {}), ...(say ? { say } : {}) };
   }
   const guess = fromSentence();
   const saidWhen = said ? whenFromSaid(said.schedule, said.time) : { when: null, once: false };
@@ -160,7 +151,7 @@
       if (look) made = await api.install(look.source, renamed || undefined);
       else made = await api.createAgent({ ...body!, fingerprint: preview!.fingerprint });
       // The strip hears of a one-time wish only when "Only when I ask" was chosen: a repeat chosen on purpose is the answer.
-      try { sessionStorage.setItem("garu.justMade", JSON.stringify({ name: made.name, template: look ? "catalog" : template, once: look ? null : firstRunOnce(said, c.when, (c.where.say || sentence).trim()) })); sessionStorage.removeItem("garu.newagent"); sessionStorage.removeItem("garu.draft"); } catch { /* fine */ }
+      try { sessionStorage.setItem("garu.justMade", JSON.stringify({ name: made.name, template: look ? "catalog" : template, once: look ? null : firstRunOnce(said, c.when, (c.where.say || sentence).trim()), madeAt: new Date().toISOString() })); sessionStorage.removeItem("garu.newagent"); sessionStorage.removeItem("garu.draft"); } catch { /* fine */ }
       announce(t("{name} is here.", { name: displayName(made.name) }));
       await refreshCore();
       location.hash = href("agent", made.name);
