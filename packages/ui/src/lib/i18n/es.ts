@@ -1015,6 +1015,8 @@ export const es: Record<string, string> = {
   "{when} ({zone} time)": "{when} (hora de {zone})",
   "{when}, on this device's clock": "{when}, en el reloj de este dispositivo",
   "Your sentence said “{phrase}” but no time. Set the time yourself, under Routines.": "Tu frase decía «{phrase}» pero ninguna hora. Pon la hora tú, bajo Rutinas.",
+  "At ({zone} time)": "A las (hora de {zone})",
+  "{local} where you are": "{local} donde estás",
   "{when} ({zone} time; {local} where you are)": "{when} (hora de {zone}; {local} donde estás)",
   "estimated cost capped at ${cap} a run": "costo estimado con tope de ${cap} por ejecución",
   "on this computer, nothing billed": "en esta computadora, sin cobro",

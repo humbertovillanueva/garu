@@ -6,7 +6,7 @@
   import { href, route, noteAddress } from "../lib/router.svelte";
   import { nextFires } from "../lib/cron";
   import { nextAcross, schedulePlan } from "../lib/schedule";
-  import { zoneWords, elsewhere, needsSeconds } from "../lib/zone";
+  import { zoneWords, elsewhere, needsSeconds, instantIn, parseLocal, momentWords } from "../lib/zone";
   import { roleOf } from "../lib/route";
   import { roleWords, serviceName } from "../lib/jobs";
   import { signInServerOf } from "../lib/reconcile";
@@ -457,11 +457,14 @@
     const d = new Date(Date.now() + 86_400_000); d.setMinutes(0, 0, 0);
     routineAt = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:00`;
   }
+  /** The one-off's moment: the field's wall clock read in the scheduler's zone. */
+  const routineMoment = $derived.by(() => { const w = parseLocal(routineAt); return w ? instantIn(w, schedTz) : null; });
   async function makeRoutine() {
     if (routineBusy || !routineMessage.trim()) return;
     routineBusy = true; routineError = "";
     try {
-      const when = routineWhen === "once" ? { at: new Date(routineAt).toISOString() } : routineWhen === "cron" ? { cron: routineCron.trim() } : { cron: ROUTINE_CRONS[routineWhen]! };
+      // A one-off is typed on the scheduler's clock, whichever zone this device is in.
+      const when = routineWhen === "once" ? { at: (routineMoment ?? new Date(routineAt)).toISOString() } : routineWhen === "cron" ? { cron: routineCron.trim() } : { cron: ROUTINE_CRONS[routineWhen]! };
       await api.addRoutine({ agent: name, message: routineMessage.trim(), ...when });
       routineOpen = false; routineMessage = "";
       live.tick++;
@@ -859,7 +862,8 @@
                     </select>
                   </label>
                   {#if routineWhen === "once"}
-                    <label class="block text-[13px]"><span class="text-mute">{t("At")}</span><input class="field mt-1 w-full" type="datetime-local" bind:value={routineAt} /></label>
+                    <label class="block text-[13px]"><span class="text-mute">{away ? t("At ({zone} time)", { zone }) : t("At")}</span><input class="field mt-1 w-full" type="datetime-local" bind:value={routineAt} />
+                      {#if routineMoment}<span class="mt-1 block text-[12px] text-mute">{momentWords(routineMoment, schedTz)}{away ? ` · ${t("{local} where you are", { local: momentWords(routineMoment, tz) })}` : ""}</span>{/if}</label>
                   {:else if routineWhen === "cron"}
                     <label class="block text-[13px]"><span class="text-mute">{t("Cron (minute hour day month weekday)")}</span><input class="field mono mt-1 w-full" bind:value={routineCron} spellcheck="false" aria-invalid={Boolean(cronProblem(routineCron.trim()))} />{#if cronProblem(routineCron.trim())}<span class="mt-1 block text-[12px]" style="color: var(--color-bad)">{cronProblem(routineCron.trim())}</span>{/if}</label>
                   {/if}
