@@ -10,6 +10,7 @@ export * from "./awake.js";
 export * from "./scheduler.js";
 export * from "./inbox.js";
 export * from "./park.js";
+export * from "./lock.js";
 export * from "./memory.js";
 export * from "./prune.js";
 export * from "./weekly.js";
