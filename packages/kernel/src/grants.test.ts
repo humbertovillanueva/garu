@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync } from "node:fs";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GrantStore, parseDuration, scopeFor, withGrants } from "./grants.js";
@@ -37,6 +37,43 @@ describe("GrantStore", () => {
     expect(b.all()[0]!.uses).toBe(2);
     b.compact();
     expect(new GrantStore(path).all()[0]!.uses).toBe(2);
+  });
+
+  it("a revoke written by another process is seen at the next answer, and survives the other's next use", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "grants-")), "grants.jsonl");
+    const service = new GrantStore(path); // the control room, open for as long as it runs
+    const g = service.create({ agent: "bea", tool: "gmail.label", durationMs: 3_600_000, createdBy: "Humberto" });
+    const other = service.create({ agent: "bea", tool: "gmail.draft", durationMs: 3_600_000, createdBy: "Humberto" });
+    expect(service.find("bea", { server: "gmail", tool: "label", args: {} })?.id).toBe(g.id);
+    new GrantStore(path).revoke(g.id); // the terminal: garu grants revoke
+    expect(service.find("bea", { server: "gmail", tool: "label", args: {} })).toBeUndefined();
+    expect(service.active().map((x) => x.id)).toEqual([other.id]);
+    service.use(other.id); // the service writes again: the revoke must not be written away
+    const later = new GrantStore(path);
+    expect(later.all().find((x) => x.id === g.id)?.revokedAt).toBeTruthy();
+    expect(later.all().find((x) => x.id === other.id)?.uses).toBe(1);
+  });
+
+  it("answers nothing while the file cannot be read: an ask it would have answered reaches the owner", async () => {
+    if (process.getuid?.() === 0) return; // root reads anything
+    const path = join(mkdtempSync(join(tmpdir(), "grants-")), "grants.jsonl");
+    const store = new GrantStore(path);
+    store.create({ agent: "bea", tool: "gmail.label", durationMs: 3_600_000, createdBy: "Humberto" });
+    chmodSync(path, 0o000);
+    writeFileSync(path + ".touch", ""); // a different file: the store must notice the grants file itself
+    try {
+      // The size and time are unchanged, so the file is not re-read: the last good read still answers.
+      expect(store.find("bea", { server: "gmail", tool: "label", args: {} })).toBeDefined();
+      const fresh = new GrantStore(path); // a process that starts now cannot read it at all
+      expect(fresh.problem).toBeTruthy();
+      expect(fresh.find("bea", { server: "gmail", tool: "label", args: {} })).toBeUndefined();
+      let asked = 0;
+      const approver = withGrants(async () => { asked++; return { approved: false, by: "owner" }; }, fresh);
+      await approver({ server: "gmail", tool: "label", args: {} }, decision, { ...ctx, agent: "bea" });
+      expect(asked).toBe(1);
+    } finally {
+      chmodSync(path, 0o600);
+    }
   });
 
   it("withGrants answers from a grant, else defers to the human", async () => {

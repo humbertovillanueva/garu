@@ -6,7 +6,7 @@
  * until this time. The approver consults grants before pausing a run, and the
  * flight recorder shows "approved by grant …" so nothing is silent.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { ApprovalContext, Approver } from "./bus.js";
@@ -44,27 +44,73 @@ export function describeGrant(g: Grant): string {
   return `${g.agent} → ${g.tool}${scope}`;
 }
 
+/**
+ * The file is shared: the control room holds a store for as long as it runs, and `garu approve --for`
+ * and `garu grants revoke` write to the same file from another process. So the store looks at the file
+ * before every answer and re-reads it when it changed, and a line is merged into what is known rather
+ * than replacing it: a revoke from any line sticks, a use count only grows. When the file cannot be read
+ * the store answers nothing, and the ask reaches the owner; a permission that cannot be established is
+ * not a permission.
+ */
 export class GrantStore {
   private grants: Grant[] = [];
+  /** The file as last read: its size and change time, so a write from another process is noticed. */
+  private seen: { size: number; mtimeMs: number } | null = null;
+  /** Set when the file is there but could not be read: no grant answers until it can. */
+  private unreadable: Error | null = null;
 
   constructor(readonly path: string, private readonly now: () => Date = () => new Date()) {
     mkdirSync(dirname(path), { recursive: true });
-    if (existsSync(path)) {
-      for (const line of readFileSync(path, "utf8").split("\n")) {
-        if (!line.trim()) continue;
-        try {
-          const g = JSON.parse(line) as Grant;
-          const i = this.grants.findIndex((x) => x.id === g.id);
-          if (i >= 0) this.grants[i] = g; else this.grants.push(g); // later lines override earlier ones
-        } catch {
-          /* torn line */
-        }
+    this.refresh();
+  }
+
+  /** Fold one line into the list: a revoke from any line is kept, the use count only grows, the rest is the newest line's. */
+  private merge(g: Grant): void {
+    const i = this.grants.findIndex((x) => x.id === g.id);
+    if (i < 0) { this.grants.push(g); return; }
+    const old = this.grants[i]!;
+    this.grants[i] = { ...old, ...g, uses: Math.max(old.uses, g.uses), ...(old.revokedAt || g.revokedAt ? { revokedAt: old.revokedAt ?? g.revokedAt } : {}) };
+  }
+
+  /** Re-read the file when another process changed it since the last look. */
+  private refresh(): void {
+    let st: { size: number; mtimeMs: number } | null;
+    try {
+      st = existsSync(this.path) ? statSync(this.path) : null;
+    } catch (e) {
+      this.unreadable = e as Error;
+      return;
+    }
+    if (!st) { this.seen = null; this.unreadable = null; return; }
+    if (this.seen && this.seen.size === st.size && this.seen.mtimeMs === st.mtimeMs) return;
+    let text: string;
+    try {
+      text = readFileSync(this.path, "utf8");
+    } catch (e) {
+      this.unreadable = e as Error;
+      return;
+    }
+    for (const line of text.split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        this.merge(JSON.parse(line) as Grant);
+      } catch {
+        /* torn line */
       }
     }
+    this.seen = { size: st.size, mtimeMs: st.mtimeMs };
+    this.unreadable = null;
+  }
+
+  /** Why no grant can answer right now, or null when the file reads fine. */
+  get problem(): Error | null {
+    this.refresh();
+    return this.unreadable;
   }
 
   private persist(g: Grant): void {
     appendFileSync(this.path, JSON.stringify(g) + "\n");
+    try { const st = statSync(this.path); this.seen = { size: st.size, mtimeMs: st.mtimeMs }; } catch { this.seen = null; }
   }
 
   /** Rewrite the file without history (used after many updates to keep it small). */
@@ -73,6 +119,7 @@ export class GrantStore {
   }
 
   create(input: { agent: string; tool: string; scope?: { key: string; value: unknown } | undefined; durationMs: number; createdBy: string }): Grant {
+    this.refresh();
     const now = this.now();
     let id = randomUUID().replace(/-/g, "").slice(0, 6);
     while (this.grants.some((x) => x.id === id)) id = randomUUID().replace(/-/g, "").slice(0, 6);
@@ -92,16 +139,20 @@ export class GrantStore {
   }
 
   active(): Grant[] {
+    this.refresh();
     const t = this.now().getTime();
     return this.grants.filter((g) => !g.revokedAt && Date.parse(g.expiresAt) > t);
   }
 
   all(): Grant[] {
+    this.refresh();
     return [...this.grants];
   }
 
-  /** The first active grant that covers this call, if any. */
+  /** The first active grant that covers this call, if any; none while the file cannot be read. */
   find(agent: string, req: ToolCallRequest): Grant | undefined {
+    this.refresh();
+    if (this.unreadable) return undefined;
     const tool = `${req.server}.${req.tool}`;
     return this.active().find((g) => {
       if (g.agent !== agent || g.tool !== tool) return false;
@@ -111,6 +162,7 @@ export class GrantStore {
   }
 
   use(id: string): void {
+    this.refresh();
     const g = this.grants.find((x) => x.id === id);
     if (!g) return;
     g.uses++;
@@ -118,6 +170,7 @@ export class GrantStore {
   }
 
   revoke(id: string): Grant {
+    this.refresh();
     const g = this.grants.find((x) => x.id === id);
     if (!g) throw new Error(`no grant "${id}"`);
     if (g.revokedAt) return g;
