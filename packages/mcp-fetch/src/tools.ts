@@ -40,15 +40,52 @@ async function readBody(res: Response, max: number): Promise<{ body: string; cut
   return { body: new TextDecoder().decode(Buffer.concat(chunks).subarray(0, max)), cut };
 }
 
-/** This machine, the LAN, link-local, Tailscale's range: places a model-chosen URL must never reach. */
+/**
+ * An IPv6 address as its eight 16-bit groups, or null when it isn't one. A trailing dotted quad
+ * (`::ffff:127.0.0.1`) becomes its two groups, so every spelling of an address reads the same.
+ */
+function hextets(ip: string): number[] | null {
+  if (isIP(ip) !== 6) return null;
+  let s = ip.toLowerCase();
+  const zone = s.indexOf("%"); if (zone >= 0) s = s.slice(0, zone);
+  const dotted = /(?:^|:)(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(s);
+  if (dotted) {
+    const [a, b, c, d] = dotted[1]!.split(".").map(Number) as [number, number, number, number];
+    s = s.slice(0, s.length - dotted[1]!.length) + ((a << 8) | b).toString(16) + ":" + ((c << 8) | d).toString(16);
+  }
+  const halves = s.split("::");
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length > 1 && halves[1] ? halves[1].split(":") : [];
+  const groups = [...head, ...(halves.length > 1 ? Array<string>(8 - head.length - tail.length).fill("0") : []), ...tail];
+  if (groups.length !== 8) return null;
+  return groups.map((g) => parseInt(g, 16));
+}
+
+/**
+ * The IPv4 address an IPv6 one carries inside it, if any: IPv4-mapped (`::ffff:a.b.c.d`, also written
+ * `::ffff:7f00:1`), the old IPv4-compatible form (`::a.b.c.d`) and NAT64 (`64:ff9b::a.b.c.d`). A
+ * request to one of these lands on that IPv4 address, so it is judged as that address.
+ */
+export function embeddedV4(ip: string): string | null {
+  const h = hextets(ip);
+  if (!h) return null;
+  const v4 = () => `${h[6]! >> 8}.${h[6]! & 255}.${h[7]! >> 8}.${h[7]! & 255}`;
+  const zeros = (n: number) => h.slice(0, n).every((x) => x === 0);
+  if (zeros(5) && h[5] === 0xffff) return v4();
+  if (zeros(6) && (h[6] !== 0 || h[7]! > 1)) return v4(); // ::a.b.c.d, but not :: or ::1 themselves
+  if (h[0] === 0x64 && h[1] === 0xff9b && (h[2] === 0 || h[2] === 1) && h[3] === 0 && h[4] === 0 && h[5] === 0) return v4(); // NAT64: 64:ff9b::/96 and 64:ff9b:1::/96
+  return null;
+}
+
+/** This machine, the LAN, link-local, Tailscale's range, the benchmark block: places a model-chosen URL must never reach. */
 export function isPrivateAddress(ip: string): boolean {
-  const v4 = ip.startsWith("::ffff:") ? ip.slice(7) : ip;
-  if (isIP(v4) === 4) {
+  const v4 = isIP(ip) === 4 ? ip : embeddedV4(ip);
+  if (v4) {
     const [a, b] = v4.split(".").map(Number) as [number, number];
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
   }
   const low = ip.toLowerCase();
-  return low === "::" || low === "::1" || /^f[cd]/.test(low) || /^fe[89ab]/.test(low);
+  return low === "::" || low === "::1" || /^f[cd]/.test(low) || /^fe[89ab]/.test(low) || /^ff/.test(low);
 }
 const PRIVATE_NAMES = /^(localhost|.*\.localhost|.*\.local|.*\.internal|.*\.home\.arpa)$/i;
 const isHomeHost = (hostname: string) => { const h = hostname.replace(/^\[|\]$/g, ""); return PRIVATE_NAMES.test(h) || (isIP(h) !== 0 && isPrivateAddress(h)); };

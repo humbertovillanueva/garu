@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_BODY_BYTES, fetchTools, htmlToText } from "./tools.js";
+import { MAX_BODY_BYTES, fetchTools, htmlToText, isPrivateAddress } from "./tools.js";
 
 /** A fake web: answers by URL, remembers what was asked. */
 function fakeWeb(routes: Record<string, { status?: number; body: string; type?: string; location?: string }>) {
@@ -148,6 +148,26 @@ describe("where fetch may go", () => {
     }
     const rebinding = tools({ fetchFn: web.fetchFn, lookupFn: async () => ["127.0.0.1"] });
     await expect(run(rebinding.fetch_json, { url: "https://evil.example.com/" })).rejects.toThrow(/private network/);
+    expect(web.asked).toHaveLength(0);
+  });
+
+  it("sees the IPv4 address inside an IPv6 one, however it is spelled", async () => {
+    // The URL parser rewrites ::ffff:127.0.0.1 as ::ffff:7f00:1; the old guard read only the dotted form.
+    for (const ip of ["::ffff:7f00:1", "::ffff:127.0.0.1", "::ffff:c0a8:105", "::7f00:1", "::127.0.0.1", "64:ff9b::7f00:1", "64:ff9b::127.0.0.1", "64:ff9b:1::a00:1"]) {
+      expect(isPrivateAddress(ip), ip).toBe(true);
+    }
+    for (const ip of ["::ffff:808:808", "::ffff:8.8.8.8", "64:ff9b::808:808", "2606:4700::1111"]) expect(isPrivateAddress(ip), ip).toBe(false);
+    for (const ip of ["198.18.0.1", "198.19.255.254", "224.0.0.251", "255.255.255.255", "ff02::1"]) expect(isPrivateAddress(ip), ip).toBe(true);
+    expect(isPrivateAddress("198.20.0.1")).toBe(false);
+    const web = fakeWeb({});
+    for (const url of ["http://[::ffff:7f00:1]:4000/api/pair", "http://[::ffff:127.0.0.1]:4000/", "http://[64:ff9b::7f00:1]/", "http://[::7f00:1]/"]) {
+      await expect(run(tools({ fetchFn: web.fetchFn }).fetch_json, { url }), url).rejects.toThrow(/private network/);
+    }
+    const bounce = fakeWeb({ "https://a.example.com/go": { status: 302, location: "http://[::ffff:7f00:1]:11434/api/tags", body: "" } });
+    await expect(run(tools({ fetchFn: bounce.fetchFn }).fetch_json, { url: "https://a.example.com/go" })).rejects.toThrow(/private network/);
+    expect(bounce.asked).toHaveLength(1);
+    const mapped = tools({ fetchFn: web.fetchFn, lookupFn: async () => ["::ffff:7f00:1"] });
+    await expect(run(mapped.fetch_json, { url: "https://evil.example.com/" })).rejects.toThrow(/private network/);
     expect(web.asked).toHaveLength(0);
   });
 
