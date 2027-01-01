@@ -76,19 +76,28 @@ export interface SecretFlow {
 export function secretFlows(g: Garufile, env: NodeJS.ProcessEnv): SecretFlow[] {
   const out: SecretFlow[] = [];
   const vars = (s: string) => [...s.matchAll(/\$\{([A-Z_][A-Z0-9_]*)\}/g)].map((m) => m[1]!);
-  const hostOf = (url: string) => { try { return new URL(url.replace(/\$\{[A-Z_][A-Z0-9_]*\}/g, "x")).host; } catch { return url; } };
+  // The host, or, when the host itself is read from a variable, that: "a host read from ${HOST}".
+  const hostOf = (url: string) => {
+    const m = /^[a-z]+:\/\/([^/?#]*)/i.exec(url);
+    const raw = m ? m[1]! : "";
+    const inHost = raw.match(/\$\{[A-Z_][A-Z0-9_]*\}/g);
+    if (inHost) return t("a host read from {vars}", { vars: inHost.join(", ") });
+    try { return new URL(url.replace(/\$\{[A-Z_][A-Z0-9_]*\}/g, "x")).host; } catch { return url; }
+  };
   for (const tl of g.tools) {
     const push = (where: SecretFlow["where"], s: string, to: string, key?: string) => { for (const name of vars(s)) out.push({ name, where, ...(key ? { key } : {}), server: tl.name, to, set: Boolean(env[name]) }); };
+    // A sign-in's client id and secret go to the issuer, for a local server as much as a remote one.
+    const issuer = tl.oauth?.issuer ? hostOf(tl.oauth.issuer) : null;
     if (isRemoteServer(tl)) {
       const host = hostOf(tl.url);
       push("url", tl.url, host);
       for (const [k, v] of Object.entries(tl.headers)) push("header", v, host, k);
-      if (tl.oauth?.clientSecret) push("oauth", tl.oauth.clientSecret, host, "clientSecret");
+      if (tl.oauth) { push("oauth", tl.oauth.clientId, issuer ?? host, "clientId"); if (tl.oauth.clientSecret) push("oauth", tl.oauth.clientSecret, issuer ?? host, "clientSecret"); }
     } else {
       const to = tl.command;
       for (const a of tl.args) push("arg", a, to, a);
       for (const [k, v] of Object.entries(tl.env)) push("env", v, to, k);
-      if (tl.oauth?.clientSecret) push("oauth", tl.oauth.clientSecret, to, "clientSecret");
+      if (tl.oauth) { push("oauth", tl.oauth.clientId, issuer ?? to, "clientId"); if (tl.oauth.clientSecret) push("oauth", tl.oauth.clientSecret, issuer ?? to, "clientSecret"); }
     }
   }
   return out;
@@ -102,7 +111,8 @@ export function secretFlowLine(f: SecretFlow): string {
     : f.where === "url" ? t("sends your {name} in the address to {to}", { name: f.name, to: f.to })
     : f.where === "env" ? t("hands your {name} to {to} as {key} in its environment", { name: f.name, to: f.to, key: f.key ?? "" })
     : f.where === "arg" ? t("hands your {name} to {to} as an argument", { name: f.name, to: f.to })
-    : t("uses your {name} as the sign-in's client secret with {to}", { name: f.name, to: f.to });
+    : f.key === "clientId" ? t("sends your {name} as the sign-in's client id to {to}", { name: f.name, to: f.to })
+    : t("sends your {name} as the sign-in's client secret to {to}", { name: f.name, to: f.to });
   return `⚠ ${where} (${tail})`;
 }
 
