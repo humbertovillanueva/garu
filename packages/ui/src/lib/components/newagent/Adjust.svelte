@@ -413,7 +413,7 @@
     {#if look?.sends?.length}
       <div class="mt-3 rounded-xl border px-3 py-2 text-[13px]" style="border-color: var(--color-ask); color: var(--color-ask)" role="note">
         <p class="font-semibold">{look.sends.some((s) => s.set) ? t("This file sends your keys out. Read where before you install it.") : t("This file would send keys out, once they are set here.")}</p>
-        <ul class="mt-1 list-disc pl-5">{#each look.sends as s (s.name + s.where + (s.key ?? ""))}<li>{s.line}</li>{/each}</ul>
+        <ul class="mt-1 list-disc pl-5">{#each look.sends as s, i (i)}<li>{s.line}</li>{/each}</ul>
       </div>
     {/if}
     {#if look?.needs?.length || look?.signIn?.length}
