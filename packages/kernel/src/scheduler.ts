@@ -243,6 +243,11 @@ export class Scheduler {
     return queued;
   }
 
+  /** Whether this scheduler has a run of the agent in flight or about to start. */
+  isRunning(name: string): boolean {
+    return this.inFlight.has(name) || this.starting.has(name);
+  }
+
   /** Fire one agent now (also used by cron callbacks). Resolves when the run finishes or is skipped. */
   async fire(a: ScheduledAgent, cron: string, kind: "cron" | "catch-up" = "cron", missedAt?: Date): Promise<void> {
     const name = a.garufile.name;
@@ -263,7 +268,13 @@ export class Scheduler {
       this.backOff(name, cron);
       return;
     }
-    if (this.stopping || this.inFlight.has(name)) return;
+    if (this.stopping) return;
+    // The lookup took up to three seconds; a Run now, a chat message, a webhook or a routine may have started
+    // the agent meanwhile. The same check as before the lookup, so one agent never runs twice at once.
+    if (this.inFlight.has(name) || this.opts.isBusy?.(name)) {
+      this.emit({ type: "skip.overlap", agent: name, cron });
+      return;
+    }
     // A laptop asleep at 7:00 fires its 7:00 when it wakes at 7:33. The run is told when it was due, the
     // way a catch-up is, so the model's "today" is the due day and the run page can say it started late.
     const now = (this.opts.now ?? this.opts.catchUp?.now ?? (() => new Date()))();

@@ -453,6 +453,26 @@ triggers:
     expect(triggers).toHaveLength(2);
   });
 
+  it("an agent that became busy while the reachability lookup ran is skipped, not started twice", async () => {
+    const m = manualCron();
+    const events: SchedulerEvent[] = [];
+    let busy = false, ran = 0;
+    const s = new Scheduler({
+      runner: async (a) => { ran++; return ok(a.garufile.name); },
+      onEvent: (e) => events.push(e),
+      cronFactory: m.factory,
+      isBusy: () => busy,
+      // The lookup is where the window is: a Run now lands while it waits.
+      online: async () => { busy = true; await new Promise((r) => setTimeout(r, 5)); return true; },
+    });
+    s.start([agentA]);
+    await s.fire(agentA, "*/5 * * * *");
+    expect(ran).toBe(0);
+    expect(events.filter((e) => e.type === "skip.overlap")).toHaveLength(1);
+    expect(s.isRunning("a")).toBe(false);
+    await s.stop();
+  });
+
   it("a run started elsewhere (the control room, chat) blocks a cron fire like one of its own", async () => {
     const m = manualCron();
     const events: SchedulerEvent[] = [];
