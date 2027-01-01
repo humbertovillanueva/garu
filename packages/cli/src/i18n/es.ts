@@ -812,4 +812,6 @@ export const es: Record<string, string> = {
   "redraw every few seconds (10 by default), for a terminal left open on the side": "redibuja cada pocos segundos (10 por defecto), para una terminal abierta a un lado",
   "{time} · every {n} s · Ctrl-C to stop": "{time} · cada {n} s · Ctrl-C para parar",
   "paused: its schedule is skipped until it is resumed": "en pausa: su horario se salta hasta que se reanude",
+  "A running control room sees it at its next ask.": "Un centro de control en marcha lo ve en su próxima consulta.",
+  "the grants file cannot be read ({reason}); until it can, no grant answers and every ask reaches you": "el archivo de permisos temporales no se puede leer ({reason}); hasta que se pueda, ningún permiso responde y cada consulta te llega a ti",
 };

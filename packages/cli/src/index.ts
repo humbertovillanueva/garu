@@ -62,6 +62,7 @@ import {
   type Envelope,
   type Garufile,
   type SchedulerEvent,
+  withGrants,
 } from "@garu/kernel";
 
 import { startUiServer, weeklyText, postToChannel, pushText } from "./ui-server.js";
@@ -238,11 +239,12 @@ program
           },
         })
       : undefined;
+    // A grant made with `garu approve --for` answers here too, the way it does in the control room; the
+    // store re-reads the file, since the terminal writes it from another process.
     const approver: Approver =
       opts.onAsk === "allow" ? autoApprove
-      : opts.onAsk === "terminal" ? terminalApprover
       : opts.onAsk === "deny" ? unattendedDeny
-      : inbox!.approver();
+      : withGrants(opts.onAsk === "terminal" ? terminalApprover : inbox!.approver(), new GrantStore(DEFAULT_GRANTS_PATH));
 
     const upStore = new RunStore(opts.logRoot);
     // Agents a routine is running right now: the schedule must not start them a second time.
@@ -605,6 +607,7 @@ grantsCmd
   .description(t("List grants"))
   .action((opts: { all?: boolean }) => {
     const store = new GrantStore(DEFAULT_GRANTS_PATH);
+    if (store.problem) fail(t("the grants file cannot be read ({reason}); until it can, no grant answers and every ask reaches you", { reason: store.problem.message }));
     const rows = opts.all ? store.all() : store.active();
     if (!rows.length) return void stdout.write((opts.all ? t("no grants") : t("no active grants")) + "\n");
     for (const g of rows) {
@@ -617,7 +620,7 @@ grantsCmd
   .argument("<id>", t("grant id"))
   .description(t("End a grant now"))
   .action((id: string) => {
-    try { const g = new GrantStore(DEFAULT_GRANTS_PATH).revoke(id); stdout.write(`${t("revoked {id}: {what}", { id: g.id, what: describeGrant(g) })}\n`); }
+    try { const g = new GrantStore(DEFAULT_GRANTS_PATH).revoke(id); stdout.write(`${t("revoked {id}: {what}", { id: g.id, what: describeGrant(g) })}\n  ${t("A running control room sees it at its next ask.")}\n`); }
     catch (e) { fail((e as Error).message); }
   });
 
