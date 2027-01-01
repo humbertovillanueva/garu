@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -39,6 +40,26 @@ describe("garu backup and restore", () => {
     expect(movedAside?.endsWith(".garu.before-restore-2026-11-18-0900")).toBe(true);
     expect(readFileSync(join(movedAside!, "memory", "bea.md"), "utf8")).toBe("changed since\n");
     expect(readFileSync(join(other, ".garu", "memory", "bea.md"), "utf8")).toBe("- 2026-11-17 · a note\n");
+  });
+
+  it("the folder's lock never goes into a backup, and never comes back with one", async () => {
+    const root = mkdtempSync(join(tmpdir(), "garu-bk-"));
+    mkdirSync(join(root, ".garu", "runs"), { recursive: true });
+    writeFileSync(join(root, ".garu", "ui-token"), "t\n");
+    for (const f of ["garu.lock", "garu.lock.123.abc.tmp", "garu.lock.stale.123.abc"]) writeFileSync(join(root, ".garu", f), "{}\n");
+    expect(planBackup(root).entries).toEqual(["runs", "ui-token"]);
+    const file = join(root, "b.tgz");
+    await writeBackup(planBackup(root), file);
+    expect(await peekBackup(file)).not.toContain("garu.lock");
+    // an older backup that carries a lock: stripped on the way in
+    const old = mkdtempSync(join(tmpdir(), "garu-old-"));
+    mkdirSync(join(old, ".garu"), { recursive: true });
+    writeFileSync(join(old, ".garu", "garu.lock"), JSON.stringify({ pid: 1, kind: "ui", startedAt: "2026-01-01T00:00:00.000Z" }) + "\n");
+    writeFileSync(join(old, ".garu", "ui-token"), "u\n");
+    execFileSync("tar", ["-czf", join(old, "old.tgz"), "-C", old, ".garu"]);
+    const target = mkdtempSync(join(tmpdir(), "garu-to-"));
+    await restoreBackup(join(old, "old.tgz"), target);
+    expect(readdirSync(join(target, ".garu")).sort()).toEqual(["ui-token"]);
   });
 
   it("refuses a tarball that isn't a Garu backup, and a folder with no .garu", async () => {

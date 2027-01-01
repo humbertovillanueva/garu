@@ -12,6 +12,8 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 /** Left out of a backup: the service's log (big, and about this machine) and an old snapshot. */
 const SKIP = new Set(["ui.log", "runs-snapshot.tgz"]);
+/** The folder's lock and what a start leaves beside it: a process's, never a backup's. */
+const isLockFile = (f: string) => f === "garu.lock" || f.startsWith("garu.lock.");
 
 export interface BackupPlan {
   root: string;
@@ -41,7 +43,7 @@ function count(dir: string, ext: string): number {
 export function planBackup(root: string): BackupPlan {
   const garu = join(root, ".garu");
   if (!existsSync(garu)) throw new Error(`no .garu under ${root}: nothing to back up`);
-  const entries = readdirSync(garu).filter((f) => !SKIP.has(f)).sort();
+  const entries = readdirSync(garu).filter((f) => !SKIP.has(f) && !isLockFile(f)).sort();
   return {
     root,
     entries,
@@ -89,6 +91,8 @@ export async function restoreBackup(file: string, root: string, now = new Date()
     renameSync(garu, movedAside);
   }
   await run("tar", ["-xzf", resolve(file), "-C", root]);
+  // A backup made before this rule may carry a lock: it belongs to a process that is long gone.
+  for (const f of readdirSync(garu)) if (isLockFile(f)) rmSync(join(garu, f), { force: true });
   return { movedAside };
 }
 
