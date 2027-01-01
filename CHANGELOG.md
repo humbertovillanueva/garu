@@ -2,6 +2,19 @@
 
 Every change to Garu, by day, newest first: each line is one commit's title, as the history has it. Written by `node scripts/changelog.mjs`.
 
+## 2027-01-01
+
+- test: the sheet's month is this computer's calendar, with runs on both sides of midnight
+- lock: made whole in one step, never taken for dead when it cannot be read, replaced by one process at a time
+- cli: a lock that cannot be read stops the start, and the doctor says so
+- lock: the holder is its pid, its boot and its computer; a dead lock is moved aside only once it has sat a moment
+- cli: a control room whose lock was taken stops, the lock goes with every exit, and a resume that failed is not tried again
+- backup: the folder's lock never goes into a backup, and never comes back with one
+- grants: the file is the truth
+- mcp-fetch: the IPv6 ranges are read from the address's groups, not its spelling
+- install: a sign-in's client id goes to the issuer too, and a host read from a variable is said so
+- new agent: the secrets list is keyed by position
+
 ## 2026-12-31
 
 - agent page: the rules in three groups of sentences, shared with the page that writes them
@@ -53,6 +66,18 @@ Every change to Garu, by day, newest first: each line is one commit's title, as 
 - spanish: one run "se detuvo", not "se detuvieron"
 - money test: a gridline at twelve and a half dollars reads "$13.00"
 - cost words: the stopped-early head is one sentence per number
+- changelog
+- mcp-fetch: the IPv4 inside an IPv6 address is judged as that address
+- scheduler: busy is checked again after the reachability lookup
+- cli: one gate for every door, and garu up's routines count as busy
+- grants: the store reads the file again when another process wrote it, and never writes a revoke away
+- garu up honours grants, and the terminal says what a revoke does
+- install: the look says which of your keys the file hands out, and to whom
+- new agent: the look at a shared agent warns where it sends your keys
+- kernel: a lock file, so one process holds a folder
+- park: a resume is claimed by renaming the state file, so two control rooms cannot both take it
+- one control room per folder, and a parked run resumed by one of them only
+- doctor: who holds the folder, a lock from a dead process, and a resume that was cut off
 
 ## 2026-12-30
 
