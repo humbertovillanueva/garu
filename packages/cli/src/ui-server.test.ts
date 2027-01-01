@@ -674,6 +674,15 @@ describe("the month's budget", () => {
   }, 15_000);
 });
 
+/** This computer's calendar month, the one the sheet files a run under: never the UTC one, which is tomorrow's after 5 PM in Denver. */
+const localMonth = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+/** A run log written by hand with the start it says, so a test can put a run on either side of a month's midnight. */
+const runAt = (agent: string, start: Date, runId: string) => {
+  const dir = join(root, ".garu", "runs", agent); mkdirSync(dir, { recursive: true });
+  const line = (seq: number, event: unknown) => JSON.stringify({ seq, ts: start.toISOString(), runId, agent, event });
+  writeFileSync(join(dir, `${runId}.jsonl`), [line(1, { type: "run.start", agent, model: "ollama/test", trigger: "ui" }), line(2, { type: "run.end", status: "ok" })].join("\n") + "\n");
+};
+
 describe("the job, the sheet and the retirement", () => {
   it("changes an agent's description and prompt from the page, hands the month's runs out as CSV, and retires an agent", async () => {
     const bad = await post("/api/agents/newt/settings", { prompt: "  " });
@@ -686,13 +695,26 @@ describe("the job, the sheet and the retirement", () => {
     expect(text).toContain("prompt: |");
     expect(text).toContain("  2. Say what changed.");
 
-    const csv = await get(`/api/runs.csv?month=${new Date().toISOString().slice(0, 7)}`);
+    const csv = await get(`/api/runs.csv?month=${localMonth(new Date())}`);
     expect(csv.status).toBe(200);
     expect(csv.headers.get("content-type")).toContain("text/csv");
     const lines = (await csv.text()).trim().split("\n");
     expect(lines[0]).toBe("agent,started,trigger,status,turns,cost_usd,model,run_id");
     expect(lines.some((l) => l.startsWith("vault,"))).toBe(true);
     expect((await get("/api/runs.csv?month=nope")).status).toBe(400);
+    // The month is this computer's calendar, whatever zone the test runs in: a run at 11:30 PM on December 31 belongs to
+    // December, one ten minutes after midnight to January, and the turn of the year is no different from any other month's.
+    runAt("edge", new Date(2026, 11, 31, 23, 30), "20261231-233000-edge0001");
+    runAt("edge", new Date(2027, 0, 1, 0, 10), "20270101-001000-edge0002");
+    runAt("edge", new Date(2026, 10, 30, 23, 59), "20261130-235900-edge0003");
+    const dec = (await (await get("/api/runs.csv?month=2026-12")).text()).split("\n").filter((l) => l.startsWith("edge,"));
+    expect(dec).toHaveLength(1);
+    expect(dec[0]).toMatch(/^edge,2026-12-31 /); // the day is this computer's; the clock's format is the locale's
+    expect(dec[0]).toContain("edge0001");
+    const jan = (await (await get("/api/runs.csv?month=2027-01")).text()).split("\n").filter((l) => l.startsWith("edge,"));
+    expect(jan.map((l) => l.split(",").at(-1))).toEqual(["20270101-001000-edge0002"]);
+    const nov = (await (await get("/api/runs.csv?month=2026-11")).text()).split("\n").filter((l) => l.startsWith("edge,"));
+    expect(nov.map((l) => l.split(",").at(-1))).toEqual(["20261130-235900-edge0003"]);
 
     expect((await post("/api/agents/nobody/retire", {})).status).toBe(404);
     // A run of newt's, so the retirement has runs to keep: they stay on disk, and newt leaves the list all the same.
@@ -735,7 +757,7 @@ describe("the doors hold", () => {
     const rec = new Recorder({ root: join(root, ".garu", "runs"), agent: "vault" });
     rec.record({ type: "run.start", agent: "vault", model: "=cmd|' /C calc'!A0", trigger: "ui" });
     rec.record({ type: "run.end", status: "ok" });
-    const csv = await (await get(`/api/runs.csv?month=${new Date().toISOString().slice(0, 7)}`)).text();
+    const csv = await (await get(`/api/runs.csv?month=${localMonth(new Date())}`)).text();
     expect(csv).toContain("\"'=cmd|' /C calc'!A0\"");
   });
 });
