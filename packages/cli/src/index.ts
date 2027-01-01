@@ -66,9 +66,11 @@ import {
   claimFolder,
   FolderHeldError,
   LockUnreadableError,
+  LockContendedError,
+  lockHolder,
 } from "@garu/kernel";
 
-import { startUiServer, weeklyText, postToChannel, pushText, folderHeldSentence, lockUnreadableSentence } from "./ui-server.js";
+import { startUiServer, weeklyText, postToChannel, pushText, folderHeldSentence, lockUnreadableSentence, lockContendedSentence } from "./ui-server.js";
 import { tailscaleAddresses } from "./ui-addresses.js";
 import { detectLocale, locale, setLocale, t } from "./i18n.js";
 import { whyLines } from "./why.js";
@@ -231,8 +233,17 @@ program
     const timeoutMs = askTimeoutMs(opts.askTimeout);
     // One process per folder, like the control room: a garu up beside the login service would double every run.
     let lock: { release: () => void };
-    try { lock = claimFolder(resolve(process.cwd(), ".garu", "garu.lock"), { pid: process.pid, kind: "up" }); }
-    catch (e) { if (e instanceof FolderHeldError) fail(folderHeldSentence(e.holder)); if (e instanceof LockUnreadableError) fail(lockUnreadableSentence(e.path)); throw e; }
+    try {
+      lock = claimFolder(resolve(process.cwd(), ".garu", "garu.lock"), { pid: process.pid, kind: "up" }, {
+        onLost: (holder) => { stderr.write(`✖ ${t("the folder's lock was taken by another Garu{who}; garu up stops so that one runs here", { who: holder ? ` (pid ${holder.pid})` : "" })}\n`); process.exit(2); },
+      });
+    } catch (e) {
+      if (e instanceof FolderHeldError) fail(folderHeldSentence(e.holder));
+      if (e instanceof LockUnreadableError) fail(lockUnreadableSentence(e.path, e.why));
+      if (e instanceof LockContendedError) fail(lockContendedSentence(e.path));
+      throw e;
+    }
+    process.once("exit", () => lock.release());
     // Kept by name so a stop can end its paused asks instead of waiting out their half hour.
     const inbox = opts.onAsk === "inbox"
       ? new Inbox({
@@ -1042,6 +1053,9 @@ program
     let tops: string[];
     try { tops = await peekBackup(file); } catch (e) { fail((e as Error).message); }
     if (existsSync(join(root, ".garu")) && !opts.yes) fail(t("there is a .garu here already; --yes moves it aside (to .garu.before-restore-<date>) and restores over it"));
+    // Never under a running Garu: it would keep the old folder's schedules and its lock would be swept aside with the folder.
+    const held = lockHolder(join(root, ".garu", "garu.lock"));
+    if (held?.alive) fail(`${folderHeldSentence(held.holder)} ${t("Stop it before restoring.")}`);
     const { movedAside } = await restoreBackup(file, root);
     if (movedAside) stdout.write(`  ${t("the old .garu is at {path}", { path: movedAside })}\n`);
     stdout.write(`✔ ${t("restored .garu from {file}: {list}", { file, list: tops.join(", ") })}\n`);

@@ -77,6 +77,7 @@ import {
   claimFolder,
   FolderHeldError,
   LockUnreadableError,
+  LockContendedError,
   type LockInfo,
   claimParked,
   unclaimParked,
@@ -179,21 +180,47 @@ export function folderHeldSentence(holder: LockInfo): string {
 }
 
 /** The sentence when the lock is there but says nothing readable: nobody can tell whether another Garu runs here. */
-export function lockUnreadableSentence(path: string): string {
-  return t("Garu cannot read {path}, so it cannot tell whether another Garu runs on this folder, and will not start until it can. If none does, delete that file and start again.", { path });
+export function lockUnreadableSentence(path: string, why: string): string {
+  return t("Garu cannot read {path} ({why}), so it cannot tell whether another Garu runs on this folder, and will not start until it can. If none does, delete that file and start again.", { path, why });
+}
+
+/** The sentence when the lock kept changing for as long as the start looked: another start is busy with it. */
+export function lockContendedSentence(path: string): string {
+  return t("{path} kept changing while Garu looked at it: another Garu is starting on this folder. Wait a moment and try again.", { path });
+}
+
+/** A run refused at the gate because the agent already has one: the one failure a parked claim may be given back after. */
+export class AgentBusyError extends Error {
+  constructor(name: string) {
+    super(t("{name} is already running", { name }));
+    this.name = "AgentBusyError";
+  }
 }
 
 export function startUiServer(opts: UiServerOptions): { close: () => Promise<void>; url: string; token: string; agents: number } {
   // One control room per folder: two would run every schedule twice and resume every parked run twice.
   // The lock names the holder; a lock left by a process that died is replaced on its own; one that cannot be read stops the start.
-  let lock: { release: () => void };
+  const lockPath = join(opts.root, ".garu", "garu.lock");
+  let lock: { release: () => void; held: () => boolean };
   try {
-    lock = claimFolder(join(opts.root, ".garu", "garu.lock"), { pid: process.pid, kind: "ui", port: opts.port });
+    lock = claimFolder(lockPath, { pid: process.pid, kind: "ui", port: opts.port }, {
+      // The lock changed under this control room: another holder may be running the schedules. Stop, so there are never two.
+      onLost: (holder) => {
+        opts.log(`✖ the folder's lock was taken by another Garu${holder ? ` (pid ${holder.pid})` : ""}; this control room stops so that one runs on ${opts.root}`);
+        void close().then(() => process.exit(2));
+      },
+    });
   } catch (e) {
     if (e instanceof FolderHeldError) throw new Error(folderHeldSentence(e.holder));
-    if (e instanceof LockUnreadableError) throw new Error(lockUnreadableSentence(e.path));
+    if (e instanceof LockUnreadableError) throw new Error(lockUnreadableSentence(e.path, e.why));
+    if (e instanceof LockContendedError) throw new Error(lockContendedSentence(e.path));
     throw e;
   }
+  // Whatever ends this process (a port in use, an error after this point, a signal the caller turned into an exit): the lock goes with it.
+  process.once("exit", () => lock.release());
+  let closing: Promise<void> | undefined;
+  const close = (): Promise<void> => (closing ??= closeAll());
+  let closeAll: () => Promise<void> = async () => { lock.release(); };
   const store = new RunStore(opts.logRoot);
   const memory = new Memory(opts.memoryRoot);
   const chat = new ChatStore(opts.chatRoot);
@@ -319,7 +346,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
     }
     // The one gate every door goes through (Run now, chat, webhook, ask, routine, cron, a parked resume):
     // an agent with a run in flight is refused here, whatever the route checked before its await.
-    if (live.has(name)) throw new Error(t("{name} is already running", { name }));
+    if (live.has(name)) throw new AgentBusyError(name);
     const started = new Date().toISOString();
     // Busy from this very moment, before the first await: a second start in the same instant sees it
     // and is refused, instead of two runs of the same agent racing each other.
@@ -491,8 +518,13 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
       opts.log(`▶ ${p.agent} (resuming ${p.runId}: your answer came)`);
       void startRun(a, claimed.trigger, claimed.input, claimed.dueAt ? new Date(claimed.dueAt) : undefined, hop, claimed)
         .then((r) => opts.log(r.status === "parked" ? `⏸ ${p.agent}: parked again` : `■ ${p.agent}: ${r.status} in ${r.turns} turn(s)`))
-        // Refused before it started (the agent got busy meanwhile): the claim goes back, and the next sweep tries again.
-        .catch((e: unknown) => { unclaimParked(opts.logRoot, p.agent, p.runId); opts.log(`✖ ${p.agent}: ${(e as Error).message}`); });
+        // Refused at the gate (the agent got busy meanwhile): the claim goes back and the next sweep tries again. Any other
+        // failure leaves the run under its claimed name, named once: a run that fails before it starts would otherwise be
+        // tried every half minute for ever, and one that failed later may already have sent its approved call.
+        .catch((e: unknown) => {
+          if (e instanceof AgentBusyError) { unclaimParked(opts.logRoot, p.agent, p.runId); opts.log(`↷ ${p.agent}: busy, the resume of ${p.runId} waits`); return; }
+          opts.log(`✖ ${p.agent}: the resume of ${p.runId} failed: ${(e as Error).message}. It is not started again on its own; garu doctor lists it.`);
+        });
     }
   };
   let parkedTimer: NodeJS.Timeout | undefined;
@@ -1592,6 +1624,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
 
   server.on("error", (e: NodeJS.ErrnoException) => {
     if (e.code === "EADDRINUSE") {
+      lock.release();
       opts.log(`port ${opts.port} is already in use by another program; pick a port with --port.`);
       process.exit(1);
     }
@@ -1599,11 +1632,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
   });
   server.listen(opts.port, opts.host);
   const url = `http://${opts.host === "0.0.0.0" ? "localhost" : opts.host}:${opts.port}`;
-  return {
-    url,
-    token,
-    agents: scheduled,
-    close: async () => {
+  closeAll = async () => {
       for (const w of watchers) w.close();
       for (const c of clients) c.end();
       clearTimeout(parkedTimer);
@@ -1618,8 +1647,8 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
       for (const until = Date.now() + 10_000; live.size && Date.now() < until; ) await new Promise((r) => setTimeout(r, 100));
       server.close();
       lock.release();
-    },
   };
+  return { url, token, agents: scheduled, close };
 }
 
 /** Notable moments across all agents, newest first: what happened while you were away. */

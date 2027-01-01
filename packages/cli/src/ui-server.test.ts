@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer } from "node:net";
 import { createServer as httpServer } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AUTH_REDIRECT_URL, Inbox, Recorder, readRun, suggestRules, writeParked, readParked, parseGarufile, signInFor, readLock } from "@garu/kernel";
@@ -229,7 +229,7 @@ describe("one control room per folder", () => {
     expect(readLock(join(root, ".garu", "garu.lock"))).toMatchObject({ pid: process.pid, kind: "ui" });
     expect(folderHeldSentence({ pid: 4242, kind: "ui", port: 4000, startedAt: "2026-12-31T20:10:00.000Z" })).toMatch(/^Garu already runs on this folder: the control room on port 4000, since .* \(pid 4242\)\. Use it, or stop it first/);
     expect(folderHeldSentence({ pid: 4243, kind: "up", startedAt: "2026-12-31T20:10:00.000Z" })).toMatch(/garu up's schedules, since/);
-    expect(lockUnreadableSentence("/x/.garu/garu.lock")).toMatch(/^Garu cannot read \/x\/\.garu\/garu\.lock, so it cannot tell whether another Garu runs on this folder/);
+    expect(lockUnreadableSentence("/x/.garu/garu.lock", "it is a folder")).toMatch(/^Garu cannot read \/x\/\.garu\/garu\.lock \(it is a folder\), so it cannot tell whether another Garu runs on this folder/);
   });
 });
 
@@ -961,9 +961,13 @@ describe("the rest", () => {
 describe("the public demo", () => {
   it("lets people look around and answer asks, but nothing else writes: no runs, edits, grants, dismissals or new key", async () => {
     const port = await freePort();
+    // Its own folder: one control room per folder holds for the demo too, and the main server of this file has this root.
+    const droot = mkdtempSync(join(tmpdir(), "garu-demo-"));
+    cpSync(root, droot, { recursive: true });
+    rmSync(join(droot, ".garu", "garu.lock"), { force: true });
     const demo = startUiServer({
-      port, host: "127.0.0.1", root, logRoot: join(root, ".garu", "runs"), inboxRoot, chatRoot: join(root, ".garu", "chat"), memoryRoot: join(root, ".garu", "memory"),
-      grantsPath: join(root, ".garu", "grants.jsonl"), dismissedPath: join(root, ".garu", "dismissed.json"), staticDir: join(root, "ui"),
+      port, host: "127.0.0.1", root: droot, logRoot: join(droot, ".garu", "runs"), inboxRoot /* shared: the sample asks the test writes land there */, chatRoot: join(droot, ".garu", "chat"), memoryRoot: join(droot, ".garu", "memory"),
+      grantsPath: join(droot, ".garu", "grants.jsonl"), dismissedPath: join(droot, ".garu", "dismissed.json"), staticDir: join(droot, "ui"),
       userName: "Test", decider: "Test (ui)", up: false, demo: true, askTimeoutMs: 60_000, tokenPath: join(root, ".garu", "ui-token"), log: () => {},
     });
     const b = `http://127.0.0.1:${port}`;
@@ -992,7 +996,7 @@ describe("the public demo", () => {
       expect((await fetch(`${b}/api/inbox/${timed}/approve`, { method: "POST", headers: h, body: JSON.stringify({ for: "24h" }) })).status).toBe(403);
       expect((await fetch(`${b}/api/inbox/${plain}/approve`, { method: "POST", headers: h, body: JSON.stringify({}) })).status).toBe(200);
       expect((await fetch(`${b}/api/inbox/${timed}/deny`, { method: "POST", headers: h, body: JSON.stringify({ note: "no" }) })).status).toBe(200);
-      expect(readFileSync(join(root, ".garu", "ui-token"), "utf8").trim()).toBe(demo.token);
+      expect(readFileSync(join(droot, ".garu", "ui-token"), "utf8").trim()).toBe(demo.token);
     } finally { await demo.close(); }
   });
 });
