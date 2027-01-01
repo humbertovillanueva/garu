@@ -81,12 +81,69 @@ export function readParked(root: string, agent: string, runId: string): ParkedRu
   }
 }
 
-export function removeParked(root: string, agent: string, runId: string): void {
+/** The state file once a control room has claimed the run for resuming: no other control room can take it. */
+export function resumingPath(root: string, agent: string, runId: string): string {
+  return join(root, agent, `${runId}.resuming.json`);
+}
+
+/**
+ * Claim a parked run for resuming: the state file is renamed in one step, so of two control rooms on
+ * the same folder only one gets it, and the other sees nothing to resume. Null when another process
+ * took it, or it is gone; a file that cannot be read after the claim is left as it is (never started)
+ * and reported by listResuming.
+ */
+export function claimParked(root: string, agent: string, runId: string): ParkedRun | null {
+  const to = resumingPath(root, agent, runId);
   try {
-    unlinkSync(parkedPath(root, agent, runId));
-  } catch {
-    /* already gone */
+    renameSync(parkedPath(root, agent, runId), to);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
   }
+  try {
+    const p = JSON.parse(readFileSync(to, "utf8")) as ParkedRun;
+    return p.version === 1 && p.runId === runId ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Give a claimed run back, when nothing has been started with it: the file goes back to its parked name. */
+export function unclaimParked(root: string, agent: string, runId: string): void {
+  try {
+    renameSync(resumingPath(root, agent, runId), parkedPath(root, agent, runId));
+  } catch {
+    /* gone, or never claimed */
+  }
+}
+
+/** The state file, under either name: the run is started again from its log, never from this file. */
+export function removeParked(root: string, agent: string, runId: string): void {
+  for (const path of [parkedPath(root, agent, runId), resumingPath(root, agent, runId)]) {
+    try {
+      unlinkSync(path);
+    } catch {
+      /* already gone */
+    }
+  }
+}
+
+/**
+ * Runs whose resume was cut off: a claimed state file left behind by a control room that died between
+ * the claim and the start. They are never started again on their own, since the approved call may
+ * already have gone out; the owner decides from the log.
+ */
+export function listResuming(root: string): { agent: string; runId: string }[] {
+  if (!existsSync(root)) return [];
+  const out: { agent: string; runId: string }[] = [];
+  for (const agent of readdirSync(root)) {
+    const dir = join(root, agent);
+    let isDir = false;
+    try { isDir = statSync(dir).isDirectory(); } catch { continue; }
+    if (!isDir) continue;
+    for (const f of readdirSync(dir)) if (f.endsWith(".resuming.json")) out.push({ agent, runId: f.slice(0, -".resuming.json".length) });
+  }
+  return out;
 }
 
 /** Every parked run under the root, oldest first. A file that can't be read is skipped, not fatal. */
