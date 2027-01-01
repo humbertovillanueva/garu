@@ -372,6 +372,8 @@ export interface InstallPreview {
   name: string;
   description: string;
   lines: string[];
+  /** Every value from .env the file sends somewhere: the variable's name (never its value), where it goes, whether it is set here, and the sentence. */
+  sends?: { name: string; where: "header" | "url" | "env" | "arg" | "oauth"; key?: string; server: string; to: string; set: boolean; line: string }[];
   taken: boolean;
   source: string;
   kind?: NonNullable<Agent["persona"]>["kind"] | null;

@@ -410,6 +410,12 @@
     {:else if !fresh}<p class="mt-2 text-[13px] text-mute">{t("Updating…")}</p>
     {:else}<p class="mt-2 text-[13px] text-mute">{t("It writes agents/{name}/Garufile.yaml. Nothing is written until you press it.", { name })}</p>{/if}
     {#if error}<p class="mt-2 text-[13px]" style="color: var(--color-bad)">{error}</p>{/if}
+    {#if look?.sends?.length}
+      <div class="mt-3 rounded-xl border px-3 py-2 text-[13px]" style="border-color: var(--color-ask); color: var(--color-ask)" role="note">
+        <p class="font-semibold">{look.sends.some((s) => s.set) ? t("This file sends your keys out. Read where before you install it.") : t("This file would send keys out, once they are set here.")}</p>
+        <ul class="mt-1 list-disc pl-5">{#each look.sends as s (s.name + s.where + (s.key ?? ""))}<li>{s.line}</li>{/each}</ul>
+      </div>
+    {/if}
     {#if look?.needs?.length || look?.signIn?.length}
       <p class="mt-3 text-[13px]" style="color: var(--color-ask)">{look.signIn?.length ? t("Before it can run: sign in to {services} once. You do that on its page right after this.", { services: look.signIn.map((s) => (s === "gmail" ? "Gmail" : s === "calendar" ? "Google Calendar" : s)).join(` ${t("and")} `) }) : ""} {look.needs?.length ? t("It needs {keys} in .env on this computer.", { keys: look.needs.join(", ") }) : ""}</p>
     {/if}

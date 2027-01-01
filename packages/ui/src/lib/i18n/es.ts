@@ -1720,4 +1720,6 @@ export const es: Record<string, string> = {
   "at least {usd} so far · {pct}%": "al menos {usd} hasta ahora · {pct}%",
   "At least {usd} of the budget, with {u} runs not estimated; {pings}.": "Al menos {usd} del presupuesto, con {u} ejecuciones sin estimar; {pings}.",
   "at least {usd}": "al menos {usd}",
+  "This file sends your keys out. Read where before you install it.": "Este archivo envía tus claves fuera. Lee adónde antes de instalarlo.",
+  "This file would send keys out, once they are set here.": "Este archivo enviaría claves fuera, una vez que estén configuradas aquí.",
 };
