@@ -60,6 +60,16 @@ describe("garu doctor", () => {
     expect(checks.filter((c) => c.verdict === "warn").map((c) => c.text)).toContain("1 run is parked for your answer");
   });
 
+  it("says who holds the folder, a lock left by a dead process, and a resume that was cut off", () => {
+    const held = doctor({ ...fine, lock: { pid: 4242, kind: "ui", port: 4000, since: "Dec 31, 1:10 PM", alive: true } });
+    expect(held.find((c) => /held by/.test(c.text))).toEqual({ verdict: "ok", text: "this folder is held by the control room on port 4000 (pid 4242, since Dec 31, 1:10 PM); a second control room on it is refused" });
+    const dead = doctor({ ...fine, lock: { pid: 4242, kind: "up", since: "Dec 31, 1:10 PM", alive: false } });
+    expect(dead.find((c) => /lock/.test(c.text))).toEqual({ verdict: "warn", text: "a lock from a process that is gone (pid 4242) sits in .garu; the next start replaces it" });
+    const cut = doctor({ ...fine, resuming: [{ agent: "bea", runId: "20261231-120000-abcdef01" }] });
+    expect(cut.find((c) => /cut off/.test(c.text))).toEqual({ verdict: "bad", text: "bea: the resume of run 20261231-120000-abcdef01 was cut off before it finished; it is not started again on its own, since its approved call may already have gone out. Read its log, then delete .garu/runs/bea/20261231-120000-abcdef01.resuming.json" });
+    expect(doctor({ ...fine, lock: null, resuming: [] }).every((c) => c.verdict === "ok")).toBe(true);
+  });
+
   it("says when the running control room is behind the build on disk", () => {
     const same = doctor({ ...fine, build: { onDisk: "0.1.0 · abc · 2026-11-17 18:00 UTC", served: "0.1.0 · abc · 2026-11-17 18:00 UTC" } });
     expect(same.find((c) => /serves the build/.test(c.text))).toMatchObject({ verdict: "ok" });

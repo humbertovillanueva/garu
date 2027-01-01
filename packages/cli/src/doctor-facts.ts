@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { join, resolve } from "node:path";
-import { Inbox, discoverGarufiles, isRemoteServer, lintPolicy, listParked, localTime, missingEnv, signInFor } from "@garu/kernel";
+import { Inbox, discoverGarufiles, isRemoteServer, lintPolicy, listParked, listResuming, localTime, lockHolder, missingEnv, signInFor } from "@garu/kernel";
 import type { DoctorFacts } from "./doctor.js";
 import { t } from "./i18n.js";
 import { launchdLabel, launchdPlistPath, serviceName, systemdUnitPath } from "./service.js";
@@ -84,6 +84,8 @@ export async function gatherFacts(root: string, port: number): Promise<DoctorFac
     reachLost: reach ? { since: localTime(reach.since, { seconds: false }) } : null,
     pending: new Inbox({ root: join(root, ".garu", "inbox") }).all().filter((r) => !r.decision).map((r) => ({ agent: r.agent, tool: r.tool, expiresAt: r.expiresAt })),
     parked: listParked(join(root, ".garu", "runs")).length,
+    lock: (() => { const l = lockHolder(join(root, ".garu", "garu.lock")); return l ? { pid: l.holder.pid, kind: l.holder.kind, ...(l.holder.port !== undefined ? { port: l.holder.port } : {}), since: localTime(l.holder.startedAt, { date: true, seconds: false }), alive: l.alive } : null; })(),
+    resuming: listResuming(join(root, ".garu", "runs")),
     build: await buildStamps(port),
   };
 }

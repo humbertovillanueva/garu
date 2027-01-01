@@ -31,6 +31,10 @@ export interface DoctorFacts {
   pending: { agent: string; tool: string; expiresAt: string }[];
   /** Runs parked for an answer. */
   parked: number;
+  /** Who holds the folder's lock, and whether that process is still there; null when nobody does. */
+  lock?: { pid: number; kind: "ui" | "up"; port?: number; since: string; alive: boolean } | null;
+  /** Runs whose resume was cut off between the claim and the start; never started again on their own. */
+  resuming?: { agent: string; runId: string }[];
   /** Policy rules that can't mean anything: shadowed by an earlier rule (`by`), or naming a server the Garufile doesn't have. */
   rules?: { agent: string; source: string; index: number; tool: string; by?: { index: number; tool: string }; server?: string }[];
   /** The control room's build stamp on disk, and the one the running control room serves (null when it isn't answering). */
@@ -90,6 +94,12 @@ export function doctor(f: DoctorFacts): Check[] {
   const waiting = f.pending.length - overdue.length;
   if (waiting) say("warn", waiting === 1 ? t("1 ask is waiting for you in the inbox") : t("{n} asks are waiting for you in the inbox", { n: waiting }));
   if (f.parked) say("warn", f.parked === 1 ? t("1 run is parked for your answer") : t("{n} runs are parked for your answer", { n: f.parked }));
+  if (f.lock) {
+    const what = f.lock.kind === "ui" ? t("the control room on port {port}", { port: String(f.lock.port ?? "?") }) : t("garu up's schedules");
+    if (f.lock.alive) say("ok", t("this folder is held by {what} (pid {pid}, since {time}); a second control room on it is refused", { what, pid: String(f.lock.pid), time: f.lock.since }));
+    else say("warn", t("a lock from a process that is gone (pid {pid}) sits in .garu; the next start replaces it", { pid: String(f.lock.pid) }));
+  }
+  for (const r of f.resuming ?? []) say("bad", t("{agent}: the resume of run {runId} was cut off before it finished; it is not started again on its own, since its approved call may already have gone out. Read its log, then delete .garu/runs/{agent}/{runId}.resuming.json", { agent: r.agent, runId: r.runId }));
   if (!f.pending.length && !f.parked) say("ok", t("nothing is waiting on you"));
   return out;
 }
