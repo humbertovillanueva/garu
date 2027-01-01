@@ -84,8 +84,13 @@ export function isPrivateAddress(ip: string): boolean {
     const [a, b] = v4.split(".").map(Number) as [number, number];
     return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
   }
-  const low = ip.toLowerCase();
-  return low === "::" || low === "::1" || /^f[cd]/.test(low) || /^fe[89ab]/.test(low) || /^ff/.test(low);
+  // The ranges from the address's first group, never from its spelling: "0fd0::1" is not unique-local.
+  const h = hextets(ip);
+  if (!h) return false;
+  const first = h[0]!;
+  if (h.every((x) => x === 0)) return true; // ::
+  if (h.slice(0, 7).every((x) => x === 0) && h[7] === 1) return true; // ::1
+  return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80 || (first & 0xff00) === 0xff00;
 }
 const PRIVATE_NAMES = /^(localhost|.*\.localhost|.*\.local|.*\.internal|.*\.home\.arpa)$/i;
 const isHomeHost = (hostname: string) => { const h = hostname.replace(/^\[|\]$/g, ""); return PRIVATE_NAMES.test(h) || (isIP(h) !== 0 && isPrivateAddress(h)); };

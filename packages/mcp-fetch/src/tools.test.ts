@@ -156,7 +156,8 @@ describe("where fetch may go", () => {
     for (const ip of ["::ffff:7f00:1", "::ffff:127.0.0.1", "::ffff:c0a8:105", "::7f00:1", "::127.0.0.1", "64:ff9b::7f00:1", "64:ff9b::127.0.0.1", "64:ff9b:1::a00:1"]) {
       expect(isPrivateAddress(ip), ip).toBe(true);
     }
-    for (const ip of ["::ffff:808:808", "::ffff:8.8.8.8", "64:ff9b::808:808", "2606:4700::1111"]) expect(isPrivateAddress(ip), ip).toBe(false);
+    for (const ip of ["::ffff:808:808", "::ffff:8.8.8.8", "64:ff9b::808:808", "2606:4700::1111", "fd0::1", "fe8::1", "ff0::1", "2001:db8::1"]) expect(isPrivateAddress(ip), ip).toBe(false);
+    for (const ip of ["fd00::1", "FC00::1", "fe80::1", "fe80::1%en0", "febf::1", "ff02::1", "::", "::1", "0:0:0:0:0:0:0:1"]) expect(isPrivateAddress(ip), ip).toBe(true);
     for (const ip of ["198.18.0.1", "198.19.255.254", "224.0.0.251", "255.255.255.255", "ff02::1"]) expect(isPrivateAddress(ip), ip).toBe(true);
     expect(isPrivateAddress("198.20.0.1")).toBe(false);
     const web = fakeWeb({});
