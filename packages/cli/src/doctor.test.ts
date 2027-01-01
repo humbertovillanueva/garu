@@ -68,6 +68,7 @@ describe("garu doctor", () => {
     const cut = doctor({ ...fine, resuming: [{ agent: "bea", runId: "20261231-120000-abcdef01" }] });
     expect(cut.find((c) => /cut off/.test(c.text))).toEqual({ verdict: "bad", text: "bea: the resume of run 20261231-120000-abcdef01 was cut off before it finished; it is not started again on its own, since its approved call may already have gone out. Read its log, then delete .garu/runs/bea/20261231-120000-abcdef01.resuming.json" });
     expect(doctor({ ...fine, lock: null, resuming: [] }).every((c) => c.verdict === "ok")).toBe(true);
+    expect(doctor({ ...fine, lockUnreadable: true }).find((c) => /cannot be read/.test(c.text))?.verdict).toBe("bad");
   });
 
   it("says when the running control room is behind the build on disk", () => {

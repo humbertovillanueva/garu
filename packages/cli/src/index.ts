@@ -65,9 +65,10 @@ import {
   withGrants,
   claimFolder,
   FolderHeldError,
+  LockUnreadableError,
 } from "@garu/kernel";
 
-import { startUiServer, weeklyText, postToChannel, pushText, folderHeldSentence } from "./ui-server.js";
+import { startUiServer, weeklyText, postToChannel, pushText, folderHeldSentence, lockUnreadableSentence } from "./ui-server.js";
 import { tailscaleAddresses } from "./ui-addresses.js";
 import { detectLocale, locale, setLocale, t } from "./i18n.js";
 import { whyLines } from "./why.js";
@@ -231,7 +232,7 @@ program
     // One process per folder, like the control room: a garu up beside the login service would double every run.
     let lock: { release: () => void };
     try { lock = claimFolder(resolve(process.cwd(), ".garu", "garu.lock"), { pid: process.pid, kind: "up" }); }
-    catch (e) { if (e instanceof FolderHeldError) fail(folderHeldSentence(e.holder)); throw e; }
+    catch (e) { if (e instanceof FolderHeldError) fail(folderHeldSentence(e.holder)); if (e instanceof LockUnreadableError) fail(lockUnreadableSentence(e.path)); throw e; }
     // Kept by name so a stop can end its paused asks instead of waiting out their half hour.
     const inbox = opts.onAsk === "inbox"
       ? new Inbox({

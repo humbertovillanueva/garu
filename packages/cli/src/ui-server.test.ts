@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AUTH_REDIRECT_URL, Inbox, Recorder, readRun, suggestRules, writeParked, readParked, parseGarufile, signInFor, readLock } from "@garu/kernel";
-import { startUiServer, askRefusal, MAX_ASK_HOPS, notify, folderHeldSentence } from "./ui-server.js";
+import { startUiServer, askRefusal, MAX_ASK_HOPS, notify, folderHeldSentence, lockUnreadableSentence } from "./ui-server.js";
 
 /**
  * The control room, booted for real on a free port over a temporary folder with one agent,
@@ -229,6 +229,7 @@ describe("one control room per folder", () => {
     expect(readLock(join(root, ".garu", "garu.lock"))).toMatchObject({ pid: process.pid, kind: "ui" });
     expect(folderHeldSentence({ pid: 4242, kind: "ui", port: 4000, startedAt: "2026-12-31T20:10:00.000Z" })).toMatch(/^Garu already runs on this folder: the control room on port 4000, since .* \(pid 4242\)\. Use it, or stop it first/);
     expect(folderHeldSentence({ pid: 4243, kind: "up", startedAt: "2026-12-31T20:10:00.000Z" })).toMatch(/garu up's schedules, since/);
+    expect(lockUnreadableSentence("/x/.garu/garu.lock")).toMatch(/^Garu cannot read \/x\/\.garu\/garu\.lock, so it cannot tell whether another Garu runs on this folder/);
   });
 });
 

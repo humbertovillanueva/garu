@@ -33,6 +33,8 @@ export interface DoctorFacts {
   parked: number;
   /** Who holds the folder's lock, and whether that process is still there; null when nobody does. */
   lock?: { pid: number; kind: "ui" | "up"; port?: number; since: string; alive: boolean } | null;
+  /** The lock file is there but cannot be read: nothing starts on this folder until it is dealt with. */
+  lockUnreadable?: boolean;
   /** Runs whose resume was cut off between the claim and the start; never started again on their own. */
   resuming?: { agent: string; runId: string }[];
   /** Policy rules that can't mean anything: shadowed by an earlier rule (`by`), or naming a server the Garufile doesn't have. */
@@ -94,6 +96,7 @@ export function doctor(f: DoctorFacts): Check[] {
   const waiting = f.pending.length - overdue.length;
   if (waiting) say("warn", waiting === 1 ? t("1 ask is waiting for you in the inbox") : t("{n} asks are waiting for you in the inbox", { n: waiting }));
   if (f.parked) say("warn", f.parked === 1 ? t("1 run is parked for your answer") : t("{n} runs are parked for your answer", { n: f.parked }));
+  if (f.lockUnreadable) say("bad", t(".garu/garu.lock is there but cannot be read, so nothing can tell whether another Garu runs on this folder and no control room starts here; if none does, delete that file"));
   if (f.lock) {
     const what = f.lock.kind === "ui" ? t("the control room on port {port}", { port: String(f.lock.port ?? "?") }) : t("garu up's schedules");
     if (f.lock.alive) say("ok", t("this folder is held by {what} (pid {pid}, since {time}); a second control room on it is refused", { what, pid: String(f.lock.pid), time: f.lock.since }));

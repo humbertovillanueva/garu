@@ -76,6 +76,7 @@ import {
   type PolicyEdit,
   claimFolder,
   FolderHeldError,
+  LockUnreadableError,
   type LockInfo,
   claimParked,
   unclaimParked,
@@ -177,14 +178,20 @@ export function folderHeldSentence(holder: LockInfo): string {
   return t("Garu already runs on this folder: {what}, since {time} (pid {pid}). Use it, or stop it first: `garu service stop` for the login service, Ctrl-C in its terminal otherwise.", { what, time: localTime(holder.startedAt, { date: true, seconds: false }), pid: String(holder.pid) });
 }
 
+/** The sentence when the lock is there but says nothing readable: nobody can tell whether another Garu runs here. */
+export function lockUnreadableSentence(path: string): string {
+  return t("Garu cannot read {path}, so it cannot tell whether another Garu runs on this folder, and will not start until it can. If none does, delete that file and start again.", { path });
+}
+
 export function startUiServer(opts: UiServerOptions): { close: () => Promise<void>; url: string; token: string; agents: number } {
   // One control room per folder: two would run every schedule twice and resume every parked run twice.
-  // The lock names the holder; a lock left by a process that died is replaced on its own.
+  // The lock names the holder; a lock left by a process that died is replaced on its own; one that cannot be read stops the start.
   let lock: { release: () => void };
   try {
     lock = claimFolder(join(opts.root, ".garu", "garu.lock"), { pid: process.pid, kind: "ui", port: opts.port });
   } catch (e) {
     if (e instanceof FolderHeldError) throw new Error(folderHeldSentence(e.holder));
+    if (e instanceof LockUnreadableError) throw new Error(lockUnreadableSentence(e.path));
     throw e;
   }
   const store = new RunStore(opts.logRoot);

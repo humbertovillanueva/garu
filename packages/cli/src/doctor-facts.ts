@@ -85,6 +85,7 @@ export async function gatherFacts(root: string, port: number): Promise<DoctorFac
     pending: new Inbox({ root: join(root, ".garu", "inbox") }).all().filter((r) => !r.decision).map((r) => ({ agent: r.agent, tool: r.tool, expiresAt: r.expiresAt })),
     parked: listParked(join(root, ".garu", "runs")).length,
     lock: (() => { const l = lockHolder(join(root, ".garu", "garu.lock")); return l ? { pid: l.holder.pid, kind: l.holder.kind, ...(l.holder.port !== undefined ? { port: l.holder.port } : {}), since: localTime(l.holder.startedAt, { date: true, seconds: false }), alive: l.alive } : null; })(),
+    lockUnreadable: existsSync(join(root, ".garu", "garu.lock")) && lockHolder(join(root, ".garu", "garu.lock")) === null,
     resuming: listResuming(join(root, ".garu", "runs")),
     build: await buildStamps(port),
   };
