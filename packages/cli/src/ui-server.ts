@@ -289,6 +289,9 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
       const capped = cappedToday(a);
       if (capped) throw new Error(capped);
     }
+    // The one gate every door goes through (Run now, chat, webhook, ask, routine, cron, a parked resume):
+    // an agent with a run in flight is refused here, whatever the route checked before its await.
+    if (live.has(name)) throw new Error(t("{name} is already running", { name }));
     const started = new Date().toISOString();
     // Busy from this very moment, before the first await: a second start in the same instant sees it
     // and is refused, instead of two runs of the same agent racing each other.

@@ -245,6 +245,8 @@ program
       : inbox!.approver();
 
     const upStore = new RunStore(opts.logRoot);
+    // Agents a routine is running right now: the schedule must not start them a second time.
+    const busyRoutines = new Set<string>();
     const scheduler = new Scheduler({
       onEvent: printSchedulerEvent,
       catchUp: {
@@ -253,6 +255,8 @@ program
           return r ? new Date(r.startedAt) : null;
         },
       },
+      // A routine's run counts as busy for the schedule, the way the control room's live map does.
+      isBusy: (name) => busyRoutines.has(name),
       runner: async (a, trigger, dueAt) => {
         const c = capReached(a.garufile, upStore);
         if (c) throw new Error(t("{name} has already run {runs} times today (its cap is {cap} a day); it can run again tomorrow", { name: a.garufile.name, runs: c.runs, cap: c.cap }));
@@ -275,18 +279,24 @@ program
     const routineTicker = new RoutineTicker({
       store: new RoutineStore(resolve(process.cwd(), ".garu", "routines")),
       hasAgent: (name) => agents.some((a) => a.garufile.name === name),
-      isBusy: () => false,
+      // Busy when the schedule has it or another routine does: a routine waits instead of doubling a run.
+      isBusy: (name) => scheduler.isRunning(name) || busyRoutines.has(name),
       run: async (r, input, dueAt) => {
         const a = agents.find((x) => x.garufile.name === r.agent)!;
         const c = capReached(a.garufile, upStore);
         if (c) throw new Error(t("{name} has already run {runs} times today (its cap is {cap} a day); it can run again tomorrow", { name: a.garufile.name, runs: c.runs, cap: c.cap }));
-        const result = await runAgent({
-          garufile: a.garufile, logRoot: opts.logRoot, memory: new Memory(DEFAULT_MEMORY_ROOT), approver, trigger: `routine:${r.id}`, input,
-          ...(dueAt ? { dueAt } : {}),
-          ...(opts.quiet ? {} : { sink: (e) => stderr.write(`  [${a.garufile.name}] ${formatEvent(e)}\n`) }),
-          ...(process.env["GARU_USER"] ? { owner: process.env["GARU_USER"] } : {}),
-        });
-        return { runId: result.runId };
+        busyRoutines.add(r.agent);
+        try {
+          const result = await runAgent({
+            garufile: a.garufile, logRoot: opts.logRoot, memory: new Memory(DEFAULT_MEMORY_ROOT), approver, trigger: `routine:${r.id}`, input,
+            ...(dueAt ? { dueAt } : {}),
+            ...(opts.quiet ? {} : { sink: (e) => stderr.write(`  [${a.garufile.name}] ${formatEvent(e)}\n`) }),
+            ...(process.env["GARU_USER"] ? { owner: process.env["GARU_USER"] } : {}),
+          });
+          return { runId: result.runId };
+        } finally {
+          busyRoutines.delete(r.agent);
+        }
       },
       onEvent: (e) => { if (e.type === "fire") stderr.write(`▶ ${e.routine.agent} (${t("routine")} ${e.routine.id})\n`); else if (e.type === "failed") stderr.write(`✖ ${t("routine")} ${e.routine.id}: ${e.error}\n`); },
     });
