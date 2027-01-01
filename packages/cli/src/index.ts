@@ -63,9 +63,11 @@ import {
   type Garufile,
   type SchedulerEvent,
   withGrants,
+  claimFolder,
+  FolderHeldError,
 } from "@garu/kernel";
 
-import { startUiServer, weeklyText, postToChannel, pushText } from "./ui-server.js";
+import { startUiServer, weeklyText, postToChannel, pushText, folderHeldSentence } from "./ui-server.js";
 import { tailscaleAddresses } from "./ui-addresses.js";
 import { detectLocale, locale, setLocale, t } from "./i18n.js";
 import { whyLines } from "./why.js";
@@ -226,6 +228,10 @@ program
     if (agents.length === 0) fail(t("nothing to run: every agent given is missing something in .env or a sign-in"));
     if (!["inbox", "deny", "allow", "terminal"].includes(opts.onAsk)) fail(t("--on-ask must be inbox, deny, allow or terminal (got \"{mode}\")", { mode: opts.onAsk }));
     const timeoutMs = askTimeoutMs(opts.askTimeout);
+    // One process per folder, like the control room: a garu up beside the login service would double every run.
+    let lock: { release: () => void };
+    try { lock = claimFolder(resolve(process.cwd(), ".garu", "garu.lock"), { pid: process.pid, kind: "up" }); }
+    catch (e) { if (e instanceof FolderHeldError) fail(folderHeldSentence(e.holder)); throw e; }
     // Kept by name so a stop can end its paused asks instead of waiting out their half hour.
     const inbox = opts.onAsk === "inbox"
       ? new Inbox({
@@ -308,6 +314,7 @@ program
     if (opts.once) {
       for (const a of agents) for (const t of a.garufile.triggers) if (t.cron) await scheduler.fire(a, t.cron);
       await scheduler.stop();
+      lock.release();
       return;
     }
 
@@ -315,7 +322,7 @@ program
       stderr.write(`\n${t("{signal}: paused asks are declined; in-flight runs get 10 s to finish…", { signal: sig })}\n`);
       // Like the control room: a Ctrl-C shouldn't wait half an hour on an ask nobody is answering.
       inbox?.close();
-      void scheduler.stop(10_000).then(() => process.exit(0));
+      void scheduler.stop(10_000).then(() => { lock.release(); process.exit(0); });
     };
     process.once("SIGINT", () => shutdown("SIGINT"));
     process.once("SIGTERM", () => shutdown("SIGTERM"));
@@ -513,7 +520,8 @@ program
     const backupMs = opts.backup ? keepMs(opts.backup) : undefined;
     const staticDir = uiStaticDir();
     const log = (msg: string) => stderr.write(`${localTime()} ${msg}\n`);
-    const srv = startUiServer({
+    let srv: ReturnType<typeof startUiServer>;
+    try { srv = startUiServer({
       port: Number(opts.port),
       host: opts.host,
       root: process.cwd(),
@@ -538,7 +546,7 @@ program
       tokenPath: DEFAULT_TOKEN_PATH,
       requireLogin: Boolean(opts.requireLogin),
       log,
-    });
+    }); } catch (e) { fail((e as Error).message); }
     stderr.write(`${t("garu control room")} → ${srv.url}${opts.requireLogin ? `/?token=${srv.token}` : ""}\n`);
     stderr.write(`  ${t("from your phone or another computer: scan the code in Settings → Your phone, or sign in with the token in .garu/ui-token")}\n`);
     if (!/^(127\.0\.0\.1|localhost|::1)$/.test(opts.host)) {

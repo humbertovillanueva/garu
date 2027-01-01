@@ -4,8 +4,8 @@ import { createServer as httpServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AUTH_REDIRECT_URL, Inbox, Recorder, readRun, suggestRules, writeParked, readParked, parseGarufile, signInFor } from "@garu/kernel";
-import { startUiServer, askRefusal, MAX_ASK_HOPS, notify } from "./ui-server.js";
+import { AUTH_REDIRECT_URL, Inbox, Recorder, readRun, suggestRules, writeParked, readParked, parseGarufile, signInFor, readLock } from "@garu/kernel";
+import { startUiServer, askRefusal, MAX_ASK_HOPS, notify, folderHeldSentence } from "./ui-server.js";
 
 /**
  * The control room, booted for real on a free port over a temporary folder with one agent,
@@ -221,6 +221,14 @@ describe("who gets in", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
     expect(await res.text()).toContain("Garu test");
+  });
+});
+
+describe("one control room per folder", () => {
+  it("holds the folder with its pid and port while it runs, and says how a second one is refused", () => {
+    expect(readLock(join(root, ".garu", "garu.lock"))).toMatchObject({ pid: process.pid, kind: "ui" });
+    expect(folderHeldSentence({ pid: 4242, kind: "ui", port: 4000, startedAt: "2026-12-31T20:10:00.000Z" })).toMatch(/^Garu already runs on this folder: the control room on port 4000, since .* \(pid 4242\)\. Use it, or stop it first/);
+    expect(folderHeldSentence({ pid: 4243, kind: "up", startedAt: "2026-12-31T20:10:00.000Z" })).toMatch(/garu up's schedules, since/);
   });
 });
 

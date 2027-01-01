@@ -74,6 +74,12 @@ import {
   editPolicy,
   type GarufileEdits,
   type PolicyEdit,
+  claimFolder,
+  FolderHeldError,
+  type LockInfo,
+  claimParked,
+  unclaimParked,
+  listResuming,
 } from "@garu/kernel";
 
 /**
@@ -165,7 +171,22 @@ const MIME: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
+/** The sentence a second process is refused with: who holds the folder, since when, and how to take over. */
+export function folderHeldSentence(holder: LockInfo): string {
+  const what = holder.kind === "ui" ? t("the control room on port {port}", { port: String(holder.port ?? "?") }) : t("garu up's schedules");
+  return t("Garu already runs on this folder: {what}, since {time} (pid {pid}). Use it, or stop it first: `garu service stop` for the login service, Ctrl-C in its terminal otherwise.", { what, time: localTime(holder.startedAt, { date: true, seconds: false }), pid: String(holder.pid) });
+}
+
 export function startUiServer(opts: UiServerOptions): { close: () => Promise<void>; url: string; token: string; agents: number } {
+  // One control room per folder: two would run every schedule twice and resume every parked run twice.
+  // The lock names the holder; a lock left by a process that died is replaced on its own.
+  let lock: { release: () => void };
+  try {
+    lock = claimFolder(join(opts.root, ".garu", "garu.lock"), { pid: process.pid, kind: "ui", port: opts.port });
+  } catch (e) {
+    if (e instanceof FolderHeldError) throw new Error(folderHeldSentence(e.holder));
+    throw e;
+  }
   const store = new RunStore(opts.logRoot);
   const memory = new Memory(opts.memoryRoot);
   const chat = new ChatStore(opts.chatRoot);
@@ -457,10 +478,14 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
         continue;
       }
       const hop = typeof p.host?.["hop"] === "number" ? (p.host["hop"] as number) : 0;
+      // The claim renames the state file: of two processes looking at the same folder, one gets the run.
+      const claimed = claimParked(opts.logRoot, p.agent, p.runId);
+      if (!claimed) continue;
       opts.log(`▶ ${p.agent} (resuming ${p.runId}: your answer came)`);
-      void startRun(a, p.trigger, p.input, p.dueAt ? new Date(p.dueAt) : undefined, hop, p)
+      void startRun(a, claimed.trigger, claimed.input, claimed.dueAt ? new Date(claimed.dueAt) : undefined, hop, claimed)
         .then((r) => opts.log(r.status === "parked" ? `⏸ ${p.agent}: parked again` : `■ ${p.agent}: ${r.status} in ${r.turns} turn(s)`))
-        .catch((e: unknown) => opts.log(`✖ ${p.agent}: ${(e as Error).message}`));
+        // Refused before it started (the agent got busy meanwhile): the claim goes back, and the next sweep tries again.
+        .catch((e: unknown) => { unclaimParked(opts.logRoot, p.agent, p.runId); opts.log(`✖ ${p.agent}: ${(e as Error).message}`); });
     }
   };
   let parkedTimer: NodeJS.Timeout | undefined;
@@ -470,6 +495,9 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
   };
   const parkedTicker = opts.demo ? undefined : setInterval(checkParked, PARKED_CHECK_MS);
   parkedTicker?.unref();
+  // A run claimed for resuming by a control room that died before starting it: never started again on its
+  // own, since its approved call may already have gone out. Said once, here, so the owner reads the log.
+  if (!opts.demo) for (const r of listResuming(opts.logRoot)) opts.log(`⚠ ${r.agent}: the resume of ${r.runId} was cut off before it finished; it is not started again on its own, since its approved call may already have gone out. Its log shows where it stopped.`);
 
   // --- optional scheduler ---
   let scheduler: Scheduler | undefined;
@@ -1557,7 +1585,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
 
   server.on("error", (e: NodeJS.ErrnoException) => {
     if (e.code === "EADDRINUSE") {
-      opts.log(`port ${opts.port} is already in use — another control room is probably still running (a terminal, or the login service: \`garu service status\`). Stop it, or pick a port with --port.`);
+      opts.log(`port ${opts.port} is already in use by another program; pick a port with --port.`);
       process.exit(1);
     }
     throw e;
@@ -1582,6 +1610,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
       await scheduler?.stop(10_000);
       for (const until = Date.now() + 10_000; live.size && Date.now() < until; ) await new Promise((r) => setTimeout(r, 100));
       server.close();
+      lock.release();
     },
   };
 }

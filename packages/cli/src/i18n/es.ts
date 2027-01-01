@@ -824,4 +824,10 @@ export const es: Record<string, string> = {
   "  with the {key} header set to {value}": "  con la cabecera {key} puesta en {value}",
   "  starting in {cwd}": "  arrancando en {cwd}",
   "  with {key} set to {value} in its environment": "  con {key} puesto en {value} en su entorno",
+  "the control room on port {port}": "el centro de control en el puerto {port}",
+  "garu up's schedules": "los horarios de garu up",
+  "Garu already runs on this folder: {what}, since {time} (pid {pid}). Use it, or stop it first: `garu service stop` for the login service, Ctrl-C in its terminal otherwise.": "Garu ya corre en esta carpeta: {what}, desde {time} (pid {pid}). Úsalo, o detenlo primero: `garu service stop` para el servicio de inicio de sesión, Ctrl-C en su terminal si no.",
+  "this folder is held by {what} (pid {pid}, since {time}); a second control room on it is refused": "esta carpeta la tiene {what} (pid {pid}, desde {time}); un segundo centro de control en ella se rechaza",
+  "a lock from a process that is gone (pid {pid}) sits in .garu; the next start replaces it": "en .garu queda un candado de un proceso que ya no existe (pid {pid}); el próximo arranque lo reemplaza",
+  "{agent}: the resume of run {runId} was cut off before it finished; it is not started again on its own, since its approved call may already have gone out. Read its log, then delete .garu/runs/{agent}/{runId}.resuming.json": "{agent}: la reanudación de la ejecución {runId} se cortó antes de terminar; no se vuelve a arrancar sola, porque su llamada aprobada puede haber salido ya. Lee su registro y luego borra .garu/runs/{agent}/{runId}.resuming.json",
 };
