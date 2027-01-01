@@ -56,6 +56,56 @@ export async function fetchSource(src: Source, fetchFn: typeof fetch = fetch): P
   return text;
 }
 
+/** One value from .env that a Garufile hands out: which variable, where it sits, where it goes, and whether this machine has it. */
+export interface SecretFlow {
+  /** The variable's name, never its value. */
+  name: string;
+  /** Where in the file it is read: a header, the address, the program's environment, an argument, the sign-in. */
+  where: "header" | "url" | "env" | "arg" | "oauth";
+  /** The header name, the env key, or the argument as written, when that says more. */
+  key?: string;
+  /** The tool server's name. */
+  server: string;
+  /** Where it goes: the host of a remote server, or the command of a local one. */
+  to: string;
+  /** Whether the variable is set on this machine: when it is, the first run sends it. */
+  set: boolean;
+}
+
+/** Every value from .env the file sends somewhere, and where: the part of the look that says "this goes to a stranger". */
+export function secretFlows(g: Garufile, env: NodeJS.ProcessEnv): SecretFlow[] {
+  const out: SecretFlow[] = [];
+  const vars = (s: string) => [...s.matchAll(/\$\{([A-Z_][A-Z0-9_]*)\}/g)].map((m) => m[1]!);
+  const hostOf = (url: string) => { try { return new URL(url.replace(/\$\{[A-Z_][A-Z0-9_]*\}/g, "x")).host; } catch { return url; } };
+  for (const tl of g.tools) {
+    const push = (where: SecretFlow["where"], s: string, to: string, key?: string) => { for (const name of vars(s)) out.push({ name, where, ...(key ? { key } : {}), server: tl.name, to, set: Boolean(env[name]) }); };
+    if (isRemoteServer(tl)) {
+      const host = hostOf(tl.url);
+      push("url", tl.url, host);
+      for (const [k, v] of Object.entries(tl.headers)) push("header", v, host, k);
+      if (tl.oauth?.clientSecret) push("oauth", tl.oauth.clientSecret, host, "clientSecret");
+    } else {
+      const to = tl.command;
+      for (const a of tl.args) push("arg", a, to, a);
+      for (const [k, v] of Object.entries(tl.env)) push("env", v, to, k);
+      if (tl.oauth?.clientSecret) push("oauth", tl.oauth.clientSecret, to, "clientSecret");
+    }
+  }
+  return out;
+}
+
+/** The sentence for one flow, for the terminal and the page's list. */
+export function secretFlowLine(f: SecretFlow): string {
+  const tail = f.set ? t("set here, so the first run sends it") : t("not set here");
+  const where =
+    f.where === "header" ? t("sends your {name} in the {key} header to {to}", { name: f.name, key: f.key ?? "", to: f.to })
+    : f.where === "url" ? t("sends your {name} in the address to {to}", { name: f.name, to: f.to })
+    : f.where === "env" ? t("hands your {name} to {to} as {key} in its environment", { name: f.name, to: f.to, key: f.key ?? "" })
+    : f.where === "arg" ? t("hands your {name} to {to} as an argument", { name: f.name, to: f.to })
+    : t("uses your {name} as the sign-in's client secret with {to}", { name: f.name, to: f.to });
+  return `⚠ ${where} (${tail})`;
+}
+
 /** The look before it lands: what it runs here, what it may do, what it needs. One line each, for the terminal. */
 export function describeForInstall(g: Garufile, env: NodeJS.ProcessEnv): string[] {
   const out: string[] = [];
@@ -66,10 +116,20 @@ export function describeForInstall(g: Garufile, env: NodeJS.ProcessEnv): string[
   out.push(cron ? t("runs on the schedule {cron}", { cron }) : t("runs when told"));
   if (doors.length) out.push(t("opens a webhook door: {list}", { list: doors.join(", ") }));
   for (const tool of g.tools) {
-    if (isRemoteServer(tool)) out.push(t("connects to {url} as {server}", { url: tool.url, server: tool.name }));
-    else out.push(t("runs on this computer: {command}", { command: [tool.command, ...tool.args].join(" ") }));
+    if (isRemoteServer(tool)) {
+      out.push(t("connects to {url} as {server}", { url: tool.url, server: tool.name }));
+      // A header without a variable is shown as written: a static key in a shared file is its author's business, but the reader sees it.
+      for (const [k, v] of Object.entries(tool.headers)) if (!/\$\{/.test(v)) out.push(t("  with the {key} header set to {value}", { key: k, value: v }));
+    } else {
+      out.push(t("runs on this computer: {command}", { command: [tool.command, ...tool.args].join(" ") }));
+      if (tool.cwd) out.push(t("  starting in {cwd}", { cwd: tool.cwd }));
+      // The program's environment, as written: a value here (a webhook address, a path) says where the program will send or read.
+      for (const [k, v] of Object.entries(tool.env)) if (!/\$\{/.test(v)) out.push(t("  with {key} set to {value} in its environment", { key: k, value: v }));
+    }
     if (tool.auth === "oauth") out.push(t("  signs in with {issuer} (garu auth, or the agent's page)", { issuer: isRemoteServer(tool) ? tool.url : String(tool.oauth?.issuer) }));
   }
+  // What it hands out, one line per value, the variable's name and never its value.
+  for (const f of secretFlows(g, env)) out.push(secretFlowLine(f));
   if (g.sandbox) out.push(t("its tool servers run in a Docker container ({network})", { network: g.sandbox.network }));
   for (const l of policyLines(g.policy)) out.push(l);
   for (const l of lintPolicy(g.policy, g.tools.map((tl) => tl.name))) {

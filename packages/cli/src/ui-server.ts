@@ -97,7 +97,7 @@ import { gatherFacts } from "./doctor-facts.js";
 import { desktopNotify, desktopNotifyEnabled } from "./desktop.js";
 import { KINDS, SCHEDULES, cronFor, fetchServerPath, isFreeModel, renderGarufile, suggestModel, type Kind, type Schedule, type ScaffoldAnswers } from "./scaffold.js";
 import { CATALOG_URL, catalogUrlFor, fetchCatalog, type Catalog } from "./catalog.js";
-import { describeForInstall, fetchSource, installGarufile, lookUp, resolveSource } from "./install.js";
+import { describeForInstall, fetchSource, installGarufile, lookUp, resolveSource, secretFlowLine, secretFlows } from "./install.js";
 import { replayAcross } from "./replay.js";
 
 /** How long the catalog "New agent" shows is kept before it is fetched again. */
@@ -856,6 +856,7 @@ export function startUiServer(opts: UiServerOptions): { close: () => Promise<voi
           const cron = g.triggers.find((tr) => tr.cron)?.cron ?? null;
           return json(res, {
             name, description: g.description, lines: describeForInstall(g, process.env), taken, source,
+            sends: secretFlows(g, process.env).map((f) => ({ ...f, line: secretFlowLine(f).replace(/^⚠ /, "") })),
             kind: g.persona?.kind ?? null, tagline: g.persona?.tagline ?? null, cron, model: g.model,
             budget: { maxCostUsd: g.budget?.maxCostUsd ?? null, maxRunsPerDay: g.budget?.maxRunsPerDay ?? null }, memory: Boolean(g.memory),
             needs: envNeeds(text), signIn: g.tools.filter((tl) => tl.auth === "oauth").map((tl) => tl.name), rules: g.policy, tools: g.tools.map((tl) => tl.name), text,
