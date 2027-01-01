@@ -6,7 +6,7 @@
  * until this time. The approver consults grants before pausing a run, and the
  * flight recorder shows "approved by grant …" so nothing is silent.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { ApprovalContext, Approver } from "./bus.js";
@@ -72,16 +72,15 @@ export class GrantStore {
     this.grants[i] = { ...old, ...g, uses: Math.max(old.uses, g.uses), ...(old.revokedAt || g.revokedAt ? { revokedAt: old.revokedAt ?? g.revokedAt } : {}) };
   }
 
-  /** Re-read the file when another process changed it since the last look. */
+  /** Re-read the file when it changed since the last look: the file is the truth, and a file that is gone means no grants. */
   private refresh(): void {
     let st: { size: number; mtimeMs: number } | null;
     try {
-      st = existsSync(this.path) ? statSync(this.path) : null;
+      st = statSync(this.path);
     } catch (e) {
-      this.unreadable = e as Error;
-      return;
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") { st = null; } else { this.unreadable = e as Error; return; }
     }
-    if (!st) { this.seen = null; this.unreadable = null; return; }
+    if (!st) { this.grants = []; this.seen = null; this.unreadable = null; return; }
     if (this.seen && this.seen.size === st.size && this.seen.mtimeMs === st.mtimeMs) return;
     let text: string;
     try {
@@ -90,6 +89,7 @@ export class GrantStore {
       this.unreadable = e as Error;
       return;
     }
+    this.grants = [];
     for (const line of text.split("\n")) {
       if (!line.trim()) continue;
       try {
@@ -108,9 +108,10 @@ export class GrantStore {
     return this.unreadable;
   }
 
+  /** Append, and forget what was seen: the next answer re-reads, so a line another process appended meanwhile is never skipped. */
   private persist(g: Grant): void {
     appendFileSync(this.path, JSON.stringify(g) + "\n");
-    try { const st = statSync(this.path); this.seen = { size: st.size, mtimeMs: st.mtimeMs }; } catch { this.seen = null; }
+    this.seen = null;
   }
 
   /** Rewrite the file without history (used after many updates to keep it small). */

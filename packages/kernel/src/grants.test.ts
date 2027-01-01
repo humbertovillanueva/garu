@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GrantStore, parseDuration, scopeFor, withGrants } from "./grants.js";
@@ -54,6 +54,24 @@ describe("GrantStore", () => {
     expect(later.all().find((x) => x.id === other.id)?.uses).toBe(1);
   });
 
+  it("the file is the truth: taken away or emptied by a hand, the running store answers nothing, and a line another process appended right after this store's own write is read", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "grants-")), "grants.jsonl");
+    const service = new GrantStore(path);
+    const g = service.create({ agent: "bea", tool: "gmail.label", durationMs: 3_600_000, createdBy: "Humberto" });
+    expect(service.find("bea", { server: "gmail", tool: "label", args: {} })?.id).toBe(g.id);
+    rmSync(path);
+    expect(service.find("bea", { server: "gmail", tool: "label", args: {} })).toBeUndefined();
+    expect(service.active()).toEqual([]);
+    const h = service.create({ agent: "bea", tool: "gmail.draft", durationMs: 3_600_000, createdBy: "Humberto" });
+    writeFileSync(path, ""); // emptied by a hand
+    expect(service.find("bea", { server: "gmail", tool: "draft", args: {} })).toBeUndefined();
+    // a revoke appended by the terminal in the same instant as this store's own write: seen at the next answer
+    const again = service.create({ agent: "bea", tool: "gmail.draft", durationMs: 3_600_000, createdBy: "Humberto" });
+    appendFileSync(path, JSON.stringify({ ...again, revokedAt: "2027-01-01T08:00:00.000Z" }) + "\n");
+    expect(service.find("bea", { server: "gmail", tool: "draft", args: {} })).toBeUndefined();
+    expect(h.id).not.toBe(again.id);
+  });
+
   it("answers nothing while the file cannot be read: an ask it would have answered reaches the owner", async () => {
     if (process.getuid?.() === 0) return; // root reads anything
     const path = join(mkdtempSync(join(tmpdir(), "grants-")), "grants.jsonl");
@@ -62,8 +80,9 @@ describe("GrantStore", () => {
     chmodSync(path, 0o000);
     writeFileSync(path + ".touch", ""); // a different file: the store must notice the grants file itself
     try {
-      // The size and time are unchanged, so the file is not re-read: the last good read still answers.
-      expect(store.find("bea", { server: "gmail", tool: "label", args: {} })).toBeDefined();
+      // A file that cannot be read answers nothing, even for the store that wrote it a moment ago: closed, not open.
+      expect(store.find("bea", { server: "gmail", tool: "label", args: {} })).toBeUndefined();
+      expect(store.problem).toBeTruthy();
       const fresh = new GrantStore(path); // a process that starts now cannot read it at all
       expect(fresh.problem).toBeTruthy();
       expect(fresh.find("bea", { server: "gmail", tool: "label", args: {} })).toBeUndefined();
